@@ -537,8 +537,8 @@ The vertical rise of the box wall above the internal tray top surface, a derived
 _Avoid_: Calling `holeDepth` the box wall height.
 
 **Storage Stepped Tray**:
-A stepped storage-and-display stand Mode (`storage-stepped`) that generates one hollow three-step body with three independent storage compartments plus three interchangeable full-width display trays.
-_Avoid_: Calling it a Custom Stepped Tray variant, a drawer unit, or three independent boxes.
+A stepped storage-and-display stand Mode (`storage-stepped`) that generates one hollow three- or four-step body with one storage compartment and one removable full-width display tray per step. Trays of the same depth share the same nominal interface when the other interface dimensions match.
+_Avoid_: Calling it a Custom Stepped Tray variant, a drawer unit, or a set of independent boxes.
 
 **Storage Compartment**:
 The lower open volume of one Storage Stepped Tray step, bounded by the body walls, the bottom plate, and the underside of the installed tray, and reachable only after lifting that step's tray or through its finger pulls.
@@ -557,8 +557,8 @@ The Storage Stepped Tray rule that each tray has a total thickness of 6mm, so th
 _Avoid_: Carrying over the flat-tray `baseThickness + holeDepth` height rule.
 
 **Storage Tray Bottom Chamfer**:
-The 45-degree easing chamfer around the tray bottom that retreats 0.4mm horizontally while the upper locating outline keeps the nominal tray size.
-_Avoid_: Reusing the top-edge side bevel of flat trays as if it were a bottom chamfer.
+A historical storage-tray parameter retired on import. Current trays use a flat bottom across the nominal outline.
+_Avoid_: Treating the historical chamfer as an active parameter.
 
 **Finger Pull**:
 A local half-round cut of 32mm diameter through one side wall and its support ledge at each step's mid-depth and deck height, used to lift the tray and reach the compartment below.

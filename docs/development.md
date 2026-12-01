@@ -1,0 +1,41 @@
+# 开发指南
+
+## 代码入口
+
+[应用页面](../src/app/page.tsx)通过 [Mode Editor](../src/hooks/useModeEditor.tsx)消费当前模式，统一处理模式切换与编辑会话替换。[模式目录](../src/mode-editor/catalog.ts)集中配对每个模式的 Workspace、Viewport 和参数提交入口。
+
+- Workspace 管理模式参数面板、生成、草稿和导出操作。Viewport 管理二维编辑、三维预览及当前视图状态。
+- 普通建模在 [JSCAD Worker](../src/lib/worker/tray.worker.ts)执行，预览由 Three.js 渲染。STEP 走按需加载的[独立 Worker](../src/lib/worker/step.worker.ts)。
+- 参数默认值、限制和预设以 [共享配置入口](../src/lib/config.ts)及各模式配置为准。槽位规格、成品槽形和底孔校验的术语见 [CONTEXT.md](../CONTEXT.md)，设计决策见 [ADR](adr/)。
+- 当前坐标或几何规则优先参考相应构造计划和测试。历史兼容用例保留在 [测试样本](../src/lib/fixtures/)中。
+
+## 界面
+
+主题、字体和共享样式由 [全局样式](../src/app/globals.css)和[根布局](../src/app/layout.tsx)定义。标题使用 Cinzel，数字与等宽读数沿用 IBM Plex Mono。面板和视口沿用 `iron-panel`、`forged-viewport` 等共享样式。新增面板沿用共享 UI 组件、区块标题和输入控件。保持图标按钮可通过可访问名称识别，保留键盘焦点和禁用原因。窄屏沿用同一套工作区并按现有断点调整间距。
+
+## 测试与构建
+
+| 命令 | 用途 |
+| --- | --- |
+| `pnpm test` | 单元、集成和静态服务测试 |
+| `pnpm test:step` | STEP 定向测试 |
+| `pnpm test:performance` | 独立性能用例 |
+| `pnpm test:coverage` | 单元覆盖率 |
+| `pnpm typecheck`、`pnpm lint` | TypeScript 和 ESLint 检查 |
+| `pnpm build` | 静态构建、Worker 与首屏包体检查、STEP 许可证复制 |
+
+改动几何时优先检查尺寸、实体和打印坐标，并覆盖旧参数读取及 STL/STEP 导出差异。改动编辑交互时关注连续编辑撤销、重置或导入、模式切换和过期请求。静态构建可用 `pnpm start` 检查页面以及 Worker 和 WASM 资源加载。
+
+### 二维性能复测
+
+在自定义阶梯模式打开 `?perf=1`，依次加载 20 与 50 槽压力样本，等待初始化后分别做 3–5 秒单选和多选拖拽。抄录状态栏 `MOVE`（指针移动）、`COLL`（碰撞分析）、`OUTL`（阶梯分组轮廓预览）的最近值、均值和峰值。换样本前清空采样，使用 `?perf=0` 关闭采样。记录设备、浏览器、显示缩放和构建方式，比较时保持环境一致。当前入口和样本见[性能采样](../src/lib/perf.ts)与[压力样本](../src/lib/stepped-perf-fixtures.ts)。
+
+直边包络的 Node 构造基准可由[性能用例](../src/lib/contoured-footprint.performance.test.ts)复跑。浏览器主线程耗时和连续拖动仍待实测。轮廓结果统一重构已收尾，历史回归见 Git 提交 `22226a0` 与 `adbf497`。
+
+## 底盘校准
+
+普通底盘提供圆形和方形底面。简版底盘支持调整六边孔尺寸及位置。转换底盘使用源件与目标件几何快照。现有圆底开腔与插脚孔参数用于建模和打样，实际底盘外径、总高、顶面及壳厚，以及简版插脚对边、长度和配合手感仍需实物校准。默认值和几何限制见[底盘配置](../src/lib/base-converter-config.ts)。
+
+## 文档维护
+
+新增或变更用户操作时，更新对应指南。涉及长期架构取舍时补充 ADR。功能收尾时把仍有效的规格、验收证据和待办迁到正式文档，完成迁移的实施计划和会话记录可从工作树清理，保留 Git 历史以便追溯。

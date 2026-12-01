@@ -53,5 +53,10 @@ tmp/
 # Added by code-review-graph
 .code-review-graph/
 
-# Understand Anything 临时分析产物
-.understand-anything/.trash-*/
+# 工具生成的会话导出和分析缓存
+/copilot-session-*.md
+/.understand-anything/.trash-*/
+/.understand-anything/intermediate/
+/.understand-anything/fingerprints.json
+/.understand-anything/knowledge-graph.json
+/.understand-anything/meta.json

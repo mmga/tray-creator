@@ -1,6 +1,6 @@
 # 集中 Mode Editor 生命周期与 Editing Session 替换
 
-页面只消费 `ModeEditor.active` 并通过 `ModeEditor.perform` 发送 Mode 生命周期与 Editing Session 替换意图。active Mode、四个 Mode 的 Workspace/Viewport 配对、替换风险门、确认状态和最终提交顺序均由 `useModeEditor` 独占；页面、面板与 Draft Module 不直接替换外部输入。
+页面只消费 `ModeEditor.active` 并通过 `ModeEditor.perform` 发送 Mode 生命周期与 Editing Session 替换意图。active Mode、各 Mode 的 Workspace/Viewport 配对、替换风险门、确认状态和最终提交顺序均由 `useModeEditor` 独占；页面、面板与 Draft Module 不直接替换外部输入。
 
 普通 Mode 切换与 Session 替换是两种不同操作。普通切换只退出源 Mode，取消 Working Edit 并清理源瞬态交互，同时保留各 Mode 的参数、Undo History、Draft Binding、未保存状态、独立 `2d/3d` 视图和 Session Epoch。reset、参数导入和 Draft 加载属于 Session 替换：必须先准备输入，再读取风险指纹，确认后重新读取风险，最后同步提交参数、Draft Binding、交互清理、Viewport 重置和 Epoch 更新。风险变化时不得沿用旧确认。
 
