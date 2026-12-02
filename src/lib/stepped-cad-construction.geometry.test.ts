@@ -314,6 +314,13 @@ describe("CAD Stepped Construction geometry", () => {
     expect(graph.magnetPostHoles[0].id).not.toBe(graph.magnetPostHoles[1].id);
     expect(graph.magnetPostHoles[0].topHeight).toBe(8 - params.holeDepth);
     expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(base.groups.length);
+    const firstPart = parts[0].geometry as unknown as { polygons: { vertices: number[][] }[] };
+    for (const hole of graph.magnetPostHoles) {
+      expect(countCavityWallFacesNear(firstPart, { x: hole.cx, y: hole.cy }, hole.diameter / 2,
+        hole.topHeight - hole.depth, hole.topHeight)).toBeGreaterThan(0);
+    }
   });
 
   it("cuts magnet post holes from every owning CAD split part", () => {

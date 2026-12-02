@@ -850,9 +850,11 @@ function buildSplitPartRealizationPlans({
 
     const manufacturingAdditions: CadSolidRecipe[] = [];
     if (baseHoleStructure === "magnet-post-hole") {
-      const postDepthBySlotId = new Map(
-        splitUnit.magnetPostHoles.map((hole) => [hole.id, hole.depth]),
-      );
+      const postDepthBySlotId = new Map<string, number>();
+      for (const hole of splitUnit.magnetPostHoles) {
+        const id = hole.slotId ?? hole.id;
+        postDepthBySlotId.set(id, Math.max(postDepthBySlotId.get(id) ?? 0, hole.depth));
+      }
       manufacturingAdditions.push(...splitUnit.slotHoles.flatMap((slotHole) => {
         const postDepth = postDepthBySlotId.get(slotHole.id);
         return postDepth === undefined
@@ -905,8 +907,29 @@ export function realizeSteppedCadSplitParts(request: {
   splitProfilePlan: SteppedCadSplitProfilePlan;
   params: Readonly<SteppedLayoutParams>;
 }): SteppedSplitPartResult[] {
-  return buildSplitPartRealizationPlans(request).flatMap((plan) => {
+  const plans = buildSplitPartRealizationPlans(request);
+  const realized = plans.flatMap((plan) => {
     const geometry = realizeCadEntity(plan);
-    return geometry ? [{ ...plan.metadata, geometry }] : [];
+    return geometry ? [{ plan, part: { ...plan.metadata, geometry } }] : [];
   });
+  if (request.params.magnetPostHoles && request.params.baseHoleStructure === "magnet-post-hole") {
+    const overlaps = (left: Geom3, right: Geom3) => {
+      const [aMin, aMax] = measureBoundingBox(left);
+      const [bMin, bMax] = measureBoundingBox(right);
+      return aMin.every((min, axis) => Math.min(aMax[axis], bMax[axis]) > Math.max(min, bMin[axis]) + 1e-6) &&
+        Math.abs(measureVolume(intersect(left, right))) > MIN_VALID_VOLUME;
+    };
+    for (const { plan, part } of realized) {
+      const interfaces = realizeRecipes([...plan.assemblyAdditions, ...plan.assemblyCuts]);
+      for (const recipe of plan.manufacturingAdditions) {
+        if (recipe.kind !== "magnet-post-floor") continue;
+        const [floor] = realizeSolidRecipe(recipe);
+        if (interfaces.some((solid) => overlaps(floor, solid)) ||
+            realized.some((other) => other.part !== part && overlaps(floor, other.part.geometry))) {
+          throw new Error(`槽位 ${recipe.feature.id} 的磁铁孔补强与阶梯分件装配干涉`);
+        }
+      }
+    }
+  }
+  return realized.map(({ part }) => part);
 }
