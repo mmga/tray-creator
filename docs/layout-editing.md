@@ -10,6 +10,14 @@
 
 槽位间距描述槽与槽之间的留白，边界间距描述槽与底座边缘之间的留白。两项可分开控制。固定尺寸时，外框提供明确的编辑边界。
 
+## 底部镂空与磁铁槽
+
+自定义模式面板提供默认关闭的「底部镂空」。开启后只挖通各槽位内部的部分底板，保留承托圈、横纵连接筋和磁铁座；旧底板孔位配置保留但休眠。公共结构尺寸为承托圈宽度、连接筋宽度、磁铁座侧壁厚度、统一磁铁孔径与孔深。底板厚度不足时只提示「孔深 + 1 mm」并给出修正按钮，不会自动加厚。
+
+选中一个槽位后可增删磁铁槽并输入局部 X/Y 偏移。新槽位开启镂空时自动生成一个居中磁铁槽；显式清空会保留零孔，不会自动补回。二维画布单独显示承托圈、镂空区、筋、磁铁座和孔位：孔位命中优先于槽位拖动，拖动只改变该磁铁的局部偏移，一次拖动只形成一条撤销记录。删除键在磁铁编辑状态下只删除当前磁铁，输入框内不截获快捷键；Escape 退出该状态。
+
+磁铁布局随槽位移动、旋转、复制与镜像。复制会分配新的磁铁 ID；镜像按世界坐标重新反算局部偏移，因此旋转椭圆上的不对称多孔布局会落到真实镜像位置。关闭镂空保留全部编排，再次开启恢复；删除槽位会同时清理其磁铁数据。
+
 ## 自定义托盘的轮廓
 
 | 样式 | 行为 |
@@ -29,5 +37,6 @@
 ## 实现入口
 
 - [布局画布](../src/components/LayoutCanvas.tsx)、[对齐面板](../src/components/canvas/AlignPanel.tsx)、[镜像面板](../src/components/canvas/MirrorPanel.tsx)。
-- [自定义面板](../src/components/CustomPanel.tsx)、[阶梯面板](../src/components/SteppedPanel.tsx)、[阶梯 CAD 构造](../src/lib/stepped-cad-construction.ts)。
+- [自定义面板](../src/components/CustomPanel.tsx)、[底部镂空面板](../src/components/BottomHollowingConfig.tsx)、[阶梯面板](../src/components/SteppedPanel.tsx)、[阶梯 CAD 构造](../src/lib/stepped-cad-construction.ts)。
+- 底部镂空的二维叠层来自[结构规划](../src/lib/custom-bottom-hollowing.ts)，画布渲染见[镂空叠层](../src/components/canvas/CanvasHollowingLayer.tsx)，编辑命令见[布局操作](../src/lib/custom-layout-actions.ts)。
 - 自定义和阶梯的贴合轮廓由同一个构造契约负责。主线程按编辑会话管理工作结果和已提交结果，二维交互消费工作结果，尺寸、校验和结果摘要消费已提交结果。各 Worker 建模任务构造一次并在任务内复用，详见 [领域术语](../CONTEXT.md)。

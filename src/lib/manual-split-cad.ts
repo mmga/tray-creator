@@ -2,6 +2,10 @@ import { booleans, expansions, extrusions, geometries, measurements, primitives,
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
 import type { CustomBottomHollowingLayout } from "./custom-bottom-hollowing";
+import {
+  buildHollowingRegions,
+  realizeHollowingCutters,
+} from "./custom-bottom-hollowing-cut";
 import { RENDER_CONFIG } from "./config";
 import {
   pointInSplitRing, projectSplitPoint, ringEdges, splitBounds, splitDistance, splitRingArea,
@@ -21,7 +25,7 @@ export interface FlatTrayCutSource {
 const { geom2, geom3 } = geometries;
 const { measureBoundingBox, measureVolume } = measurements;
 const { extrudeLinear, project } = extrusions;
-const { intersect, union } = booleans;
+const { intersect, subtract, union } = booleans;
 const { translate, rotateZ } = transforms;
 
 function outlines(shape: Geom2): SplitRing[] {
@@ -29,15 +33,19 @@ function outlines(shape: Geom2): SplitRing[] {
 }
 
 export function createManualSplitScene(
-  { body, grooves, baseHoles, clipGroovesToBody }: FlatTrayCutSource,
+  { body, grooves, baseHoles, bottomHollowing, clipGroovesToBody }: FlatTrayCutSource,
   clearance: number,
 ): ManualSplitScene {
   if (!Number.isFinite(clearance) || clearance < 0) throw new Error("请输入有效的凹槽保留边距");
-  const [[, , bottom], [, , top]] = measureBoundingBox(body);
-  const bottomFaces = geom3.toPolygons(body)
+  // 底部镂空是真实贯通孔：底板边界面必须从切穿后的实体提取，才能表达真实开口。
+  const bottomSource = bottomHollowing?.enabled
+    ? realizeHollowedBody(body, bottomHollowing)
+    : body;
+  const [[, , bottom], [, , top]] = measureBoundingBox(bottomSource);
+  const bottomFaces = geom3.toPolygons(bottomSource)
     .filter(({ vertices }) => vertices.every((point) => Math.abs(point[2] - bottom) < 0.000001))
     .map(({ vertices }) => geom2.fromPoints(vertices.map(([x, y]): [number, number] => [x, y]).reverse()));
-  const rings = outlines(bottomFaces.length === 1 ? bottomFaces[0] : bottomFaces.length > 1 ? union(...bottomFaces) : project({}, body));
+  const rings = outlines(bottomFaces.length === 1 ? bottomFaces[0] : bottomFaces.length > 1 ? union(...bottomFaces) : project({}, bottomSource));
   const outer = rings.filter((ring) => splitRingArea(ring) > 0).sort((a, b) => {
     const left = splitBounds(a).min;
     const right = splitBounds(b).min;
@@ -68,6 +76,18 @@ export function createManualSplitScene(
     obstacles,
     height: top - bottom,
   };
+}
+
+/** 只用于提取底板边界面；镂空切体与模型保持同一份二维轮廓。 */
+function realizeHollowedBody(
+  body: Geom3,
+  hollowing: CustomBottomHollowingLayout,
+): Geom3 {
+  const cutters = realizeHollowingCutters(
+    buildHollowingRegions(hollowing),
+    hollowing.baseThickness,
+  );
+  return cutters.length ? subtract(body, ...cutters) : body;
 }
 
 export function realizeManualSplitParts(model: Geom3, scene: ManualSplitScene, settings: ManualSplitSettings) {

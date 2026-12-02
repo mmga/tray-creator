@@ -11,7 +11,7 @@ import { MANUAL_SPLIT_DEFAULTS, planOrthogonalSplit, replayManualCuts, type Flat
 import { closeManualSplitStl } from "@/lib/manual-split-stl";
 import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
-import { ringEdges, splitBounds, type SplitPoint } from "@/lib/manual-split-geometry";
+import { cutSplitRegion, ringEdges, splitBounds, type SplitPoint } from "@/lib/manual-split-geometry";
 import { planManualSplitRoutes } from "@/lib/manual-split-routes";
 import { loadStepKernel } from "./step-kernel";
 import { prepareStepConstruction, realizeStepTray, requireStepSolid, validateStepSolid } from "./step-realization";
@@ -186,5 +186,50 @@ describe("STEP 分件", () => {
     const shape = realizeStepTray(plan);
     try { expect(() => realizeStepParts(shape, snapshot, plan)).toThrow("距离不足"); }
     finally { shape.delete(); }
+  });
+});
+
+describe("STEP 分件与底部镂空", () => {
+  beforeAll(async () => { await loadStepKernel(); }, 15000);
+  const hollowParams = {
+    ...custom,
+    trayWidth: 160,
+    cornerRadius: 0,
+    baseThickness: 3,
+    slots: [createFreeSlotInstance({ id: "a", x: 50, y: 50, width: 60 })],
+    bottomHollowing: {
+      enabled: true,
+      rimWidth: 2,
+      ribWidth: 2,
+      magnetWallThickness: 1,
+      magnetDiameter: 5,
+      magnetDepth: 2,
+      magnetsBySlotId: { a: [{ id: "m1", offsetX: 0, offsetY: 0 }] },
+    },
+  };
+  const scene = () => createManualSplitScene(
+    prepareCustomTrayCutSource(hollowParams, { status: "inactive" }),
+    settings.clearance,
+  );
+
+  it("镂空托盘的 STEP 分件体积守恒且无新增碎片", async () => {
+    const { roots } = scene();
+    const { min, max } = splitBounds(roots[0].outer);
+    const cut = { ...settings, cuts: [{ target: "1", path: [[20, min[1]], [20, max[1]]] as SplitPoint[] }] };
+    await verifyParts(
+      { mode: "custom", params: { ...hollowParams, manualSplit: cut } },
+      ["1.1", "1.2"],
+    );
+  }, 20000);
+
+  it("镂空结构变化后穿槽切线失效并给出原因", () => {
+    const { roots, obstacles } = scene();
+    const { min, max } = splitBounds(roots[0].outer);
+    const throughSlot = cutSplitRegion(
+      roots[0],
+      [[-30, min[1] + 2], [-30, max[1] - 2]],
+      obstacles,
+    );
+    expect(throughSlot).toBeNull();
   });
 });

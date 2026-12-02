@@ -1093,3 +1093,54 @@ describe("param-io", () => {
     }
   });
 });
+
+describe("底部镂空参数与缓存", () => {
+  function params() {
+    return {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      slots: [{ id: "a", x: 60, y: 60, width: 60, height: 60, rotation: 0, shape: "circle" as const }],
+      bottomHollowing: {
+        enabled: true,
+        rimWidth: 2,
+        ribWidth: 2,
+        magnetWallThickness: 1,
+        magnetDiameter: 5,
+        magnetDepth: 2,
+        magnetsBySlotId: { a: [{ id: "m1", offsetX: 0, offsetY: 0 }] },
+      },
+    };
+  }
+  const fingerprint = (value: ReturnType<typeof params>) =>
+    createModelGeometryFingerprint(captureModeParamSnapshot("custom", value));
+
+  it("孔位、孔深与筋宽变化都会使模型缓存失效", () => {
+    const base = params();
+    const baseFingerprint = fingerprint(base);
+    const moved = params();
+    moved.bottomHollowing.magnetsBySlotId.a[0].offsetX = 3;
+    expect(fingerprint(moved)).not.toBe(baseFingerprint);
+    const deeper = params();
+    deeper.bottomHollowing.magnetDepth = 2.5;
+    expect(fingerprint(deeper)).not.toBe(baseFingerprint);
+    const widerRib = params();
+    widerRib.bottomHollowing.ribWidth = 3;
+    expect(fingerprint(widerRib)).not.toBe(baseFingerprint);
+    const disabled = params();
+    disabled.bottomHollowing.enabled = false;
+    expect(fingerprint(disabled)).not.toBe(baseFingerprint);
+  });
+
+  it("参数文件与伴随 JSON 往返保留零孔和休眠布局", () => {
+    const zero = params();
+    zero.bottomHollowing.magnetsBySlotId = { a: [] };
+    const file = JSON.parse(serializeParamFile("custom", zero));
+    expect(parseParamFileObject(file, "custom").bottomHollowing).toEqual(zero.bottomHollowing);
+
+    const dormant = params();
+    dormant.bottomHollowing.enabled = false;
+    const artifact = JSON.parse(serializeCurrentParamArtifact(
+      captureModeParamSnapshot("custom", dormant),
+    ));
+    expect(artifact.params.bottomHollowing).toEqual(dormant.bottomHollowing);
+  });
+});

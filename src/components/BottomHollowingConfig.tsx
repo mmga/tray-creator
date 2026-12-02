@@ -13,9 +13,11 @@ import {
 } from "@/lib/custom-config";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
 import type { CustomLayoutParams } from "@/types/custom-tray";
-import type {
-  CustomBottomHollowingLayout,
-  HollowingViolation,
+import {
+  getBottomHollowingConfig,
+  resolveSlotMagnetPlacements,
+  type CustomBottomHollowingLayout,
+  type HollowingViolation,
 } from "@/lib/custom-bottom-hollowing";
 import type { BottomHollowingStructureParam } from "@/lib/custom-bottom-hollowing-actions";
 
@@ -85,8 +87,9 @@ export function BottomHollowingConfig({
     : null;
   const magnets = useMemo(() => {
     if (!selectedSlotId || !enabled) return [];
-    return layout.slots.find((slot) => slot.slotId === selectedSlotId)?.seats ?? [];
-  }, [enabled, layout.slots, selectedSlotId]);
+    // 使用工作态参数，拖动磁铁时列表与画布保持同步。
+    return resolveSlotMagnetPlacements(getBottomHollowingConfig(params), selectedSlotId);
+  }, [enabled, params, selectedSlotId]);
   const bottomWallViolation = layout.violations.find(
     (violation) => violation.code === "bottom-wall",
   );
@@ -128,6 +131,8 @@ export function BottomHollowingConfig({
         />
       </div>
       <SectionHeader
+        // 开关切换时重挂载，让新开启的配置区直接展开。
+        key={String(enabled)}
         icon={Magnet}
         title="镂空结构"
         collapsible
@@ -229,14 +234,14 @@ export function BottomHollowingConfig({
 
                 {selectedSlotId && magnets.length > 0 && (
                   <ul className="space-y-1.5">
-                    {magnets.map((seat, index) => {
+                    {magnets.map((placement, index) => {
                       const isSelected = selectedMagnet?.slotId === selectedSlotId &&
-                        selectedMagnet.magnetId === seat.magnetId;
+                        selectedMagnet.magnetId === placement.id;
                       const errorMagazine = layout.violations.some((violation) =>
-                        violation.magnetIds?.includes(seat.magnetId));
+                        violation.magnetIds?.includes(placement.id));
                       return (
                         <li
-                          key={seat.magnetId}
+                          key={placement.id}
                           className={`rounded-sm border p-2 ${errorMagazine
                             ? "border-[#8b1a1a] bg-[#241414]"
                             : isSelected
@@ -249,7 +254,7 @@ export function BottomHollowingConfig({
                               aria-pressed={isSelected}
                               aria-label={`选中槽位 ${selectedSlotIndex} 的第 ${index + 1} 个磁铁槽`}
                               onClick={() => onSelectMagnet(
-                                isSelected ? null : { slotId: selectedSlotId, magnetId: seat.magnetId },
+                                isSelected ? null : { slotId: selectedSlotId, magnetId: placement.id },
                               )}
                               className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-[#f0d8b8]"
                             >
@@ -262,14 +267,14 @@ export function BottomHollowingConfig({
                               size="sm"
                               aria-label={`删除第 ${index + 1} 个磁铁槽`}
                               className="h-7 w-7 shrink-0 p-0 text-muted-foreground hover:text-[#f2b8b8]"
-                              onClick={() => onRemoveMagnet(selectedSlotId, seat.magnetId)}
+                              onClick={() => onRemoveMagnet(selectedSlotId, placement.id)}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
                           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                             {(["X", "Y"] as const).map((axis) => {
-                              const value = axis === "X" ? seat.x : seat.y;
+                              const value = axis === "X" ? placement.offsetX : placement.offsetY;
                               return (
                                 <label
                                   key={axis}
@@ -284,9 +289,9 @@ export function BottomHollowingConfig({
                                     onBlur={() => onCommitContinuousEdit?.()}
                                     onValueChange={(next) => onMagnetOffsetLive(
                                       selectedSlotId,
-                                      seat.magnetId,
-                                      axis === "X" ? next : seat.x,
-                                      axis === "Y" ? next : seat.y,
+                                      placement.id,
+                                      axis === "X" ? next : placement.offsetX,
+                                      axis === "Y" ? next : placement.offsetY,
                                     )}
                                     onKeyDown={(event) => {
                                       if (event.key === "Enter") event.currentTarget.blur();

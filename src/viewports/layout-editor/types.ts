@@ -32,7 +32,11 @@ export interface LayoutEditorViewportModel {
     slotGroups?: SlotGroup[] | null;
     footprintWarnings?: readonly string[];
     /** 底部镂空的真实保留区、镂空区与孔位叠层。 */
-    bottomHollowing?: CustomBottomHollowingDisplay | null;
+    bottomHollowing?: (CustomBottomHollowingDisplay & {
+      /** 结构校验定位：用于高亮具体槽位与磁铁。 */
+      errorSlotIds?: readonly string[];
+      errorMagnetIds?: readonly string[];
+    }) | null;
   };
   interactions: {
     slotHeightById?: Record<string, number>;

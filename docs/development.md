@@ -38,6 +38,15 @@
 
 ## 文档维护
 
-自定义托盘底部镂空功能尚待实施，见[开发设计](custom-bottom-hollowing-design.md)与[开发计划及验收](custom-bottom-hollowing-plan.md)。
+自定义托盘的底部镂空已按[开发设计](custom-bottom-hollowing-design.md)实现，实施与验收状态见[开发计划](custom-bottom-hollowing-plan.md)，结构与验收证据见[软件报告](validation/custom-bottom-hollowing/software-report.md)。几何统一入口是[结构规划](../src/lib/custom-bottom-hollowing.ts)与[二维切削轮廓](../src/lib/custom-bottom-hollowing-cut.ts)，不要再让界面、JSCAD 或 STEP 各自重建承托圈、筋或孔位。
+
+底部镂空相关的定向命令：
+
+```sh
+pnpm exec vitest run src/lib/custom-bottom-hollowing.test.ts src/lib/custom-tray-model.test.ts src/lib/manual-split-cad.test.ts
+pnpm test:step
+```
+
+实物样件、20/50 槽压力记录和目标 CAD 回读仍按计划待补，不计入当前软件完成项。
 
 新增或变更用户操作时，更新对应指南。涉及长期架构取舍时补充 ADR。功能收尾时把仍有效的规格、验收证据和待办迁到正式文档，完成迁移的实施计划和会话记录可从工作树清理，保留 Git 历史以便追溯。

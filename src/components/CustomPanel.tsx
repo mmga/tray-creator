@@ -88,6 +88,10 @@ interface CustomPanelProps {
     key: Exclude<BottomHollowingStructureParam, "enabled">,
     value: number,
   ) => void;
+  onUpdateBottomHollowingParamLive?: (
+    key: Exclude<BottomHollowingStructureParam, "enabled">,
+    value: number,
+  ) => void;
   onAddMagnet?: (slotId: string) => string | undefined;
   onRemoveMagnet?: (slotId: string, magnetId: string) => void;
   onUpdateMagnetOffsetLive?: (
@@ -130,6 +134,7 @@ export default function CustomPanel({
   onSelectMagnet,
   onSetBottomHollowingEnabled,
   onUpdateBottomHollowingParam,
+  onUpdateBottomHollowingParamLive,
   onAddMagnet,
   onRemoveMagnet,
   onUpdateMagnetOffsetLive,
@@ -525,7 +530,7 @@ export default function CustomPanel({
           onBeginContinuousEdit={onBeginContinuousEdit}
           onCommitContinuousEdit={onCommitContinuousEdit}
           onCancelContinuousEdit={onCancelContinuousEdit}
-          onContinuousStructureChange={onUpdateBottomHollowingParam}
+          onContinuousStructureChange={onUpdateBottomHollowingParamLive}
         />
       ) : null}
 

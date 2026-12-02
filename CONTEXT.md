@@ -128,6 +128,34 @@ _Avoid_: Silently shrinking the configured magnet diameter or omitting only the 
 The invalid state where a Magnetic Base Hole cannot retain at least 0.6mm of enclosing tray material laterally throughout its cavity depth.
 _Avoid_: Treating a side-opening cavity as a valid magnetic hole, silently selecting another preset, or omitting only the incompatible hole.
 
+**Bottom Hollowing（底部镂空）**:
+A custom-Mode-only, default-off structure that removes the baseplate inside each Slot Instance while retaining a rim, connecting ribs, and magnet seats.
+_Avoid_: Applying it to grid, Custom Stepped Tray, Conversion Base, or Storage Stepped Tray Modes, or treating it as a second base-hole structure that can run together with a Base-hole Structure.
+
+**Hollowing Rim（承托圈）**:
+The retained band of baseplate between a Slot Instance's actual outline and its equidistant inward inset.
+_Avoid_: Deriving rim width by shrinking a slot's long and short axes.
+
+**Hollowing Rib（连接筋）**:
+A retained strip along a slot-local X or Y axis, wide by one shared rib width, that connects a Magnet Seat to the Hollowing Rim.
+_Avoid_: Screen-axis ribs, hand-drawn ribs, or treating a zero-width or point contact as a valid connection.
+
+**Magnet Seat（磁铁座）**:
+The disc of retained baseplate around a Magnet Slot whose outer diameter equals the shared Magnet Blind Hole diameter plus twice the magnet-seat wall thickness.
+_Avoid_: Treating a Magnet Post Hole or Magnetic Base Hole as a Magnet Seat.
+
+**Magnet Slot（磁铁槽）**:
+One arrangeable magnet position stored as a slot-local X/Y offset inside one Slot Instance; a slot may hold zero, one, or several Magnet Slots sharing one Magnet Blind Hole diameter and depth.
+_Avoid_: Storing Magnet Slots as free-standing slots, keying them by Slot Instance alone, or letting one Magnet Slot override the shared hole size.
+
+**Magnet Blind Hole（磁铁盲孔）**:
+A cylindrical hole opening at the slot floor and ending above the tray underside, leaving the bottom wall intact; its height interval is the base thickness minus the shared magnet depth up to the slot floor.
+_Avoid_: Cutting from the tray underside, penetrating the bottom wall, or using the tray's total height as the available bottom wall.
+
+**Bottom Hollowing Structure Plan**:
+The transient authoritative projection of one normalized custom parameter snapshot into slot-local hollowing geometry, retained rim/rib/seat regions, Magnet Blind Hole cuts, and stable-coded violations shared by the 2D editor, JSCAD preview/STL, OpenCascade STEP, and split protection.
+_Avoid_: Persisting hollowing geometry, letting a consumer re-derive rim/rib/seat boundaries, or storing JSCAD or OpenCascade objects in parameters.
+
 **Final Slot Size**:
 The exact generated slot dimension after tolerance has already been applied.
 _Avoid_: Recomputing final slot size from base size in each mode.
@@ -970,6 +998,21 @@ _Avoid_: Auto-converting a Custom Stepped Tray file into a Storage Stepped Tray 
 - The 100mm circular **Slot Definition** has a 100mm **Base Size** and a 100.4mm **Final Slot Size**.
 - A **Base Size** is not enough to reproduce a slot unless its **Tolerance** and shape-specific geometry are also known.
 - A **Magnet Post Hole** applies to every supported Slot Instance shape, including Old World rectangular slots, and starts at each slot floor rather than using the automatically matched **Magnetic Base Hole** geometry.
+- **Bottom Hollowing** exists only in custom Mode and defaults to off; a legacy custom artifact without the configuration stays off and keeps its original base-hole behavior.
+- A missing `magnetsBySlotId` key means the Slot Instance is uninitialized, while an existing empty array means the user explicitly wants zero Magnet Slots; normalization and re-enabling never refill an explicit empty array.
+- When Bottom Hollowing is enabled, its Magnet Blind Holes are the only effective base holes; a persisted Base-hole Structure remains stored but dormant and must not raise or silently change the base thickness.
+- A Magnet Slot offset is stored in unrotated slot-local millimetres; its canvas world position is the Slot Instance centre plus the rotated offset, and drag input always converts back through the inverse rotation.
+- Mirroring transforms Magnet Slot world positions and then recomputes local offsets from the mirrored Slot Instance pose; copying a Slot Instance deep-copies its layout and assigns new magnet IDs that stay unique within one tray.
+- Every consumer of one committed custom parameter snapshot reads one **Bottom Hollowing Structure Plan**; the 2D overlay, JSCAD model, STEP model, and split source never derive rim, rib, or seat geometry independently.
+- A **Bottom Hollowing Structure Plan** reports stable violation codes with Slot Instance and optional Magnet Slot identity for invalid parameters, insufficient bottom wall, seat outside the slot, hole intruding the rim, insufficient hole separation, and disconnected support.
+- A blocking Bottom Hollowing Structure Plan prevents model generation and export without removing the editable layout, without silently raising the base thickness, and without falling back to a solid model.
+- A Slot Instance with zero Magnet Slots keeps one base cross rib through the slot centre and never regains a blind hole through normalization, re-enabling, copying, or import.
+- A Magnet Slot is valid only when its Magnet Seat is fully inside the actual Slot Instance outline and its Magnet Blind Hole is fully inside the inward inset region; boundary tolerance must be smaller than a real missing wall.
+- Two Magnet Blind Holes keep at least one shared magnet-seat wall thickness between them, including pairs that belong to different Slot Instances.
+- A Magnet Seat must retain a material path with real width to the Hollowing Rim after all Magnet Blind Holes are cut; a point or line contact is not a valid connection.
+- A Bottom Hollowing attempt whose inset region vanishes or whose retained structures leave no hollow opening reports the stable reason and either generates the legal retained structure or blocks, but never silently shrinks the configured rim, ribs, or holes.
+- Manual split protection keeps the complete Slot Instance footprint, so a confirmed cut line through a hollowed Slot Instance is invalid and must be corrected in the split editor rather than auto-replaced.
+
 - Every Mode that supports a **Magnetic Base Hole** uses the same **Magnetic Base Hole Matching Rule**.
 - Each Slot Instance independently applies the **Magnetic Base Hole Matching Rule**, so one tray or stepped group may contain 20mm, standard, and large Magnetic Base Hole presets.
 - Grid, custom, and Custom Stepped Tray each use one Mode-specific Adapter to project normalized layout and authoritative footprint data into the shared **Base-hole Construction Plan** Module; the shared Module does not interpret Mode parameters.

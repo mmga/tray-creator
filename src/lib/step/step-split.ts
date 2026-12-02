@@ -5,6 +5,7 @@ import { createManualSplitScene, extendSplitMaskPastTrayEdge } from "@/lib/manua
 import { replayManualCuts, splitPrintRotation, validateManualSplitSettings, type FlatTraySnapshot } from "@/lib/manual-split-plan";
 import type { SplitPoint } from "@/lib/manual-split-geometry";
 import { drawStepPolygon, extrudeStepProfile, realizeStepBody, realizeStepGroove, validateStepSolid, type prepareStepConstruction } from "./step-realization";
+import { localPointToModel } from "@/lib/custom-bottom-hollowing";
 
 type StepConstruction = ReturnType<typeof prepareStepConstruction>;
 type Bounds = ReturnType<typeof validateStepSolid>["bounds"];
@@ -33,6 +34,17 @@ function verifyClearance(plan: StepConstruction, paths: SplitPoint[][], clearanc
     }
     for (const { x, y, bottom, top, diameter } of plan.baseHoles.instructions) {
       add(makeCylinder(diameter / 2, top - bottom, [x, y, bottom], [0, 0, 1]));
+    }
+    // 底部镂空在底板高度内是真实材料：第一版拆件继续保护完整槽位范围。
+    const hollowing = "bottomHollowing" in plan ? plan.bottomHollowing : undefined;
+    if (hollowing?.enabled) {
+      for (const slot of hollowing.slots) {
+        const outline = slot.outline.map((point): [number, number] => {
+          const model = localPointToModel(slot, point);
+          return [model.x, model.y];
+        });
+        add(extrudeStepProfile(drawStepPolygon(outline), bottom - 1, hollowing.baseThickness + 1));
+      }
     }
     for (const path of paths) {
       for (let i = 1; i < path.length; i++) {

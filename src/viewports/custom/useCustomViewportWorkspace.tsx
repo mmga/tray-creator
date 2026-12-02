@@ -60,9 +60,20 @@ export function useCustomViewportWorkspace({
         ? (model.workingContouredFootprintState ?? { status: "inactive" })
         : (model.contouredFootprintState ?? { status: "inactive" }),
     );
-    if (!hollowing?.enabled) return domed;
+    if (!hollowing?.enabled || !domed.overlays.bottomHollowing) return domed;
+    // 校验错误来自已提交快照，叠层几何来自工作态参数。
+    const errorSlotIds = [...new Set(hollowing.violations.flatMap((violation) => violation.slotIds))];
+    const errorMagnetIds = [...new Set(hollowing.violations.flatMap((violation) => violation.magnetIds ?? []))];
     return {
       ...domed,
+      overlays: {
+        ...domed.overlays,
+        bottomHollowing: {
+          ...domed.overlays.bottomHollowing,
+          errorSlotIds,
+          errorMagnetIds,
+        },
+      },
       interactions: {
         ...domed.interactions,
         magnetEditing: {

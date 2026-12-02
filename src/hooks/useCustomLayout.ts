@@ -54,6 +54,7 @@ import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import {
   getBottomHollowingBlockingReason,
+  planCustomBottomHollowing,
   type CustomBottomHollowingLayout,
 } from "@/lib/custom-bottom-hollowing";
 import {
@@ -139,6 +140,10 @@ interface UseCustomLayoutReturn {
   selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
   setBottomHollowingEnabled: (enabled: boolean) => boolean;
   updateBottomHollowingParam: (key: BottomHollowingStructureParam, value: number) => void;
+  updateBottomHollowingParamLive: (
+    key: Exclude<BottomHollowingStructureParam, "enabled">,
+    value: number,
+  ) => void;
   addMagnet: (slotId: string) => string | undefined;
   removeMagnet: (slotId: string, magnetId: string) => void;
   updateMagnetOffset: (slotId: string, magnetId: string, offsetX: number, offsetY: number) => void;
@@ -252,7 +257,16 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   );
   const baseHolePlan = constructionPlan.baseHoles;
   const baseHoleFitViolations = baseHolePlan.violations;
-  const bottomHollowingLayout = constructionPlan.bottomHollowing;
+  // 拖动/输入偏移期间也要显示工作态结构错误：用当前视图参数计算一份轻量结构结果。
+  const bottomHollowingLayout = useMemo(() => {
+    if (params === persistedParams) return constructionPlan.bottomHollowing;
+    if (!params.bottomHollowing?.enabled) return constructionPlan.bottomHollowing;
+    return planCustomBottomHollowing({
+      params,
+      centerX: constructionPlan.centerX,
+      centerY: constructionPlan.centerY,
+    });
+  }, [constructionPlan.bottomHollowing, constructionPlan.centerX, constructionPlan.centerY, params, persistedParams]);
   const constructionCenter = {
     centerX: constructionPlan.centerX,
     centerY: constructionPlan.centerY,
@@ -325,6 +339,17 @@ export function useCustomLayout(): UseCustomLayoutReturn {
       applyChange((prev) => updateBottomHollowingParam(prev, key as Exclude<BottomHollowingStructureParam, "enabled">, value));
     },
     [applyChange],
+  );
+
+  // 滑块拖动期间只更新工作态，提交时由连续编辑事务形成一条撤销记录。
+  const updateBottomHollowingParameterLive = useCallback(
+    (key: Exclude<BottomHollowingStructureParam, "enabled">, value: number) => {
+      if (!hasActiveContinuousEdit()) {
+        beginContinuousEditTransaction();
+      }
+      previewContinuousEdit((working) => updateBottomHollowingParam(working, key, value));
+    },
+    [beginContinuousEditTransaction, hasActiveContinuousEdit, previewContinuousEdit],
   );
 
   const addMagnet = useCallback(
@@ -521,6 +546,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     selectMagnet,
     setBottomHollowingEnabled,
     updateBottomHollowingParam: updateBottomHollowingParameter,
+    updateBottomHollowingParamLive: updateBottomHollowingParameterLive,
     addMagnet,
     removeMagnet,
     updateMagnetOffset,

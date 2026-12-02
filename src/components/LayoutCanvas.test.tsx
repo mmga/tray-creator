@@ -1689,3 +1689,53 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
     expect(container.querySelector("[data-magnet-id]")).toBeNull();
   });
 });
+
+describe("LayoutCanvas 镂空叠层层级", () => {
+  it("孔位命中层位于槽位层之上，视觉层位于其下", () => {
+    const hollowing = {
+      enabled: true,
+      slots: [{
+        slotId: "slot-1",
+        index: 0,
+        centerX: 100,
+        centerY: 120,
+        rotation: 0,
+        outline: [
+          { x: -12.5, y: -12.5 },
+          { x: 12.5, y: -12.5 },
+          { x: 12.5, y: 12.5 },
+          { x: -12.5, y: 12.5 },
+        ],
+        inset: null,
+        ribs: [],
+        seats: [{ magnetId: "magnet-1", x: 0, y: 0, radius: 3.5 }],
+      }],
+    };
+    const { container } = render(
+      <TestLayoutCanvas
+        params={createCustomParams()}
+        onUpdateSlot={vi.fn()}
+        onRemoveSlot={vi.fn()}
+        bottomHollowing={hollowing}
+        magnetEditing={{
+          selected: null,
+          updateOffset: vi.fn(),
+          commitOffset: vi.fn(),
+          selectMagnet: vi.fn(),
+          removeMagnet: vi.fn(),
+        }}
+      />,
+    );
+    const svg = container.querySelector("svg")!;
+    const visual = container.querySelector("[aria-label='底部镂空结构']")!;
+    const hits = container.querySelector("[aria-label='底部镂空孔位命中']")!;
+    const slotLayer = container.querySelector("[data-testid='canvas-slot-layer']")!;
+    expect(visual).toBeTruthy();
+    expect(hits).toBeTruthy();
+    // 视觉层在槽位层之前，命中层在槽位层之后，保证孔位命中优先。
+    expect(visual.compareDocumentPosition(slotLayer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(slotLayer.compareDocumentPosition(hits) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hits.querySelector("[data-magnet-id='magnet-1']")).toBeTruthy();
+    expect(svg.contains(hits)).toBe(true);
+  });
+});

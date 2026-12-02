@@ -1028,10 +1028,17 @@ export default function LayoutCanvas({
 
           {bottomHollowing && magnetEditing ? (
             <CanvasHollowingLayer
+              part="visual"
               trayDepth={trayDepth}
               hollowing={bottomHollowing}
               magnetEditing={magnetEditing}
               onMagnetPointerDown={handleMagnetPointerDown}
+              errorSlotIds={bottomHollowing.errorSlotIds
+                ? new Set(bottomHollowing.errorSlotIds)
+                : undefined}
+              errorMagnetIds={bottomHollowing.errorMagnetIds
+                ? new Set(bottomHollowing.errorMagnetIds)
+                : undefined}
             />
           ) : null}
 
@@ -1053,6 +1060,17 @@ export default function LayoutCanvas({
             onSlotPointerLeave={() => setHoveredId(null)}
             onSlotRotatePointerDown={handleRotateMouseDown}
           />
+
+          {/* 孔位命中层必须位于槽位之上：孔位命中优先于所属槽位拖动 */}
+          {bottomHollowing && magnetEditing ? (
+            <CanvasHollowingLayer
+              part="hits"
+              trayDepth={trayDepth}
+              hollowing={bottomHollowing}
+              magnetEditing={magnetEditing}
+              onMagnetPointerDown={handleMagnetPointerDown}
+            />
+          ) : null}
         </svg>
 
         {selectionBoxRect && (

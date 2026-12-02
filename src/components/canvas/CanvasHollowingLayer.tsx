@@ -20,6 +20,8 @@ type MagnetEditing = NonNullable<
 >;
 
 interface CanvasHollowingLayerProps {
+  /** visual 层画在槽位下方，hits 层画在槽位上方保证孔位命中优先。 */
+  part?: "visual" | "hits";
   trayDepth: number;
   hollowing: CustomBottomHollowingDisplay;
   magnetEditing: MagnetEditing;
@@ -40,6 +42,7 @@ function polygonPath(points: readonly HollowingPoint[]): string {
 }
 
 export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
+  part = "visual",
   trayDepth,
   hollowing,
   magnetEditing,
@@ -56,8 +59,47 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
     y: trayDepth - point.y,
   });
 
+  if (part === "hits") {
+    return (
+      <g aria-label="底部镂空孔位命中">
+        {hollowing.slots.map((slot) => {
+          const radians = slot.rotation * DEG_TO_RAD;
+          const cos = Math.cos(radians);
+          const sin = Math.sin(radians);
+          const toSlotCanvas = (point: HollowingPoint) => toCanvas({
+            x: slot.centerX + point.x * cos - point.y * sin,
+            y: slot.centerY + point.x * sin + point.y * cos,
+          });
+          return (
+            <g key={`hit-${slot.slotId}`}>
+              {slot.seats.map((seat) => {
+                const center = toSlotCanvas({ x: seat.x, y: seat.y });
+                return (
+                  <circle
+                    key={seat.magnetId}
+                    cx={center.x}
+                    cy={center.y}
+                    r={seat.radius + 1.5}
+                    fill="transparent"
+                    stroke="none"
+                    className="cursor-move"
+                    pointerEvents="all"
+                    data-magnet-id={seat.magnetId}
+                    data-slot-id={slot.slotId}
+                    onPointerDown={(event) =>
+                      onMagnetPointerDown(event, slot.slotId, seat.magnetId)}
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
+
   return (
-    <g aria-label="底部镂空结构">
+    <g aria-label="底部镂空结构" pointerEvents="none">
       {hollowing.slots.map((slot) => {
         const radians = slot.rotation * DEG_TO_RAD;
         const cos = Math.cos(radians);
@@ -94,66 +136,33 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
             ))}
             {slot.seats.map((seat) => {
               const center = toSlotCanvas({ x: seat.x, y: seat.y });
+              const isSelected = selected?.slotId === slot.slotId &&
+                selected.magnetId === seat.magnetId;
+              const isError = errorMagnetIds?.has(seat.magnetId) ?? false;
               return (
-                <circle
-                  key={`seat-${seat.magnetId}`}
-                  cx={center.x}
-                  cy={center.y}
-                  r={seat.radius}
-                  fill={PRESERVED_FILL}
-                  fillOpacity={0.9}
-                  stroke="none"
-                />
+                <g key={`seat-${seat.magnetId}`}>
+                  <circle
+                    cx={center.x}
+                    cy={center.y}
+                    r={seat.radius}
+                    fill={PRESERVED_FILL}
+                    fillOpacity={0.9}
+                    stroke="none"
+                  />
+                  <circle
+                    cx={center.x}
+                    cy={center.y}
+                    r={Math.max(0.5, seat.radius - 1)}
+                    fill={HOLLOW_FILL}
+                    stroke={isError ? ERROR_STROKE : isSelected ? SELECTED_STROKE : HOLE_STROKE}
+                    strokeWidth={isSelected || isError ? 0.5 : 0.25}
+                    strokeDasharray={isSelected ? undefined : "1 0.6"}
+                    pointerEvents="none"
+                  />
+                </g>
               );
             })}
           </g>
-        );
-      })}
-      {/* 孔位命中层：孔位命中优先于所属槽位拖动 */}
-      {hollowing.slots.map((slot) => {
-        const radians = slot.rotation * DEG_TO_RAD;
-        const cos = Math.cos(radians);
-        const sin = Math.sin(radians);
-        const toSlotCanvas = (point: HollowingPoint) => toCanvas({
-          x: slot.centerX + point.x * cos - point.y * sin,
-          y: slot.centerY + point.x * sin + point.y * cos,
-        });
-        return (
-        <g key={`magnet-${slot.slotId}`}>
-          {slot.seats.map((seat) => {
-            const center = toSlotCanvas({ x: seat.x, y: seat.y });
-            const isSelected = selected?.slotId === slot.slotId &&
-              selected.magnetId === seat.magnetId;
-            const isError = errorMagnetIds?.has(seat.magnetId) ?? false;
-            return (
-              <g key={seat.magnetId}>
-                <circle
-                  cx={center.x}
-                  cy={center.y}
-                  r={Math.max(0.5, seat.radius - 1)}
-                  fill={HOLLOW_FILL}
-                  stroke={isError ? ERROR_STROKE : isSelected ? SELECTED_STROKE : HOLE_STROKE}
-                  strokeWidth={isSelected || isError ? 0.5 : 0.25}
-                  strokeDasharray={isSelected ? undefined : "1 0.6"}
-                  pointerEvents="none"
-                />
-                <circle
-                  cx={center.x}
-                  cy={center.y}
-                  r={seat.radius + 1.5}
-                  fill="transparent"
-                  stroke="none"
-                  className="cursor-move"
-                  pointerEvents="all"
-                  data-magnet-id={seat.magnetId}
-                  data-slot-id={slot.slotId}
-                  onPointerDown={(event) =>
-                    onMagnetPointerDown(event, slot.slotId, seat.magnetId)}
-                />
-              </g>
-            );
-          })}
-        </g>
         );
       })}
     </g>

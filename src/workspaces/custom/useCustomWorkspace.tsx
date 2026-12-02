@@ -174,6 +174,7 @@ export function useCustomWorkspace({
         onSelectMagnet={model.selectMagnet}
         onSetBottomHollowingEnabled={model.setBottomHollowingEnabled}
         onUpdateBottomHollowingParam={model.updateBottomHollowingParam}
+        onUpdateBottomHollowingParamLive={model.updateBottomHollowingParamLive}
         onAddMagnet={model.addMagnet}
         onRemoveMagnet={model.removeMagnet}
         onUpdateMagnetOffsetLive={(slotId, magnetId, x, y) => {
