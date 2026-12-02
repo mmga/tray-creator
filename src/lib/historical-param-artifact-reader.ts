@@ -1,6 +1,7 @@
 import type { AppMode } from "@/types/custom-tray";
 import {
   CURRENT_PARAM_ARTIFACT_VERSION,
+  MAGNET_HOLE_PARAM_ARTIFACT_VERSION,
   type CurrentParamArtifact,
 } from "@/lib/current-param-artifact-encoder";
 import {
@@ -8,7 +9,7 @@ import {
   type ModeParamSnapshot,
   type ParamsByMode,
 } from "@/lib/mode-param-snapshot";
-import { normalizeParamsForMode } from "@/lib/param-normalization";
+import { normalizeMagnetHoleCandidate, normalizeParamsForMode } from "@/lib/param-normalization";
 import {
   createImportNormalizationRecorder,
   recordBehaviorChange,
@@ -194,7 +195,7 @@ function applyHistoricalSteppedCapabilityDefault(
   };
 }
 
-function decodeParamArtifact(data: unknown): DecodedParamArtifact {
+function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): DecodedParamArtifact {
   if (!isRecord(data)) {
     throw new ParamArtifactReadError("invalid-content", "文件内容无效");
   }
@@ -207,7 +208,8 @@ function decodeParamArtifact(data: unknown): DecodedParamArtifact {
     };
   }
 
-  if (data.version !== CURRENT_PARAM_ARTIFACT_VERSION) {
+  if (data.version !== CURRENT_PARAM_ARTIFACT_VERSION &&
+      !(allowMagnetHoleLayout && data.version === MAGNET_HOLE_PARAM_ARTIFACT_VERSION)) {
     throw new ParamArtifactReadError(
       "unsupported-version",
       `不支持的版本号: ${String(data.version)}`,
@@ -250,9 +252,11 @@ function normalizeForMode<M extends AppMode>(
   mode: M,
   rawParams: Record<string, unknown>,
   recorder?: ImportNormalizationRecorder,
+  includeMagnetHoleLayout = false,
 ): ParamsByMode[M] {
   try {
-    return normalizeParamsForMode(
+    const normalize = includeMagnetHoleLayout ? normalizeMagnetHoleCandidate : normalizeParamsForMode;
+    return normalize(
       mode,
       cloneParamValue<M>(rawParams),
       recorder,
@@ -458,7 +462,23 @@ export function readDraftParamArtifact<M extends AppMode>(
   data: unknown,
   expectedMode: M,
 ): ParamsByMode[M] {
-  const decoded = decodeParamArtifact(data);
+  return readParamArtifactForMode(data, expectedMode, false);
+}
+
+/** 内部读回验证入口，可从旧包装迁移并读回新包装。 */
+export function readMagnetHoleParamArtifact<M extends AppMode>(
+  data: unknown,
+  expectedMode: M,
+): ParamsByMode[M] {
+  return readParamArtifactForMode(data, expectedMode, true);
+}
+
+function readParamArtifactForMode<M extends AppMode>(
+  data: unknown,
+  expectedMode: M,
+  includeMagnetHoleLayout: boolean,
+): ParamsByMode[M] {
+  const decoded = decodeParamArtifact(data, includeMagnetHoleLayout);
 
   if (
     decoded.declaredMode &&
@@ -486,5 +506,7 @@ export function readDraftParamArtifact<M extends AppMode>(
       expectedMode,
       decoded.declaredMode,
     ),
+    undefined,
+    includeMagnetHoleLayout,
   );
 }

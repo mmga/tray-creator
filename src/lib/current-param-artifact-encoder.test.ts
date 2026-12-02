@@ -3,10 +3,34 @@ import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import {
   buildCurrentParamArtifact,
+  buildMagnetHoleParamArtifact,
   createCurrentParamArtifactBlob,
   serializeCurrentParamArtifact,
 } from "@/lib/current-param-artifact-encoder";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
+import { readDraftParamArtifact, readMagnetHoleParamArtifact } from "@/lib/historical-param-artifact-reader";
+
+it("内部入口兼容旧包装并按新版包装保留多孔坐标精度", () => {
+  const legacy = { version: 1, mode: "grid", params: DEFAULT_TRAY_PARAMS };
+  const migrated = readMagnetHoleParamArtifact(legacy, "grid");
+  expect(migrated.magnetPostHoles?.defaultPattern.holes).toEqual([{ id: "center", offsetX: 0, offsetY: 0 }]);
+  const params = {
+    ...migrated,
+    magnetPostHoles: {
+      schemaVersion: 1 as const,
+      defaultPattern: { diameter: 5, depth: 2, holes: [
+        { id: "left", offsetX: -3.000045, offsetY: 0, depth: 1.5 },
+        { id: "right", offsetX: 6.000004, offsetY: 2 },
+      ] },
+      overridesByTargetId: {},
+    },
+  };
+  const artifact = buildMagnetHoleParamArtifact(captureModeParamSnapshot("grid", params));
+  const recovered = JSON.parse(JSON.stringify(artifact));
+  expect(artifact.version).toBe(2);
+  expect(readMagnetHoleParamArtifact(recovered, "grid").magnetPostHoles).toEqual(params.magnetPostHoles);
+  expect(() => readDraftParamArtifact(recovered, "grid")).toThrow("不支持的版本号");
+});
 
 describe("Current Param Artifact Encoder", () => {
   it("保留统一后的阶梯 Mode", () => {

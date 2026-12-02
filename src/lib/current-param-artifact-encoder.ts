@@ -5,9 +5,13 @@ import type {
 } from "@/lib/mode-param-snapshot";
 
 export const CURRENT_PARAM_ARTIFACT_VERSION = 1;
+export const MAGNET_HOLE_PARAM_ARTIFACT_VERSION = 2;
 
-export interface CurrentParamArtifact<M extends AppMode = AppMode> {
-  version: typeof CURRENT_PARAM_ARTIFACT_VERSION;
+export type ParamArtifactVersion = typeof CURRENT_PARAM_ARTIFACT_VERSION |
+  typeof MAGNET_HOLE_PARAM_ARTIFACT_VERSION;
+
+export interface CurrentParamArtifact<M extends AppMode = AppMode, V extends ParamArtifactVersion = typeof CURRENT_PARAM_ARTIFACT_VERSION> {
+  version: V;
   mode: M;
   params: ParamsByMode[M];
 }
@@ -22,15 +26,22 @@ function precisionReplacer(_key: string, value: unknown) {
 export function buildCurrentParamArtifact<M extends AppMode>(
   snapshot: ModeParamSnapshot<M>,
 ): CurrentParamArtifact<M> {
-  const params = { ...snapshot.params } as ParamsByMode[M] & {
+  return { version: CURRENT_PARAM_ARTIFACT_VERSION, mode: snapshot.mode, params: omitRetiredFields(snapshot.params) };
+}
+
+function omitRetiredFields<P>(source: P): P {
+  const params = { ...source } as P & {
     enableBaseHole?: boolean;
   };
   delete params.enableBaseHole;
-  return {
-    version: CURRENT_PARAM_ARTIFACT_VERSION,
-    mode: snapshot.mode,
-    params,
-  };
+  return params;
+}
+
+/** 内部保存验证入口。正式下载仍由当前格式编码器提供。 */
+export function buildMagnetHoleParamArtifact<M extends AppMode>(
+  snapshot: ModeParamSnapshot<M>,
+): CurrentParamArtifact<M, typeof MAGNET_HOLE_PARAM_ARTIFACT_VERSION> {
+  return { version: MAGNET_HOLE_PARAM_ARTIFACT_VERSION, mode: snapshot.mode, params: omitRetiredFields(snapshot.params) };
 }
 
 export function serializeCurrentParamArtifact<M extends AppMode>(

@@ -20,6 +20,7 @@ import {
   type ModeParamSnapshot,
 } from "@/lib/mode-param-snapshot";
 import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
+import type { CurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 
 export type { DraftMode } from "@/lib/draft-legacy-normalize";
 export type { DraftListItemCompatibilityByMode } from "@/lib/draft-legacy-normalize";
@@ -33,11 +34,7 @@ export type AnyDraftListItem = {
 export interface DraftRecord<M extends DraftMode = "stepped"> {
   storageVersion: 1;
   item: DraftListItem<M>;
-  paramFile: {
-    version: 1;
-    mode: M;
-    params: DraftParamsByMode[M];
-  };
+  paramFile: CurrentParamArtifact<M>;
 }
 
 const DRAFT_INDEX_KEY = "tray-creator:drafts:index:v1";
