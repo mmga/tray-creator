@@ -13,6 +13,7 @@ import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import type { useCustomLayout } from "@/hooks/useCustomLayout";
 import type { ModeInteractionState } from "@/hooks/useModeInteractionState";
+import { MagnetPostHoleWorkspaceTool } from "@/workspaces/MagnetPostHoleWorkspaceTool";
 
 const CustomPanel = dynamic(() => import("@/components/CustomPanel"), {
   ssr: false,
@@ -22,6 +23,7 @@ const MagnetPatternEditor = dynamic(() => import("@/components/MagnetPatternEdit
 });
 
 interface UseCustomWorkspaceOptions {
+  internalMagnetHoleTools?: boolean;
   model: ReturnType<typeof useCustomLayout>;
   interactionState: ModeInteractionState;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -96,6 +98,7 @@ function CustomDraftActionArea({
 }
 
 export function useCustomWorkspace({
+  internalMagnetHoleTools,
   model,
   interactionState,
   onRequestParamImport,
@@ -168,7 +171,12 @@ export function useCustomWorkspace({
       <CustomPanel
         params={model.params}
         effectiveDimensions={model.effectiveDimensions}
-        actions={actions}
+        actions={internalMagnetHoleTools ? <>
+          <MagnetPostHoleWorkspaceTool snapshot={{ mode: "custom", params: persistedParams }}
+            session={model.magnetHoleSession} apply={model.applyMagnetPostHoles}
+            selectedIds={interactionState.selectedSlotIds} endEditing={cancelContinuousEdit} />
+          {actions}
+        </> : actions}
         updateParam={model.updateParam}
         onAddSlot={model.addSlot}
         isGenerating={model.isGenerating}
@@ -191,7 +199,7 @@ export function useCustomWorkspace({
         onCancelContinuousEdit={model.cancelContinuousEdit}
       />
     ),
-    [actions, interactionState.selectedSlotIds, model, openPatterns],
+    [actions, cancelContinuousEdit, internalMagnetHoleTools, interactionState.selectedSlotIds, model, openPatterns, persistedParams],
   );
 
   return {

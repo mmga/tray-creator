@@ -11,12 +11,14 @@ import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { ModeWorkspace } from "@/workspaces/types";
 import type { TrayParams } from "@/types/tray";
 import type { useTrayModel } from "@/hooks/useTrayModel";
+import { MagnetPostHoleWorkspaceTool } from "@/workspaces/MagnetPostHoleWorkspaceTool";
 
 const ParameterPanel = dynamic(() => import("@/components/ParameterPanel"), {
   ssr: false,
 });
 
 interface UseGridWorkspaceOptions {
+  internalMagnetHoleTools?: boolean;
   model: ReturnType<typeof useTrayModel>;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
   onRequestReset: () => void;
@@ -90,6 +92,7 @@ function GridDraftActionArea({
 }
 
 export function useGridWorkspace({
+  internalMagnetHoleTools,
   model,
   onRequestParamImport,
   onRequestReset,
@@ -152,7 +155,11 @@ export function useGridWorkspace({
         params={model.params}
         updateParam={model.updateParam}
         replaceParams={model.replaceParams}
-        actions={actions}
+        actions={internalMagnetHoleTools ? <>
+          <MagnetPostHoleWorkspaceTool snapshot={{ mode: "grid", params: model.params }}
+            session={model.magnetHoleSession} apply={model.applyMagnetPostHoles} />
+          {actions}
+        </> : actions}
         isGenerating={model.isGenerating}
         isPreviewStale={model.isPreviewStale}
         volume={model.volume}
@@ -164,6 +171,9 @@ export function useGridWorkspace({
     ),
     [
       actions,
+      internalMagnetHoleTools,
+      model.magnetHoleSession,
+      model.applyMagnetPostHoles,
       model.isGenerating,
       model.isPreviewStale,
       model.params,

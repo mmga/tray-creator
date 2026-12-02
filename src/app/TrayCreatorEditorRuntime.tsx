@@ -31,6 +31,7 @@ export default function TrayCreatorEditorRuntime() {
             </div>
           </div>
           <div className="flex items-center gap-2 text-white">
+            {editor.active.sharedTools}
             <span className="hidden items-center gap-1.5 border border-[#2e2a24] bg-[#1c1a16] px-2.5 py-1 font-mono text-[10px] font-medium tracking-wider text-muted-foreground sm:inline-flex">
               <span className="animate-ember h-1.5 w-1.5 rounded-full bg-[#8b1a1a]" />
               FORGE v0.2

@@ -48,6 +48,7 @@ import { useGridWorkspace } from "@/workspaces/grid/useGridWorkspace";
 import { useSteppedWorkspace } from "@/workspaces/stepped/useSteppedWorkspace";
 import { useStorageSteppedWorkspace } from "@/workspaces/storage-stepped/useStorageSteppedWorkspace";
 import { trayWorkerService } from "@/lib/worker/worker-service";
+import { MagnetHoleLibraryTool } from "@/workspaces/MagnetPostHoleWorkspaceTool";
 
 const ParamImportDialog = lazy(async () => {
   const importedModule = await import("@/components/ParamImportDialog");
@@ -80,6 +81,7 @@ export interface ModeEditor {
     readonly panel: React.ReactNode;
     readonly viewport: React.ReactNode;
     readonly overlays: React.ReactNode;
+    readonly sharedTools?: React.ReactNode;
   };
   perform: (intent: ModeEditorIntent) => Promise<ModeEditorResult>;
 }
@@ -100,7 +102,10 @@ function isSameRisk(left: ReplacementRisk, right: ReplacementRisk): boolean {
 }
 
 /** 页面唯一的 Mode 生命周期与 Editing Session 替换入口。 */
-export function useModeEditor(initialMode: AppMode = "grid"): ModeEditor {
+export function useModeEditor(
+  initialMode: AppMode = "grid",
+  { internalMagnetHoleTools = false } = {},
+): ModeEditor {
   const { toast } = useToast();
   const [mode, setMode] = useState<AppMode>(initialMode);
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
@@ -153,12 +158,14 @@ export function useModeEditor(initialMode: AppMode = "grid"): ModeEditor {
   }, []);
 
   const gridWorkspace = useGridWorkspace({
+    internalMagnetHoleTools,
     model: gridModel,
     onRequestParamImport: requestParamImport,
     onRequestReset: () => requestReset("grid"),
     onRequestDraftLoad: (draftId) => requestDraftLoad("grid", draftId),
   });
   const customWorkspace = useCustomWorkspace({
+    internalMagnetHoleTools,
     model: customModel,
     interactionState: customInteractionState,
     onRequestParamImport: requestParamImport,
@@ -450,6 +457,7 @@ export function useModeEditor(initialMode: AppMode = "grid"): ModeEditor {
       panel: activeEntry.workspace.panel,
       viewport: activeEntry.viewport.viewport,
       overlays,
+      sharedTools: internalMagnetHoleTools ? <MagnetHoleLibraryTool key={mode} /> : undefined,
     },
     perform,
   };
