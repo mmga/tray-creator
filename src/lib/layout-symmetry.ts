@@ -24,6 +24,9 @@ export type SymmetryBoundsSlot = Pick<
 export interface SymmetryInsertSlot extends Omit<FreeSlot, "id"> {
   groupId?: string;
   rowId?: string;
+  /** 镜像复制的源槽位；供模式专属数据（如底部镂空磁铁编排）按世界坐标迁移。 */
+  sourceSlotId?: string;
+  mirror?: { mode: SymmetryMode; axisValue: number };
 }
 
 export interface SlotPositionUpdate {
@@ -31,6 +34,8 @@ export interface SlotPositionUpdate {
   x: number;
   y: number;
   rotation?: number;
+  /** 原地镜像时的变换信息；自定义底部镂空据此重算磁铁局部偏移。 */
+  mirror?: { mode: SymmetryMode; axisValue: number };
 }
 
 export function roundToStep(value: number) {
@@ -139,6 +144,8 @@ export function buildMirrorInsertSlots(
   return selected.map((slot) => {
     const mirrored = mirrorSlot(slot, axisValue, mode);
     return {
+      sourceSlotId: slot.id,
+      mirror: { mode, axisValue },
       x: mirrored.x,
       y: mirrored.y,
       shape: mirrored.shape,
@@ -182,6 +189,7 @@ export function buildMirrorMoveUpdates(
       x: mirrored.x,
       y: mirrored.y,
       rotation: mirrored.rotation,
+      mirror: { mode, axisValue },
     };
   });
 }

@@ -18,6 +18,8 @@ export interface FreeSlotUpdate {
   x: number;
   y: number;
   rotation?: number;
+  /** 原地镜像信息；自由槽位编辑本身忽略，模式专属数据据此迁移。 */
+  mirror?: { mode: "mirror-x" | "mirror-y"; axisValue: number };
 }
 
 export interface FreeSlotLayoutExtents {

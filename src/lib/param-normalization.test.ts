@@ -653,3 +653,163 @@ describe("param normalization", () => {
     );
   });
 });
+
+describe("底部镂空参数归一化", () => {
+  const slot = (id: string) => ({
+    id,
+    x: 100,
+    y: 100,
+    width: 25,
+    height: 25,
+    rotation: 0,
+    shape: "circle" as const,
+    slotWidth: 25.4,
+    slotHeight: 25.4,
+  });
+
+  it("旧自定义文件没有配置时默认关闭且不改变原几何", () => {
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    const legacy = { ...CUSTOM_LAYOUT_DEFAULTS, slots: [slot("a")] } as unknown as Record<string, unknown>;
+    delete legacy.bottomHollowing;
+    const normalized = normalizeParamsForMode(
+      "custom",
+      legacy as unknown as CustomLayoutParams,
+      recorder,
+    );
+    expect(normalized.bottomHollowing).toEqual({
+      enabled: false,
+      rimWidth: 2,
+      ribWidth: 2,
+      magnetWallThickness: 1,
+      magnetDiameter: 5,
+      magnetDepth: 2,
+      magnetsBySlotId: {},
+    });
+    expect(normalized.slots).toHaveLength(1);
+    // 旧磁吸孔底厚补全仍然生效
+    expect(normalized.baseThickness).toBe(
+      Math.max(CUSTOM_LAYOUT_DEFAULTS.baseThickness, getBaseHoleMinBaseThickness("25"), getBaseHoleMinBaseThickness("40")),
+    );
+    expect(adjustments).toContainEqual(
+      expect.objectContaining({ path: "bottomHollowing", category: "default" }),
+    );
+  });
+
+  it("开启但缺少映射时补一个中心孔，空数组保持零孔，重复归一化幂等", () => {
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      slots: [slot("a"), slot("b")],
+      bottomHollowing: {
+        ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+        enabled: true,
+        magnetsBySlotId: { b: [] },
+      },
+    } as CustomLayoutParams;
+    const once = normalizeParamsForMode("custom", structuredClone(params));
+    expect(once.bottomHollowing?.magnetsBySlotId.a).toHaveLength(1);
+    expect(once.bottomHollowing?.magnetsBySlotId.a[0]).toMatchObject({ offsetX: 0, offsetY: 0 });
+    expect(once.bottomHollowing?.magnetsBySlotId.b).toEqual([]);
+    const twice = normalizeParamsForMode("custom", structuredClone(once));
+    expect(twice.bottomHollowing).toEqual(once.bottomHollowing);
+  });
+
+  it("清理孤立槽位映射并报告", () => {
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      slots: [slot("a")],
+      bottomHollowing: {
+        ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+        magnetsBySlotId: {
+          a: [{ id: "m1", offsetX: 1, offsetY: 2 }],
+          ghost: [{ id: "m2", offsetX: 0, offsetY: 0 }],
+        },
+      },
+    } as CustomLayoutParams;
+    const normalized = normalizeParamsForMode("custom", structuredClone(params), recorder);
+    expect(normalized.bottomHollowing?.magnetsBySlotId.ghost).toBeUndefined();
+    expect(normalized.bottomHollowing?.magnetsBySlotId.a).toEqual([
+      { id: "m1", offsetX: 1, offsetY: 2 },
+    ]);
+    expect(adjustments).toContainEqual(expect.objectContaining({
+      path: "bottomHollowing.magnetsBySlotId",
+      category: "migration",
+    }));
+  });
+
+  it("重复磁铁 ID 做确定性修复且再次归一化不再变化", () => {
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      slots: [slot("a")],
+      bottomHollowing: {
+        ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+        magnetsBySlotId: {
+          a: [
+            { id: "dup", offsetX: 0, offsetY: 0 },
+            { id: "dup", offsetX: 6, offsetY: 0 },
+            { offsetX: 0, offsetY: 6 } as never,
+          ],
+        },
+      },
+    } as CustomLayoutParams;
+    const once = normalizeParamsForMode("custom", structuredClone(params));
+    const ids = once.bottomHollowing!.magnetsBySlotId.a.map((magnet) => magnet.id);
+    expect(new Set(ids).size).toBe(3);
+    const twice = normalizeParamsForMode("custom", structuredClone(once));
+    expect(twice.bottomHollowing?.magnetsBySlotId.a).toEqual(
+      once.bottomHollowing?.magnetsBySlotId.a,
+    );
+  });
+
+  it("非有限坐标、错误数组或对象结构拒绝导入", () => {
+    const base = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      slots: [slot("a")],
+    } as CustomLayoutParams;
+    const invalidConfigs: unknown[] = [
+      { ...base.bottomHollowing!, magnetsBySlotId: { a: [{ id: "m", offsetX: Number.NaN, offsetY: 0 }] } },
+      { ...base.bottomHollowing!, magnetsBySlotId: { a: "not-an-array" } },
+      { ...base.bottomHollowing!, magnetsBySlotId: [] },
+      { ...base.bottomHollowing!, rimWidth: -1 },
+      { ...base.bottomHollowing!, ribWidth: Number.POSITIVE_INFINITY },
+    ];
+    for (const bottomHollowing of invalidConfigs) {
+      expect(() => normalizeParamsForMode("custom", {
+        ...structuredClone(base),
+        bottomHollowing,
+      } as unknown as CustomLayoutParams)).toThrow();
+    }
+  });
+
+  it("开启镂空时不沿用旧底孔的自动抬高", () => {
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      baseThickness: 3,
+      slots: [slot("a")],
+      bottomHollowing: {
+        ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+        enabled: true,
+        magnetDepth: 2,
+        magnetsBySlotId: { a: [{ id: "m", offsetX: 0, offsetY: 0 }] },
+      },
+    } as CustomLayoutParams;
+    const normalized = normalizeParamsForMode("custom", structuredClone(params));
+    expect(normalized.baseThickness).toBe(3);
+    expect(normalized.bottomHollowing?.magnetDepth).toBe(2);
+  });
+
+  it("关闭镂空时恢复旧底孔补全", () => {
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      baseThickness: 1,
+      baseHoleStructure: "magnet-post-hole" as const,
+      slots: [slot("a")],
+      bottomHollowing: {
+        ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+        enabled: false,
+      },
+    } as CustomLayoutParams;
+    const normalized = normalizeParamsForMode("custom", structuredClone(params));
+    expect(normalized.baseThickness).toBe(3);
+  });
+});

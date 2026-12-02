@@ -2,12 +2,18 @@ import type { TrayParams } from "@/types/tray";
 import type {
   AppMode,
   BaseConverterParams,
+  CustomBottomHollowingParams,
   CustomLayoutParams,
+  CustomMagnetPlacement,
   FreeSlot,
   SteppedLayoutParams,
 } from "@/types/custom-tray";
 import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
-import { CUSTOM_LAYOUT_DEFAULTS, CUSTOM_LIMITS } from "@/lib/custom-config";
+import {
+  CUSTOM_LAYOUT_DEFAULTS,
+  CUSTOM_LIMITS,
+  createDefaultBottomHollowingParams,
+} from "@/lib/custom-config";
 import { PARAM_CONFIG } from "@/lib/grid-config";
 import { normalizeGridParams } from "@/lib/grid-model-state";
 import {
@@ -38,6 +44,14 @@ import {
   normalizeBaseHoleParams,
   resolveLargestMagneticBaseHolePreset,
 } from "@/lib/base-hole-config";
+import {
+  CUSTOM_BOTTOM_HOLLOWING_LIMITS,
+} from "@/lib/custom-config";
+import {
+  getBottomHollowingConfig,
+  initializeBottomHollowingSlots,
+} from "@/lib/custom-bottom-hollowing";
+import { randomIdFactory } from "@/lib/id-factory";
 import type { BaseHoleStructure, StackableBoxParams } from "@/types/tray";
 import {
   applyFlatTrayBaseHoleSupportingThickness,
@@ -771,6 +785,7 @@ function clampAndFillCustomDerivedFields(
     }
   }
   normalizeReportedBaseHoleParams(obj, "none", recorder);
+  normalizeBottomHollowingParams(obj, recorder);
   obj.baseHoleSize = resolveLargestMagneticBaseHolePreset(
     slots.map((slot) => ({
       shape: slot.shape === "ellipse" ? "ellipse" as const : "circle" as const,
@@ -780,7 +795,10 @@ function clampAndFillCustomDerivedFields(
     params.smallBaseHoleSize,
   );
   const previousBaseThickness = obj.baseThickness;
-  Object.assign(params, applyFlatTrayBaseHoleSupportingThickness(params));
+  // 镂空模式接管有效底部结构：不沿用旧底孔的自动抬高；底板过薄由结构校验阻止生成。
+  if (!getBottomHollowingConfig(params).enabled) {
+    Object.assign(params, applyFlatTrayBaseHoleSupportingThickness(params));
+  }
   if (params.baseThickness !== previousBaseThickness) {
     recordBehaviorChange(recorder, {
       path: "baseThickness",
@@ -790,6 +808,184 @@ function clampAndFillCustomDerivedFields(
       reason: "已自动提高以容纳底板孔位并保留最小底壁",
     });
   }
+}
+
+function normalizeBottomHollowingParams(
+  obj: Record<string, unknown>,
+  recorder?: ImportNormalizationRecorder,
+): void {
+  const raw = obj.bottomHollowing;
+  const materializedSlots = Array.isArray(obj.slots)
+    ? obj.slots.filter((slot): slot is Record<string, unknown> =>
+        Boolean(slot) && typeof slot === "object")
+    : [];
+  const slotIds = materializedSlots
+    .map((slot) => slot["id"])
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+  if (raw === undefined || raw === null) {
+    obj.bottomHollowing = createDefaultBottomHollowingParams();
+    recordDefault(recorder, {
+      path: "bottomHollowing",
+      label: "底部镂空",
+      normalizedValue: { enabled: false },
+      reason: "旧自定义文件未记录底部镂空配置，按关闭处理",
+    });
+    return;
+  }
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("bottomHollowing: 必须是对象");
+  }
+  const source = raw as Record<string, unknown>;
+  const defaults = createDefaultBottomHollowingParams();
+  const next: CustomBottomHollowingParams = {
+    enabled: source["enabled"] === true,
+    rimWidth: normalizeHollowingLength(source["rimWidth"], "rimWidth", "承托圈宽度", CUSTOM_BOTTOM_HOLLOWING_LIMITS.rimWidth, defaults.rimWidth, recorder),
+    ribWidth: normalizeHollowingLength(source["ribWidth"], "ribWidth", "连接筋宽度", CUSTOM_BOTTOM_HOLLOWING_LIMITS.ribWidth, defaults.ribWidth, recorder),
+    magnetWallThickness: normalizeHollowingLength(source["magnetWallThickness"], "magnetWallThickness", "磁铁座侧壁厚度", CUSTOM_BOTTOM_HOLLOWING_LIMITS.magnetWallThickness, defaults.magnetWallThickness, recorder),
+    magnetDiameter: normalizeHollowingLength(source["magnetDiameter"], "magnetDiameter", "磁铁孔径", CUSTOM_BOTTOM_HOLLOWING_LIMITS.magnetDiameter, defaults.magnetDiameter, recorder),
+    magnetDepth: normalizeHollowingLength(source["magnetDepth"], "magnetDepth", "磁铁孔深", CUSTOM_BOTTOM_HOLLOWING_LIMITS.magnetDepth, defaults.magnetDepth, recorder),
+    magnetsBySlotId: normalizeMagnetPlacements(
+      source["magnetsBySlotId"],
+      slotIds,
+      recorder,
+    ),
+  };
+
+  const params = obj as unknown as CustomLayoutParams;
+  let prepared: CustomLayoutParams = { ...params, bottomHollowing: next };
+  if (next.enabled) {
+    prepared = initializeBottomHollowingSlots(prepared, randomIdFactory);
+    const initialized = prepared.bottomHollowing!;
+    const initializedSlotIds = Object.keys(initialized.magnetsBySlotId).filter(
+      (slotId) => !(slotId in next.magnetsBySlotId));
+    if (initializedSlotIds.length > 0) {
+      recordMigration(recorder, {
+        path: "bottomHollowing.magnetsBySlotId",
+        label: "磁铁槽编排",
+        previousValue: undefined,
+        normalizedValue: `已为 ${initializedSlotIds.length} 个槽位初始化居中磁铁槽`,
+        reason: "开启底部镂空但槽位缺少磁铁编排，按居中初始化",
+        count: initializedSlotIds.length,
+      });
+    }
+    obj.bottomHollowing = initialized;
+  } else {
+    obj.bottomHollowing = next;
+  }
+}
+
+function normalizeHollowingLength(
+  value: unknown,
+  path: string,
+  label: string,
+  limits: { min: number; max: number },
+  fallback: number,
+  recorder?: ImportNormalizationRecorder,
+): number {
+  if (value === undefined || value === null) {
+    recordDefault(recorder, {
+      path: `bottomHollowing.${path}`,
+      label,
+      normalizedValue: fallback,
+      reason: "旧自定义文件未记录该底部镂空尺寸",
+    });
+    return fallback;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`bottomHollowing.${path}: 缺少或无效（需要有限数字）`);
+  }
+  if (value <= 0) {
+    throw new Error(`bottomHollowing.${path}: 必须为有限正数`);
+  }
+  const normalized = Math.max(limits.min, Math.min(limits.max, value));
+  if (normalized !== value) {
+    recordValueAdjustment(recorder, {
+      path: `bottomHollowing.${path}`,
+      label,
+      previousValue: value,
+      normalizedValue: normalized,
+      reason: `当前允许范围为 ${limits.min}–${limits.max}`,
+    });
+  }
+  return normalized;
+}
+
+function normalizeMagnetPlacements(
+  value: unknown,
+  slotIds: readonly string[],
+  recorder?: ImportNormalizationRecorder,
+): Record<string, CustomMagnetPlacement[]> {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("bottomHollowing.magnetsBySlotId: 必须是对象");
+  }
+  const knownSlotIds = new Set(slotIds);
+  const usedMagnetIds = new Set<string>();
+  const result: Record<string, CustomMagnetPlacement[]> = {};
+  let orphanCount = 0;
+  let repairedIdCount = 0;
+  for (const [slotId, placements] of Object.entries(value)) {
+    if (!Array.isArray(placements)) {
+      throw new Error(`bottomHollowing.magnetsBySlotId.${slotId}: 必须是数组`);
+    }
+    if (!knownSlotIds.has(slotId)) {
+      orphanCount += 1;
+      continue;
+    }
+    result[slotId] = placements.map((placement, index) => {
+      if (!placement || typeof placement !== "object" || Array.isArray(placement)) {
+        throw new Error(`bottomHollowing.magnetsBySlotId.${slotId}[${index}]: 无效的磁铁槽数据`);
+      }
+      const entry = placement as Record<string, unknown>;
+      for (const key of ["offsetX", "offsetY"] as const) {
+        if (typeof entry[key] !== "number" || !Number.isFinite(entry[key])) {
+          throw new Error(
+            `bottomHollowing.magnetsBySlotId.${slotId}[${index}].${key}: 缺少或无效（需要有限数字）`,
+          );
+        }
+      }
+      const rawId = typeof entry["id"] === "string" && entry["id"].length > 0
+        ? entry["id"]
+        : undefined;
+      // 缺失或重复 ID 做确定性修复：同一候选重复归一化不再换 ID。
+      let id = rawId && !usedMagnetIds.has(rawId) ? rawId : undefined;
+      if (!id) {
+        let suffix = index;
+        while (usedMagnetIds.has(`${slotId}:magnet-${suffix}`)) suffix += 1;
+        id = `${slotId}:magnet-${suffix}`;
+        repairedIdCount += 1;
+      }
+      usedMagnetIds.add(id);
+      return {
+        id,
+        offsetX: entry["offsetX"] as number,
+        offsetY: entry["offsetY"] as number,
+      };
+    });
+  }
+  if (orphanCount > 0) {
+    recordMigration(recorder, {
+      path: "bottomHollowing.magnetsBySlotId",
+      label: "磁铁槽编排",
+      previousValue: orphanCount,
+      normalizedValue: "已清理孤立槽位映射",
+      reason: "引用的槽位已不存在",
+      count: orphanCount,
+    });
+  }
+  if (repairedIdCount > 0) {
+    recordMigration(recorder, {
+      path: "bottomHollowing.magnetsBySlotId",
+      label: "磁铁槽标识",
+      previousValue: repairedIdCount,
+      normalizedValue: "已修复缺失或重复的磁铁 ID",
+      reason: "磁铁 ID 在托盘内必须唯一",
+      technical: true,
+      count: repairedIdCount,
+    });
+  }
+  return result;
 }
 
 function validateSteppedRequiredFields(params: SteppedLayoutParams) {

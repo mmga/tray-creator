@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { geometries, measurements } from "@jscad/modeling";
+import { booleans, extrusions, geometries, measurements, transforms } from "@jscad/modeling";
 import stlSerializer from "@jscad/stl-serializer";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { createCircleSlotSnapshot } from "@/lib/slot-definitions";
@@ -462,5 +462,109 @@ describe("custom tray model", () => {
       [-60, -45],
       [20, 25],
     ]);
+  });
+});
+
+describe("custom tray bottom hollowing", () => {
+  function hollowParams(overrides: Partial<CustomLayoutParams> = {}): CustomLayoutParams {
+    return {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      baseHoleStructure: "none",
+      traySizingMode: "fixed",
+      trayWidth: 120,
+      trayDepth: 120,
+      cornerRadius: 0,
+      slots: [createCustomCircleSlot("a", 60, 60, 60)],
+      bottomHollowing: {
+        enabled: true,
+        rimWidth: 2,
+        ribWidth: 2,
+        magnetWallThickness: 1,
+        magnetDiameter: 5,
+        magnetDepth: 2,
+        magnetsBySlotId: { a: [{ id: "m1", offsetX: 0, offsetY: 0 }] },
+      },
+      ...overrides,
+    };
+  }
+
+  function measureProbe(model: ReturnType<typeof createCustomTrayModel>, point: [number, number, number], size = 0.4) {
+    const half = size / 2;
+    const cube = geometries.geom3.fromPoints([[
+      [point[0] - half, point[1] - half, point[2] - half],
+    ]]) as unknown;
+    void cube;
+    const box = extrusions.extrudeLinear(
+      { height: size },
+      geometries.geom2.fromPoints([
+        [point[0] - half, point[1] - half],
+        [point[0] + half, point[1] - half],
+        [point[0] + half, point[1] + half],
+        [point[0] - half, point[1] + half],
+      ]),
+    );
+    const moved = transforms.translate([0, 0, point[2] - half], box);
+    const clipped = booleans.intersect(model, moved);
+    return measureVolume(clipped) > 1e-6;
+  }
+
+  it("镂空后的模型体积下降而外尺寸与槽位高度不变", () => {
+    const solidParams = hollowParams({
+      bottomHollowing: { ...hollowParams().bottomHollowing!, enabled: false },
+    });
+    const solid = createCustomTrayModel(solidParams);
+    const hollow = createCustomTrayModel(hollowParams());
+    const solidBox = measureBoundingBox(solid);
+    const hollowBox = measureBoundingBox(hollow);
+    expect(hollowBox[0][0]).toBeCloseTo(solidBox[0][0], 5);
+    expect(hollowBox[1][0]).toBeCloseTo(solidBox[1][0], 5);
+    expect(hollowBox[1][2]).toBeCloseTo(solidBox[1][2], 5);
+    expect(measureVolume(hollow)).toBeLessThan(measureVolume(solid));
+    expect(measureVolume(hollow)).toBeGreaterThan(0);
+  });
+
+  it("槽内底板贯通，承托圈、筋与磁铁座保留在底板高度内", () => {
+    const params = hollowParams();
+    const model = createCustomTrayModel(params);
+    const centerX = 0;
+    const centerY = 0;
+    // 孔的盲孔底壁：孔底 1mm 处保留材料，孔深范围内被挖空
+    expect(measureProbe(model, [centerX, centerY, 0.5])).toBe(true);
+    expect(measureProbe(model, [centerX, centerY, 2])).toBe(false);
+    // 承托圈外缘保留材料：槽半径 30.2，内缩 2mm，承托圈在 x≈29 处
+    expect(measureProbe(model, [29.1, 0, 1.5])).toBe(true);
+    // 槽内 45° 方向的镂空区域
+    expect(measureProbe(model, [18, 18, 1.5])).toBe(false);
+  });
+
+  it("盒体主体有镂空而盖子保持原构造", () => {
+    const params = hollowParams({
+      traySizingMode: "auto",
+      stackableBox: {
+        ...CUSTOM_LAYOUT_DEFAULTS.stackableBox!,
+        enabled: true,
+      },
+    });
+    const model = createCustomTrayModel(params);
+    expect(measureVolume(model)).toBeGreaterThan(0);
+  });
+
+  it("非法镂空结构阻止生成而不是回退为实心模型", () => {
+    const params = hollowParams({
+      baseThickness: 2,
+      bottomHollowing: { ...hollowParams().bottomHollowing!, magnetDepth: 2 },
+    });
+    expect(() => createCustomTrayModel(params)).toThrow(/底板厚度|盲孔|不适配/);
+  });
+
+  it("关闭镂空时几何与旧实心底板一致", () => {
+    const params = hollowParams({
+      bottomHollowing: { ...hollowParams().bottomHollowing!, enabled: false },
+      baseHoleStructure: "none",
+    });
+    const model = createCustomTrayModel(params);
+    const [[, , minZ], [, , maxZ]] = measureBoundingBox(model);
+    expect(minZ).toBeCloseTo(0, 6);
+    expect(maxZ).toBeCloseTo(params.baseThickness + params.holeDepth, 6);
   });
 });

@@ -14,6 +14,13 @@ import {
   type CircleSlotInstanceConfig,
 } from "@/lib/slot-instance-factory";
 import {
+  cleanupBottomHollowingForSlot,
+  copyBottomHollowingForSlot,
+  copyMirroredBottomHollowingForSlot,
+  initializeBottomHollowingForSlot,
+  mirrorBottomHollowingForSlot,
+} from "@/lib/custom-bottom-hollowing-actions";
+import {
   getFreeSlotProfileGeometry,
 } from "@/lib/slot-definitions";
 import type { LayoutExtents } from "@/lib/custom-layout-math";
@@ -159,17 +166,18 @@ export function addCustomSlot(
     ellipseConfig: shape === "ellipse" ? ellipseConfig : undefined,
   });
 
-  return {
-    ...params,
-    slots: [...params.slots, newSlot],
-  };
+  return initializeBottomHollowingForSlot(
+    { ...params, slots: [...params.slots, newSlot] },
+    newSlot.id,
+    idFactory,
+  );
 }
 
 export function removeCustomSlot(
   params: CustomLayoutParams,
   id: string,
 ): CustomLayoutParams {
-  return removeFreeSlot(params, id);
+  return cleanupBottomHollowingForSlot(removeFreeSlot(params, id), id);
 }
 
 export function updateCustomSlotPosition(
@@ -185,7 +193,12 @@ export function applyCustomSlotUpdates(
   params: CustomLayoutParams,
   updates: CustomSlotUpdate[],
 ): CustomLayoutParams {
-  return applyFreeSlotUpdates(params, updates);
+  const next = applyFreeSlotUpdates(params, updates);
+  // 原地镜像只改变槽位位姿，磁铁编排必须按世界坐标重算，不能随槽位整体搬运。
+  return updates.reduce((accumulated, update) =>
+    update.mirror
+      ? mirrorBottomHollowingForSlot(accumulated, update.id, update.mirror)
+      : accumulated, next);
 }
 
 export function updateCustomSlotRotation(
@@ -201,29 +214,45 @@ export function insertCustomSlots(
   idFactory: IdFactory,
   slotsToInsert: SymmetryInsertSlot[],
 ): CustomLayoutParams {
-  return insertFreeSlots<FreeSlot, CustomLayoutParams, SymmetryInsertSlot>(
-    params,
-    idFactory,
-    slotsToInsert,
-    (slot, id) => ({
-      id,
-      x: slot.x,
-      y: slot.y,
-      shape: slot.shape,
-      width: slot.width,
-      height: slot.height,
-      slotDefinitionId: slot.slotDefinitionId,
-      slotWidth: slot.slotWidth,
-      slotHeight: slot.slotHeight,
-      rotation: slot.rotation,
-      ...(slot.shape === "ellipse"
-        ? {
-            outerOffset: slot.outerOffset,
-            profileExponent: slot.profileExponent,
-          }
-        : {}),
-    }),
-  );
+  const inserted = insertFreeSlots<
+    FreeSlot,
+    CustomLayoutParams,
+    SymmetryInsertSlot
+  >(params, idFactory, slotsToInsert, (slot, id) => ({
+    id,
+    x: slot.x,
+    y: slot.y,
+    shape: slot.shape,
+    width: slot.width,
+    height: slot.height,
+    slotDefinitionId: slot.slotDefinitionId,
+    slotWidth: slot.slotWidth,
+    slotHeight: slot.slotHeight,
+    rotation: slot.rotation,
+    ...(slot.shape === "ellipse"
+      ? {
+          outerOffset: slot.outerOffset,
+          profileExponent: slot.profileExponent,
+        }
+      : {}),
+  }));
+  return slotsToInsert.reduce((accumulated, source, index) => {
+    const target = inserted.slots[params.slots.length + index];
+    if (!target) return accumulated;
+    if (source.sourceSlotId && source.mirror) {
+      return copyMirroredBottomHollowingForSlot(
+        accumulated,
+        source.sourceSlotId,
+        target,
+        target.id,
+        source.mirror,
+        idFactory,
+      );
+    }
+    return source.sourceSlotId
+      ? copyBottomHollowingForSlot(accumulated, source.sourceSlotId, target.id, idFactory)
+      : accumulated;
+  }, inserted);
 }
 
 export function duplicateCustomSlots(
@@ -231,7 +260,14 @@ export function duplicateCustomSlots(
   idFactory: IdFactory,
   ids: string[],
 ): { params: CustomLayoutParams; newIds: string[] } {
-  return duplicateFreeSlots(params, idFactory, ids);
+  const result = duplicateFreeSlots(params, idFactory, ids);
+  let next = result.params;
+  result.newIds.forEach((newId, index) => {
+    const sourceId = ids[index];
+    if (!sourceId || !next.slots.some((slot) => slot.id === newId)) return;
+    next = copyBottomHollowingForSlot(next, sourceId, newId, idFactory);
+  });
+  return { params: next, newIds: result.newIds };
 }
 
 export function trimCustomBaseplate(

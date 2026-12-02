@@ -45,14 +45,29 @@ import {
   type BaseHoleFitViolation,
 } from "@/lib/base-hole-construction-plan";
 import {
-  applyFlatTrayBaseHoleSupportingThickness,
-  createCustomBaseHoleConstructionPlan,
+  applyCustomBaseHoleSupportingThickness,
 } from "@/lib/base-hole-planning";
 import type {
   ConstructedContouredFootprint,
 } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
+import {
+  getBottomHollowingBlockingReason,
+  type CustomBottomHollowingLayout,
+} from "@/lib/custom-bottom-hollowing";
+import {
+  planCustomTrayConstruction,
+} from "@/lib/flat-tray-construction";
+import {
+  addMagnetForSlot,
+  enableBottomHollowingForLayout,
+  getSlotMagnetPlacements,
+  removeMagnetForSlot,
+  updateBottomHollowingParam,
+  updateMagnetOffsetForSlot,
+  type BottomHollowingStructureParam,
+} from "@/lib/custom-bottom-hollowing-actions";
 import { constructCustomContouredFootprintOutcome, projectCustomContouredFootprintInput } from "@/lib/custom-contoured-footprint";
 
 interface UseCustomLayoutReturn {
@@ -117,6 +132,16 @@ interface UseCustomLayoutReturn {
   baseHolePlan: BaseHoleConstructionPlan;
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHoleFitBlockingReason: string | null;
+  bottomHollowingLayout: CustomBottomHollowingLayout;
+  bottomHollowingBlockingReason: string | null;
+  selectedMagnet: { slotId: string; magnetId: string } | null;
+  selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
+  setBottomHollowingEnabled: (enabled: boolean) => boolean;
+  updateBottomHollowingParam: (key: BottomHollowingStructureParam, value: number) => void;
+  addMagnet: (slotId: string) => string | undefined;
+  removeMagnet: (slotId: string, magnetId: string) => void;
+  updateMagnetOffset: (slotId: string, magnetId: string, offsetX: number, offsetY: number) => void;
+  updateMagnetOffsetLive: (slotId: string, magnetId: string, offsetX: number, offsetY: number) => void;
   blockingReason: string | null;
   handleGenerate: () => Promise<void>;
   handleExportSTL: () => Promise<void>;
@@ -161,7 +186,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     LayoutExtents
   >({
     initialState: CUSTOM_LAYOUT_DEFAULTS,
-    normalize: applyFlatTrayBaseHoleSupportingThickness,
+    normalize: applyCustomBaseHoleSupportingThickness,
     captureSnapshot: (params) => captureModeParamSnapshot("custom", params),
     captureExportContext: (snapshot) => {
       let state = contouredFootprintStateRef.current;
@@ -219,13 +244,16 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   }, [contouredFootprintState, persistedParams]);
   const workingContouredFootprintState = contouredFootprints.working;
 
-  const baseHolePlan = useMemo(
-    () => createCustomBaseHoleConstructionPlan(persistedParams, {
-      contouredState: contouredFootprintState,
-    }),
+  // 一次构造计划同时提供底板孔位、镂空结构与构造尺寸，避免多处重建。
+  const constructionPlan = useMemo(
+    () => planCustomTrayConstruction(persistedParams, contouredFootprintState),
     [contouredFootprintState, persistedParams],
   );
+  const baseHolePlan = constructionPlan.baseHoles;
   const baseHoleFitViolations = baseHolePlan.violations;
+  const bottomHollowingLayout = constructionPlan.bottomHollowing;
+  const bottomHollowingBlockingReason =
+    getBottomHollowingBlockingReason(bottomHollowingLayout);
   const baseHoleFitBlockingReason =
     (contouredFootprintState.status === "failed"
       ? contouredFootprintState.error.message
@@ -234,7 +262,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
 
   const boxValidation = useMemo(() => validateCustomBox(params), [params]);
   const blockingReason = boxValidation.valid
-    ? baseHoleFitBlockingReason
+    ? (bottomHollowingBlockingReason ?? baseHoleFitBlockingReason)
     : (boxValidation.blockingReasons[0]?.message ?? "堆叠盒体参数无效");
 
   const handleGenerate = useCallback(() => {
@@ -255,6 +283,80 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   const effectiveDimensions = useMemo(
     () => calculateCustomEffectiveDimensions(params),
     [params],
+  );
+
+  // 选中状态不写持久化配置；用会话序号与存在性派生，避免在 effect 里同步清理。
+  const [magnetSelection, setMagnetSelection] = useState<{
+    epoch: number;
+    slotId: string;
+    magnetId: string;
+  } | null>(null);
+  const selectMagnet = useCallback(
+    (selection: { slotId: string; magnetId: string } | null) => {
+      setMagnetSelection(
+        selection ? { epoch: sessionEpoch, ...selection } : null,
+      );
+    },
+    [sessionEpoch],
+  );
+  const selectedMagnet = magnetSelection && magnetSelection.epoch === sessionEpoch &&
+    params.slots.some((slot) => slot.id === magnetSelection.slotId) &&
+    getSlotMagnetPlacements(params, magnetSelection.slotId).some(
+      (placement) => placement.id === magnetSelection.magnetId)
+    ? { slotId: magnetSelection.slotId, magnetId: magnetSelection.magnetId }
+    : null;
+
+  const setBottomHollowingEnabled = useCallback(
+    (enabled: boolean) => {
+      applyChange((prev) =>
+        enableBottomHollowingForLayout(prev, enabled, randomIdFactory));
+      return true;
+    },
+    [applyChange],
+  );
+
+  const updateBottomHollowingParameter = useCallback(
+    (key: BottomHollowingStructureParam, value: number) => {
+      applyChange((prev) => updateBottomHollowingParam(prev, key as Exclude<BottomHollowingStructureParam, "enabled">, value));
+    },
+    [applyChange],
+  );
+
+  const addMagnet = useCallback(
+    (slotId: string): string | undefined => {
+      const result = addMagnetForSlot(paramsRef.current, slotId, randomIdFactory);
+      if (!result.magnetId) return undefined;
+      applyChange(() => result.params);
+      return result.magnetId;
+    },
+    [applyChange, paramsRef],
+  );
+
+  const removeMagnet = useCallback(
+    (slotId: string, magnetId: string) => {
+      applyChange((prev) => removeMagnetForSlot(prev, slotId, magnetId));
+      // 选区由派生校验处理：磁铁被删除后自动失效。
+    },
+    [applyChange],
+  );
+
+  const updateMagnetOffset = useCallback(
+    (slotId: string, magnetId: string, offsetX: number, offsetY: number) => {
+      applyChange((prev) =>
+        updateMagnetOffsetForSlot(prev, slotId, magnetId, offsetX, offsetY));
+    },
+    [applyChange],
+  );
+
+  const updateMagnetOffsetLive = useCallback(
+    (slotId: string, magnetId: string, offsetX: number, offsetY: number) => {
+      if (!hasActiveContinuousEdit()) {
+        beginContinuousEditTransaction();
+      }
+      previewContinuousEdit((working) =>
+        updateMagnetOffsetForSlot(working, slotId, magnetId, offsetX, offsetY));
+    },
+    [beginContinuousEditTransaction, hasActiveContinuousEdit, previewContinuousEdit],
   );
 
   const updateParam = useCallback(
@@ -407,6 +509,16 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     baseHolePlan,
     baseHoleFitViolations,
     baseHoleFitBlockingReason,
+    bottomHollowingLayout,
+    bottomHollowingBlockingReason,
+    selectedMagnet,
+    selectMagnet,
+    setBottomHollowingEnabled,
+    updateBottomHollowingParam: updateBottomHollowingParameter,
+    addMagnet,
+    removeMagnet,
+    updateMagnetOffset,
+    updateMagnetOffsetLive,
     blockingReason,
     handleGenerate,
     handleExportSTL,

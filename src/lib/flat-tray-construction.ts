@@ -1,9 +1,13 @@
 import type { TrayParams } from "@/types/tray";
 import type { CustomLayoutParams, FreeSlot } from "@/types/custom-tray";
+import {
+  planCustomBottomHollowing,
+  type CustomBottomHollowingLayout,
+} from "./custom-bottom-hollowing";
 import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { ContouredFootprintState } from "./contoured-footprint-state";
 import { createGridBaseHoleConstructionPlan, createCustomBaseHoleConstructionPlan } from "./base-hole-planning";
-import { calculateCustomTrayFootprint } from "./custom-layout-math";
+import { calculateCustomTrayFootprint, type CustomTrayFootprint } from "./custom-layout-math";
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
@@ -68,19 +72,41 @@ function planCustomGroove(slot: FreeSlot, centerX: number, centerY: number, bott
     cx: slot.x - centerX, cy: slot.y - centerY, rotation: slot.rotation || 0, bottom, length };
 }
 
+/** 自定义托盘构造中心：自动尺寸按布局外接框中心，固定尺寸与盒体按外形中心。 */
+export function resolveCustomConstructionCenter(
+  footprint: Pick<CustomTrayFootprint, "footprintStyle" | "sizingMode" | "hasSlots" | "width" | "depth" | "minX" | "maxX" | "minY" | "maxY">,
+  box: ReturnType<typeof resolveStackableBoxParams>,
+) {
+  const usesBox = box.enabled && footprint.footprintStyle === "rectangular";
+  const useLayoutCenter = !usesBox && footprint.sizingMode === "auto" && footprint.hasSlots;
+  return {
+    centerX: useLayoutCenter ? (footprint.minX + footprint.maxX) / 2 : (usesBox ? box.outerWidth : footprint.width) / 2,
+    centerY: useLayoutCenter ? (footprint.minY + footprint.maxY) / 2 : (usesBox ? box.outerDepth : footprint.depth) / 2,
+  };
+}
+
+export interface CustomTrayConstructionPlan {
+  width: number;
+  depth: number;
+  height: number;
+  footprintStyle: CustomLayoutParams["footprintStyle"];
+  box: ReturnType<typeof resolveStackableBoxParams>;
+  grooves: FlatTrayGroove[];
+  baseHoles: ReturnType<typeof createCustomBaseHoleConstructionPlan>;
+  bottomHollowing: CustomBottomHollowingLayout;
+}
+
 export function planCustomTrayConstruction(
   params: CustomLayoutParams,
   contouredState: ContouredFootprintState<ConstructedContouredFootprint>,
-) {
+): CustomTrayConstructionPlan {
   const footprint = calculateCustomTrayFootprint(params, contouredState);
   const box = resolveStackableBoxParams(params.stackableBox);
   const { width, depth } = footprint;
   const height = params.baseThickness + params.holeDepth;
-  const usesBox = box.enabled && footprint.footprintStyle === "rectangular";
-  const useLayoutCenter = !usesBox && footprint.sizingMode === "auto" && footprint.hasSlots;
-  const centerX = useLayoutCenter ? (footprint.minX + footprint.maxX) / 2 : (usesBox ? box.outerWidth : width) / 2;
-  const centerY = useLayoutCenter ? (footprint.minY + footprint.maxY) / 2 : (usesBox ? box.outerDepth : depth) / 2;
+  const { centerX, centerY } = resolveCustomConstructionCenter(footprint, box);
   const grooves = params.slots.map((slot) => planCustomGroove(slot, centerX, centerY, params.baseThickness, params.holeDepth + 0.02));
   return { width, depth, height, footprintStyle: footprint.footprintStyle, box, grooves,
-    baseHoles: createCustomBaseHoleConstructionPlan(params, { contouredState }) };
+    baseHoles: createCustomBaseHoleConstructionPlan(params, { contouredState }),
+    bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY }) };
 }

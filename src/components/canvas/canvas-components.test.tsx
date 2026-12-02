@@ -102,6 +102,7 @@ describe("MirrorPanel", { timeout: 15000 }, () => {
         x: 90,
         y: 50,
         rotation: 180,
+        mirror: { mode: "mirror-x", axisValue: 50 },
       },
     ]);
     expect(toastMock).toHaveBeenNthCalledWith(
@@ -171,14 +172,14 @@ describe("MirrorPanel", { timeout: 15000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "左右镜像复制" }));
 
     expect(onInsertSlots).toHaveBeenCalledWith([
-      {
+      expect.objectContaining({
         x: 85,
         y: 80,
         shape: "circle",
         width: 20,
         height: 20,
         rotation: 180,
-      },
+      }),
     ]);
     expect(toastMock).toHaveBeenCalledWith(
       "info",
@@ -279,14 +280,14 @@ describe("MirrorPanel", { timeout: 15000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "左右镜像复制" }));
 
     expect(onInsertSlots).toHaveBeenCalledWith([
-      {
+      expect.objectContaining({
         x: 100,
         y: 40,
         shape: "circle",
         width: 20,
         height: 20,
         rotation: 180,
-      },
+      }),
     ]);
     expect(toastMock).toHaveBeenCalledWith(
       "info",

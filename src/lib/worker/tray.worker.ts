@@ -19,6 +19,8 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { StackableBoxParams, TrayParams } from "@/types/tray";
 import { buildCustomContouredState } from "../custom-contoured-footprint";
+import { getBottomHollowingBlockingReason } from "../custom-bottom-hollowing";
+import { planCustomTrayConstruction } from "../flat-tray-construction";
 import {
   constructSteppedContouredFootprintsOutcome,
   projectSteppedContouredFootprintInput,
@@ -254,7 +256,14 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       }
     } else if (req.type === "GENERATE_CUSTOM") {
       const contouredState = buildCustomContouredState(req.params);
-      const geometry = createCustomTrayModel(req.params, contouredState);
+      // 生成前验证，不能仅依赖按钮禁用；同一快照只规划一次并复用。
+      const plan = planCustomTrayConstruction(req.params, contouredState);
+      if (plan.bottomHollowing.blocked) {
+        throw new Error(
+          getBottomHollowingBlockingReason(plan.bottomHollowing) ?? "底部镂空结构不适配",
+        );
+      }
+      const geometry = createCustomTrayModel(req.params, contouredState, undefined, plan);
       const box = resolveStackableBoxParams(req.params.stackableBox);
       if (box.enabled) {
         const lid = buildBoxLid(box);
@@ -291,8 +300,14 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       });
     } else if (req.type === "GENERATE_CUSTOM_BOX_PARTS") {
       const contouredState = buildCustomContouredState(req.params);
+      const plan = planCustomTrayConstruction(req.params, contouredState);
+      if (plan.bottomHollowing.blocked) {
+        throw new Error(
+          getBottomHollowingBlockingReason(plan.bottomHollowing) ?? "底部镂空结构不适配",
+        );
+      }
       const box = resolveStackableBoxParams(req.params.stackableBox);
-      const body = createCustomTrayModel(req.params, contouredState);
+      const body = createCustomTrayModel(req.params, contouredState, undefined, plan);
       const lid = buildBoxLid(box);
       self.postMessage({
         type: "BOX_PARTS_SUCCESS",

@@ -82,7 +82,32 @@ describe("tray worker", () => {
     await workerSelf.onmessage?.({ data: { type: "GENERATE_CUSTOM", requestId: "polygon", params } } as MessageEvent);
     expect(createCustomTrayModel).toHaveBeenCalledWith(params, expect.objectContaining({
       status: "ready", value: expect.objectContaining({ bodyCount: 1 }),
+    }), undefined, expect.objectContaining({
+      bottomHollowing: expect.objectContaining({ enabled: false }),
     }));
+  });
+
+  it("生成前拒绝不适配的底部镂空结构，不能回退为实心模型", async () => {
+    const workerSelf = await loadWorkerModule();
+    const params = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      baseThickness: 2,
+      slots: [{ id: "a", x: 100, y: 100, width: 25, height: 25, rotation: 0, shape: "circle" as const }],
+      bottomHollowing: {
+        enabled: true, rimWidth: 2, ribWidth: 2, magnetWallThickness: 1,
+        magnetDiameter: 5, magnetDepth: 2,
+        magnetsBySlotId: { a: [{ id: "m1", offsetX: 0, offsetY: 0 }] },
+      },
+    };
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_CUSTOM", requestId: "req-hollow-blocked", params },
+    } as MessageEvent);
+    expect(createCustomTrayModel).not.toHaveBeenCalled();
+    expect(workerSelf.postMessage).toHaveBeenCalledWith({
+      type: "ERROR",
+      requestId: "req-hollow-blocked",
+      message: expect.stringContaining("底板厚度"),
+    });
   });
 
   beforeEach(() => {

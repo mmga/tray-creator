@@ -207,6 +207,36 @@ export interface SimpleSteppedRow {
   slotIds: string[];
 }
 
+/** 底部镂空模式下单个磁铁槽的位置编排：相对槽位未旋转局部坐标的偏移 (mm)。 */
+export interface CustomMagnetPlacement {
+  /** 同一托盘内唯一；用于选择、错误定位和复制映射。 */
+  id: string;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * 自定义托盘底部镂空配置（仅 custom 模式）。
+ *
+ * magnetsBySlotId 缺少某个槽位键表示该槽位尚未初始化；存在键且数组为空表示
+ * 用户明确不要磁铁槽。几何与校验结果不持久化。
+ */
+export interface CustomBottomHollowingParams {
+  /** 默认关闭；关闭后保留编排数据，再次开启恢复。 */
+  enabled: boolean;
+  /** 承托圈宽度 (mm)：槽轮廓向内的等距内缩量。 */
+  rimWidth: number;
+  /** 连接筋宽度 (mm)：所有磁铁座统一。 */
+  ribWidth: number;
+  /** 磁铁座侧壁厚度 (mm)：座外径为孔径加两倍侧壁厚度。 */
+  magnetWallThickness: number;
+  /** 磁铁孔径 (mm)：所有磁铁槽共用。 */
+  magnetDiameter: number;
+  /** 磁铁孔深 (mm)：从凹槽面向下的盲孔深度。 */
+  magnetDepth: number;
+  magnetsBySlotId: Record<string, CustomMagnetPlacement[]>;
+}
+
 /** 自定义布局参数（完全独立） */
 export interface CustomLayoutParams extends BaseHoleParams, StackableBoxCapableParams, ManualSplitCapableParams {
   /**
@@ -243,6 +273,8 @@ export interface CustomLayoutParams extends BaseHoleParams, StackableBoxCapableP
   smoothingRadius?: number;
   /** 贴合轮廓槽群断连距离 (mm)；矩形包络下休眠并保留。 */
   disconnectDistance?: number;
+  /** 底部镂空配置；旧文件允许缺失，运行时由归一化补默认关闭。 */
+  bottomHollowing?: CustomBottomHollowingParams;
 }
 
 /** 阶梯底座布局参数 */

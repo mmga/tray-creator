@@ -35,12 +35,52 @@ const cases: [string, FlatTraySnapshot][] = [
     slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 50, height: 30, rotation: 35 })] } }],
   ["自定义断连轮廓", { mode: "custom", params: { ...custom, footprintStyle: "contoured", disconnectDistance: 0,
     slots: [0, 200].map((x) => createFreeSlotInstance({ id: String(x), x, y: x, width: 25 })) } }],
+  ["自定义底部镂空圆槽单孔", { mode: "custom", params: bottomHollowing({
+    slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 60 })],
+  }) }],
+  ["自定义底部镂空非对称双孔旋转椭圆", { mode: "custom", params: bottomHollowing({
+    slots: [createFreeSlotInstance({ id: "e", x: 50, y: 40, width: 75, height: 43.2, rotation: 30,
+      ellipseConfig: { outerOffset: 0.6, profileExponent: 2.08 } })],
+    magnets: [{ id: "m1", offsetX: 12, offsetY: 4 }, { id: "m2", offsetX: -14, offsetY: -6 }],
+  }) }],
+  ["自定义底部镂空零磁铁", { mode: "custom", params: bottomHollowing({
+    slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 60 })],
+    magnets: [],
+  }) }],
+  ["自定义底部镂空堆叠盒体", { mode: "custom", params: bottomHollowing({
+    stackableBox: box,
+    slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 25 })],
+  }) }],
   ...(["manual", "tangent"] as const).map((polygonCornerStyle): [string, FlatTraySnapshot] => [
     `自定义直边包络 ${polygonCornerStyle}`, { mode: "custom", params: { ...custom,
       footprintStyle: "polygonal", polygonCornerStyle, cornerRadius: 30, sideBevelWidth: 8,
       slots: [[0, 0], [60, 0], [30, 50]].map(([x, y]) => createFreeSlotInstance({ id: String(x), x, y, width: 25 })) } },
   ]),
 ];
+
+function bottomHollowing(overrides: {
+  slots: ReturnType<typeof createFreeSlotInstance>[];
+  magnets?: { id: string; offsetX: number; offsetY: number }[];
+  stackableBox?: typeof box;
+}): typeof custom {
+  const magnets = overrides.magnets ?? [{ id: "m1", offsetX: 0, offsetY: 0 }];
+  return {
+    ...custom,
+    stackableBox: overrides.stackableBox ?? custom.stackableBox,
+    slots: overrides.slots,
+    bottomHollowing: {
+      enabled: true,
+      rimWidth: 2,
+      ribWidth: 2,
+      magnetWallThickness: 1,
+      magnetDiameter: 5,
+      magnetDepth: 2,
+      magnetsBySlotId: Object.fromEntries(
+        overrides.slots.map((slot) => [slot.id, magnets]),
+      ),
+    },
+  } as typeof custom;
+}
 
 describe("真实内核 STEP 往返", () => {
   beforeAll(async () => { await loadStepKernel(); }, 15000);

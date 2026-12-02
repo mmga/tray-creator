@@ -13,7 +13,20 @@ import {
 } from "@/lib/custom-layout-math";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
-import { planCustomTrayConstruction, type FlatTrayGroove } from "@/lib/flat-tray-construction";
+import {
+  planCustomTrayConstruction,
+  type CustomTrayConstructionPlan,
+  type FlatTrayGroove,
+} from "@/lib/flat-tray-construction";
+import {
+  getBottomHollowingBlockingReason,
+  type CustomBottomHollowingLayout,
+} from "@/lib/custom-bottom-hollowing";
+import {
+  buildHollowingRegions,
+  realizeHollowingCutters,
+  realizeMagnetHoleCutters,
+} from "@/lib/custom-bottom-hollowing-cut";
 import {
   createBaseBody,
   createOffsetSlotShape,
@@ -58,20 +71,41 @@ export function createCustomTrayModel(
     status: "inactive",
   },
   captureSplitSource?: (source: FlatTrayCutSource) => void,
+  preparedPlan?: CustomTrayConstructionPlan,
 ): Geom3 {
   const box = resolveStackableBoxParams(params.stackableBox);
   if (box.enabled && resolveCustomFootprintStyle(params) === "rectangular") {
-    return createStackableBoxCustomModel(params, box, contouredState);
+    return createStackableBoxCustomModel(params, box, contouredState, preparedPlan);
   }
-  const source = prepareCustomTrayCutSource(params, contouredState);
+  const source = prepareCustomTrayCutSource(params, contouredState, preparedPlan);
   captureSplitSource?.(source);
-  const tray = source.grooves.length ? subtract(source.body, ...source.grooves) : source.body;
+  return realizeCustomTrayCuts(source, source.bottomHollowing);
+}
+
+/**
+ * 统一的切削顺序：原底座或盒体 → 上部凹槽 → 底部镂空 → 磁铁盲孔。
+ * 平面托盘与堆叠盒体主体都必须走这条路径。
+ */
+function realizeCustomTrayCuts(
+  source: FlatTrayCutSource,
+  bottomHollowing: CustomBottomHollowingLayout | undefined,
+): Geom3 {
+  let tray = source.grooves.length ? subtract(source.body, ...source.grooves) : source.body;
+  if (bottomHollowing?.enabled && !bottomHollowing.blocked) {
+    const regions = buildHollowingRegions(bottomHollowing);
+    const cutters = [
+      ...realizeHollowingCutters(regions, bottomHollowing.baseThickness),
+      ...realizeMagnetHoleCutters(bottomHollowing.holes),
+    ];
+    if (cutters.length > 0) tray = subtract(tray, ...cutters);
+  }
   return subtractBaseHoleConstructionPlan(tray, source.baseHoles);
 }
 
 export function prepareCustomTrayCutSource(
   params: CustomLayoutParams,
   contouredState: ContouredFootprintState<ConstructedContouredFootprint>,
+  preparedPlan?: CustomTrayConstructionPlan,
 ): FlatTrayCutSource {
   if (resolveCustomFootprintStyle(params) !== "rectangular" && contouredState.status !== "ready") {
     throw new Error(
@@ -80,11 +114,21 @@ export function prepareCustomTrayCutSource(
         : "Contoured Footprint Construction 结果未激活",
     );
   }
-  const plan = planCustomTrayConstruction(params, contouredState);
+  const plan = preparedPlan ?? planCustomTrayConstruction(params, contouredState);
+  if (plan.bottomHollowing.blocked) {
+    throw new Error(
+      getBottomHollowingBlockingReason(plan.bottomHollowing) ?? "底部镂空结构不适配",
+    );
+  }
   const body = plan.footprintStyle !== "rectangular" && contouredState.status === "ready"
     ? createContouredBaseBody(params, contouredState.value, plan.height)
     : createBaseBody(plan.width, plan.depth, plan.height, params.cornerRadius, params.sideBevelWidth);
-  return { body, grooves: plan.grooves.map(realizeCustomGroove), baseHoles: plan.baseHoles };
+  return {
+    body,
+    grooves: plan.grooves.map(realizeCustomGroove),
+    baseHoles: plan.baseHoles,
+    bottomHollowing: plan.bottomHollowing,
+  };
 }
 
 function realizeCustomGroove(groove: FlatTrayGroove) {
@@ -98,11 +142,22 @@ function createStackableBoxCustomModel(
   params: CustomLayoutParams,
   box: ReturnType<typeof resolveStackableBoxParams>,
   contouredState: ContouredFootprintState<ConstructedContouredFootprint>,
+  preparedPlan?: CustomTrayConstructionPlan,
 ): Geom3 {
-  const { height, grooves, baseHoles } = planCustomTrayConstruction(params, contouredState);
+  const { height, grooves, baseHoles, bottomHollowing } =
+    preparedPlan ?? planCustomTrayConstruction(params, contouredState);
+  if (bottomHollowing.blocked) {
+    throw new Error(
+      getBottomHollowingBlockingReason(bottomHollowing) ?? "底部镂空结构不适配",
+    );
+  }
   const body = createStackableBoxBody({ outerWidth: box.outerWidth, outerDepth: box.outerDepth,
     outerHeight: box.outerHeight, trayTopZ: height, xyFitClearance: box.xyFitClearance });
-  return subtractBaseHoleConstructionPlan(grooves.length ? subtract(body, ...grooves.map(realizeCustomGroove)) : body, baseHoles);
+  // 盒体主体必须与普通托盘共用同一条镂空切削路径，盖子保持原构造。
+  return realizeCustomTrayCuts(
+    { body, grooves: grooves.map(realizeCustomGroove), baseHoles },
+    bottomHollowing,
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 import { booleans, expansions, extrusions, geometries, measurements, primitives, transforms } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
+import type { CustomBottomHollowingLayout } from "./custom-bottom-hollowing";
 import { RENDER_CONFIG } from "./config";
 import {
   pointInSplitRing, projectSplitPoint, ringEdges, splitBounds, splitDistance, splitRingArea,
@@ -12,6 +13,8 @@ export interface FlatTrayCutSource {
   body: Geom3;
   grooves: Geom3[];
   baseHoles: BaseHoleConstructionPlan;
+  /** 底部镂空结构：拆件按完整槽位保护，不从镂空切体里挖保护边界。 */
+  bottomHollowing?: CustomBottomHollowingLayout;
   clipGroovesToBody?: boolean;
 }
 

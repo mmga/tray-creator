@@ -13,6 +13,11 @@ import { pointInSplitRing, splitRingArea, type SplitRing } from "@/lib/manual-sp
 import { planStackableBoxBody, planStackableBoxLid } from "@/lib/stackable-box-construction";
 import { validateGridBox } from "@/lib/grid-layout-math";
 import { validateCustomBox } from "@/lib/custom-layout-math";
+import { getBottomHollowingBlockingReason } from "@/lib/custom-bottom-hollowing";
+import {
+  buildHollowingRegions,
+  type HollowingRegion,
+} from "@/lib/custom-bottom-hollowing-cut";
 
 export function requireStepSolid(shape: AnyShape): Shape3D {
   if (isShape3D(shape)) return shape as Shape3D;
@@ -70,6 +75,19 @@ export function realizeStepGroove({ shape, width, height, cx, cy, bottom, length
   return extrudeStepProfile(drawStepPolygon(outline), bottom, length);
 }
 
+export function realizeStepHollowingCutters(
+  regions: readonly HollowingRegion[],
+  bottom: number,
+  top: number,
+): Shape3D[] {
+  return regions.map((region) => extrudeStepRegion(
+    region.outer.map(({ x, y }): [number, number] => [x, y]),
+    region.holes.map((hole) => hole.map(({ x, y }): [number, number] => [x, y])),
+    bottom,
+    top - bottom,
+  ));
+}
+
 export function prepareStepConstruction(snapshot: FlatTraySnapshot) {
   const { params } = snapshot;
   if (![params.baseThickness, params.holeDepth, params.cornerRadius, params.sideBevelWidth].every(Number.isFinite) ||
@@ -93,6 +111,11 @@ export function prepareStepConstruction(snapshot: FlatTraySnapshot) {
   }
   if (plan.baseHoles.blocked) {
     throw new Error(getBaseHoleFitBlockingReason(plan.baseHoles.violations) ?? "底板孔位不适配");
+  }
+  if ("bottomHollowing" in plan && plan.bottomHollowing.blocked) {
+    throw new Error(
+      getBottomHollowingBlockingReason(plan.bottomHollowing) ?? "底部镂空结构不适配",
+    );
   }
   if (![plan.width, plan.depth, plan.height].every((value) => Number.isFinite(value) && value > 0) ||
       plan.grooves.some(({ width, height, cx, cy, bottom, length, rotation, outerOffset, profileExponent }) =>
@@ -200,6 +223,32 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
       const old = body;
       body = undefined;
       body = cutStepSolid(old, cutter);
+    }
+    // 底部镂空：与 JSCAD 共用同一份二维轮廓与盲孔高度。
+    const hollowing = "bottomHollowing" in plan ? plan.bottomHollowing : undefined;
+    if (hollowing?.enabled) {
+      const regions = buildHollowingRegions(hollowing);
+      const cutters = realizeStepHollowingCutters(
+        regions,
+        -0.02,
+        hollowing.baseThickness + 0.02,
+      );
+      for (const cutter of cutters) {
+        const old = body;
+        body = undefined;
+        body = cutStepSolid(old, cutter);
+      }
+      for (const hole of hollowing.holes) {
+        const cutter = makeCylinder(
+          hole.radius,
+          hole.top - hole.bottom + 0.02,
+          [hole.x, hole.y, hole.bottom],
+          [0, 0, 1],
+        );
+        const old = body;
+        body = undefined;
+        body = cutStepSolid(old, cutter);
+      }
     }
     const result = body;
     body = undefined;

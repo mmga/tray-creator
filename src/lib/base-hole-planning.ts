@@ -20,6 +20,7 @@ import {
   resolveSteppedBaseHoleStructure,
 } from "@/lib/stepped-base-hole";
 import { getRequiredBaseHoleSupportingThickness } from "@/lib/base-hole-construction-plan";
+import { isBottomHollowingEnabled } from "@/lib/custom-bottom-hollowing";
 
 export function createGridBaseHoleConstructionPlan(
   params: TrayParams,
@@ -40,8 +41,12 @@ export function createCustomBaseHoleConstructionPlan(
   params: CustomLayoutParams,
   options: CustomBaseHoleAdapterOptions = {},
 ): BaseHoleConstructionPlan {
-  if (params.baseHoleStructure === "none") {
-    return createBaseHoleConstructionPlan(params, []);
+  // 底部镂空开启时，编排的磁铁槽是唯一有效底孔；旧底孔配置保留但休眠。
+  if (params.baseHoleStructure === "none" || isBottomHollowingEnabled(params)) {
+    return createBaseHoleConstructionPlan(
+      { ...params, baseHoleStructure: "none" },
+      [],
+    );
   }
   return createBaseHoleConstructionPlan(
     params,
@@ -77,4 +82,13 @@ export function applyFlatTrayBaseHoleSupportingThickness<
   return params.baseThickness >= required
     ? params
     : { ...params, baseThickness: required };
+}
+
+/** 自定义模式的有效底板厚度补全：镂空开启时不沿用旧底孔的自动抬高。 */
+export function applyCustomBaseHoleSupportingThickness(
+  params: CustomLayoutParams,
+): CustomLayoutParams {
+  return isBottomHollowingEnabled(params)
+    ? params
+    : applyFlatTrayBaseHoleSupportingThickness(params);
 }

@@ -1,4 +1,4 @@
-import type { CustomLayoutParams } from "@/types/custom-tray";
+import type { CustomBottomHollowingParams, CustomLayoutParams } from "@/types/custom-tray";
 import type { BasePreset } from "@/types/tray";
 import { MAX_TRAY_SIZE, SHARED_LAYOUT_LIMITS } from "@/lib/config";
 import {
@@ -6,7 +6,10 @@ import {
   ELLIPSE_SLOT_DEFINITIONS,
   type EllipseSlotDefinition,
 } from "@/lib/slot-definitions";
-import { BASE_HOLE_PARAM_DEFAULTS } from "@/lib/base-hole-config";
+import {
+  BASE_HOLE_PARAM_DEFAULTS,
+  MAGNET_POST_HOLE_LIMITS,
+} from "@/lib/base-hole-config";
 import { createDefaultStackableBoxParams } from "@/lib/stackable-box";
 
 export const CUSTOM_BASE_PRESETS: BasePreset[] = CIRCLE_SLOT_DEFINITIONS.map(
@@ -19,6 +22,20 @@ export const CUSTOM_BASE_PRESETS: BasePreset[] = CIRCLE_SLOT_DEFINITIONS.map(
 export type EllipsePreset = EllipseSlotDefinition;
 
 export const ELLIPSE_PRESETS: EllipsePreset[] = ELLIPSE_SLOT_DEFINITIONS;
+
+export const CUSTOM_BOTTOM_HOLLOWING_DEFAULTS: CustomBottomHollowingParams = {
+  enabled: false,
+  rimWidth: 2,
+  ribWidth: 2,
+  magnetWallThickness: 1,
+  magnetDiameter: 5,
+  magnetDepth: 2,
+  magnetsBySlotId: {},
+};
+
+export function createDefaultBottomHollowingParams(): CustomBottomHollowingParams {
+  return { ...CUSTOM_BOTTOM_HOLLOWING_DEFAULTS, magnetsBySlotId: {} };
+}
 
 export const CUSTOM_LAYOUT_DEFAULTS: CustomLayoutParams = {
   footprintStyle: "rectangular",
@@ -40,6 +57,7 @@ export const CUSTOM_LAYOUT_DEFAULTS: CustomLayoutParams = {
   baseHoleStructure: "magnetic-base-hole",
   smallBaseHoleSize: "25",
   stackableBox: createDefaultStackableBoxParams(),
+  bottomHollowing: createDefaultBottomHollowingParams(),
 };
 
 export const CUSTOM_LIMITS = {
@@ -60,4 +78,13 @@ export const CUSTOM_LIMITS = {
     step: 1,
     unit: "mm",
   },
+} as const;
+
+/** 底部镂空公共结构尺寸的编辑范围；孔径孔深复用磁铁桩孔范围。 */
+export const CUSTOM_BOTTOM_HOLLOWING_LIMITS = {
+  rimWidth: { label: "承托圈宽度", min: 0.5, max: 20, step: 0.1, unit: "mm" },
+  ribWidth: { label: "连接筋宽度", min: 0.5, max: 20, step: 0.1, unit: "mm" },
+  magnetWallThickness: { label: "磁铁座侧壁厚度", min: 0.5, max: 10, step: 0.1, unit: "mm" },
+  magnetDiameter: { ...MAGNET_POST_HOLE_LIMITS.diameter, label: "磁铁孔径" },
+  magnetDepth: { ...MAGNET_POST_HOLE_LIMITS.depth, label: "磁铁孔深" },
 } as const;
