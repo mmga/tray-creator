@@ -13,6 +13,8 @@ import {
   updateCustomSlotPosition,
   updateCustomSlotRotation,
 } from "@/lib/custom-layout-actions";
+import { setBottomHollowingEnabled } from "@/lib/custom-bottom-hollowing";
+import type { CustomLayoutParams } from "@/types/custom-tray";
 
 function createIdFactory(...ids: string[]): IdFactory {
   let index = 0;
@@ -373,5 +375,143 @@ describe("custom layout actions", () => {
       slots: [],
     };
     expect(expandCustomBoxToFit(params)).toEqual(params);
+  });
+});
+
+describe("底部镂空与槽位生命周期", () => {
+  const idFactory = { createId: (() => { let n = 0; return () => `id-${++n}`; })() };
+  const enabledParams = {
+    ...CUSTOM_LAYOUT_DEFAULTS,
+    trayWidth: 200,
+    trayDepth: 200,
+    bottomHollowing: {
+      enabled: true,
+      rimWidth: 2,
+      ribWidth: 2,
+      magnetWallThickness: 1,
+      magnetDiameter: 5,
+      magnetDepth: 2,
+      magnetsBySlotId: {},
+    },
+  } as CustomLayoutParams;
+
+  function withSlot(params: CustomLayoutParams) {
+    return addCustomSlot(params, idFactory, 60);
+  }
+
+  it("开启时新增槽位同一事务初始化居中磁铁槽", () => {
+    const withNewSlot = withSlot(enabledParams);
+    const slotId = withNewSlot.slots[0].id;
+    expect(withNewSlot.bottomHollowing?.magnetsBySlotId[slotId]).toHaveLength(1);
+    expect(withNewSlot.bottomHollowing?.magnetsBySlotId[slotId][0]).toMatchObject({
+      offsetX: 0,
+      offsetY: 0,
+    });
+  });
+
+  it("关闭时新增槽位不生成休眠孔位，重新开启再初始化", () => {
+    const disabled = {
+      ...enabledParams,
+      bottomHollowing: { ...enabledParams.bottomHollowing!, enabled: false },
+    };
+    const withNewSlot = withSlot(disabled);
+    const slotId = withNewSlot.slots[0].id;
+    expect(withNewSlot.bottomHollowing?.magnetsBySlotId[slotId]).toBeUndefined();
+    const enabled = setBottomHollowingEnabled(withNewSlot, true, idFactory);
+    expect(enabled.bottomHollowing?.magnetsBySlotId[slotId]).toHaveLength(1);
+  });
+
+  it("复制槽位深复制编排并分配新磁铁 ID，零孔配置照常复制", () => {
+    const params = withSlot(enabledParams);
+    const sourceId = params.slots[0].id;
+    const sourceMagnetId = params.bottomHollowing!.magnetsBySlotId[sourceId][0].id;
+    const { params: copied, newIds } = duplicateCustomSlots(params, idFactory, [sourceId]);
+    const targetId = newIds[0];
+    const copiedMagnets = copied.bottomHollowing!.magnetsBySlotId[targetId];
+    expect(copiedMagnets).toHaveLength(1);
+    expect(copiedMagnets[0].id).not.toBe(sourceMagnetId);
+    expect(copied.bottomHollowing!.magnetsBySlotId[sourceId]).toHaveLength(1);
+
+    const zero = {
+      ...params,
+      bottomHollowing: {
+        ...params.bottomHollowing!,
+        magnetsBySlotId: { [sourceId]: [] },
+      },
+    };
+    const zeroCopy = duplicateCustomSlots(zero, idFactory, [sourceId]);
+    expect(zeroCopy.params.bottomHollowing!.magnetsBySlotId[zeroCopy.newIds[0]]).toEqual([]);
+  });
+
+  it("删除槽位清理关联磁铁数据", () => {
+    const params = withSlot(enabledParams);
+    const slotId = params.slots[0].id;
+    const removed = removeCustomSlot(params, slotId);
+    expect(removed.bottomHollowing!.magnetsBySlotId[slotId]).toBeUndefined();
+  });
+
+  it("镜像复制按世界坐标变换孔位并分配新 ID", () => {
+    const params = withSlot({ ...enabledParams, slots: [] });
+    const sourceId = params.slots[0].id;
+    const withOffset = {
+      ...params,
+      slots: [{ ...params.slots[0], x: 40, y: 100 }],
+      bottomHollowing: {
+        ...params.bottomHollowing!,
+        magnetsBySlotId: { [sourceId]: [{ id: "m1", offsetX: 6, offsetY: 0 }] },
+      },
+    };
+    const inserted = insertCustomSlots(withOffset, idFactory, [{
+      x: 160, y: 100, shape: "circle", width: 60, height: 60, rotation: 180,
+      slotWidth: 60, slotHeight: 60, sourceSlotId: sourceId,
+      mirror: { mode: "mirror-x", axisValue: 100 },
+    }]);
+    const target = inserted.slots[inserted.slots.length - 1];
+    const magnets = inserted.bottomHollowing!.magnetsBySlotId[target.id];
+    expect(magnets).toHaveLength(1);
+    expect(magnets[0].id).not.toBe("m1");
+    // 目标槽位旋转 180°，镜像世界孔位 154 反算回槽位局部偏移为 +6
+    expect(magnets[0].offsetX).toBeCloseTo(6, 6);
+    expect(magnets[0].offsetY).toBeCloseTo(0, 6);
+  });
+
+  it("原地镜像重算局部偏移而不是整体搬运", () => {
+    const params = withSlot(enabledParams);
+    const slotId = params.slots[0].id;
+    const withOffset = {
+      ...params,
+      slots: [{ ...params.slots[0], x: 40, y: 100, rotation: 0 }],
+      bottomHollowing: {
+        ...params.bottomHollowing!,
+        magnetsBySlotId: { [slotId]: [{ id: "m1", offsetX: 6, offsetY: 2 }] },
+      },
+    };
+    const updated = applyCustomSlotUpdates(withOffset, [{
+      id: slotId, x: 160, y: 100, rotation: 180,
+      mirror: { mode: "mirror-x", axisValue: 100 },
+    }]);
+    const magnet = updated.bottomHollowing!.magnetsBySlotId[slotId][0];
+    expect(magnet.id).toBe("m1");
+    // 世界孔位镜像后应落在 x=160-6=154
+    expect(updated.slots[0].x + magnet.offsetX * Math.cos(Math.PI)
+      - magnet.offsetY * Math.sin(Math.PI)).toBeCloseTo(154, 6);
+  });
+
+  it("对齐与整体平移保留局部偏移", () => {
+    const params = withSlot(enabledParams);
+    const slotId = params.slots[0].id;
+    const withOffset = {
+      ...params,
+      bottomHollowing: {
+        ...params.bottomHollowing!,
+        magnetsBySlotId: { [slotId]: [{ id: "m1", offsetX: 7, offsetY: -2 }] },
+      },
+    };
+    const moved = applyCustomSlotUpdates(withOffset, [{ id: slotId, x: 30, y: 70 }]);
+    expect(moved.bottomHollowing!.magnetsBySlotId[slotId][0]).toMatchObject({
+      id: "m1",
+      offsetX: 7,
+      offsetY: -2,
+    });
   });
 });

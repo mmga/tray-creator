@@ -43,6 +43,7 @@ import { useCanvasZoom } from "../hooks/useCanvasZoom";
 import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useActionPanelResize } from "../hooks/useActionPanelResize";
 import { useLiveSlotUpdates } from "../hooks/useLiveSlotUpdates";
+import { CanvasHollowingLayer } from "./canvas/CanvasHollowingLayer";
 import { CanvasOverlayLayer } from "./canvas/CanvasOverlayLayer";
 import { CanvasSlotLayer } from "./canvas/CanvasSlotLayer";
 import { CanvasStatusBar } from "./canvas/CanvasStatusBar";
@@ -99,8 +100,9 @@ export default function LayoutCanvas({
       groupOutlines,
       slotGroups,
       footprintWarnings,
+      bottomHollowing,
     },
-    interactions: { slotHeightById, slotMoveScopeResolver },
+    interactions: { slotHeightById, slotMoveScopeResolver, magnetEditing },
   } = model;
   const {
     width: trayWidth,
@@ -141,6 +143,15 @@ export default function LayoutCanvas({
     mouseStart: { x: number; y: number };
     slotOrigins: Map<string, { x: number; y: number }>;
     canMove: boolean;
+  } | null>(null);
+  const magnetDragRef = useRef<{
+    slotId: string;
+    magnetId: string;
+    originX: number;
+    originY: number;
+    slotX: number;
+    slotY: number;
+    rotation: number;
   } | null>(null);
 
   const {
@@ -360,6 +371,7 @@ export default function LayoutCanvas({
   const { flushScheduledLiveUpdates, scheduleLiveUpdates } = useLiveSlotUpdates({
     applyLiveUpdates,
   });
+  const selectedMagnet = magnetEditing?.selected ?? null;
 
   const clearPointerInteractionState = useCallback(() => {
     setDraggingId(null);
@@ -369,6 +381,7 @@ export default function LayoutCanvas({
     setGuideLines([]);
     rotateStartRef.current = null;
     dragStartRef.current = null;
+    magnetDragRef.current = null;
   }, [setIsPanning]);
 
   const resetTransientCanvasState = useCallback(() => {
@@ -394,6 +407,11 @@ export default function LayoutCanvas({
     clearPointerInteractionState();
   }, [clearPointerInteractionState, editInteractionChanged, flushScheduledLiveUpdates, undo]);
 
+  const selectedMagnetRef = useRef(selectedMagnet);
+  useEffect(() => {
+    selectedMagnetRef.current = selectedMagnet;
+  }, [selectedMagnet]);
+
   useCanvasKeyboard({
     enabled: isActive,
     selectedIdsRef,
@@ -405,6 +423,37 @@ export default function LayoutCanvas({
     onDuplicateSlots: duplicateSlots,
     onUndo: handleCanvasUndo,
     onCancelInteraction: cancelCanvasInteraction,
+    selectedMagnetRef,
+    onRemoveMagnet: magnetEditing
+      ? (slotId, magnetId) => {
+          magnetEditing.removeMagnet(slotId, magnetId);
+          magnetEditing.selectMagnet(null);
+        }
+      : undefined,
+    onNudgeMagnet: magnetEditing
+      ? (dx, dy) => {
+          const magnet = selectedMagnetRef.current;
+          if (!magnet) return;
+          const slot = slotById.get(magnet.slotId);
+          if (!slot) return;
+          const seat = bottomHollowing?.slots
+            .find((entry) => entry.slotId === magnet.slotId)?.seats
+            .find((entry) => entry.magnetId === magnet.magnetId);
+          if (!seat) return;
+          const radians = ((slot.rotation || 0) * Math.PI) / 180;
+          const cos = Math.cos(radians);
+          const sin = Math.sin(radians);
+          magnetEditing.commitOffset(
+            magnet.slotId,
+            magnet.magnetId,
+            seat.x + dx * cos + dy * sin,
+            seat.y - dx * sin + dy * cos,
+          );
+        }
+      : undefined,
+    onClearMagnetSelection: magnetEditing
+      ? () => magnetEditing.selectMagnet(null)
+      : undefined,
     setSelectedIds,
     setIsRotating,
     setIsSpacePressed,
@@ -520,6 +569,61 @@ export default function LayoutCanvas({
     return point.matrixTransform(screenMatrix.inverse());
   };
 
+  const userPointFromClient = (clientX: number, clientY: number) => {
+    const svgPoint = getSvgPointFromClient(clientX, clientY);
+    if (!svgPoint) return null;
+    return { x: svgPoint.x, y: trayDepth - svgPoint.y };
+  };
+
+  const handleMagnetPointerDown = (
+    event: React.PointerEvent,
+    slotId: string,
+    magnetId: string,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    svgRef.current?.focus({ preventScroll: true });
+
+    if (event.pointerType === "touch") {
+      if (
+        primaryPointerIdRef.current !== null &&
+        primaryPointerIdRef.current !== event.pointerId
+      ) {
+        return;
+      }
+      primaryPointerIdRef.current = event.pointerId;
+    }
+    (event.target as Element)?.setPointerCapture?.(event.pointerId);
+    if (event.button === MIDDLE_MOUSE_BUTTON || isSpacePressed) return;
+
+    const slot = slotById.get(slotId);
+    const magnet = bottomHollowing?.slots
+      .find((entry) => entry.slotId === slotId)?.seats
+      .find((seat) => seat.magnetId === magnetId);
+    const userPoint = userPointFromClient(event.clientX, event.clientY);
+    if (!slot || !magnet || !userPoint) return;
+
+    setSelectedIds(new Set<string>([slotId]));
+    setHoveredId(null);
+    magnetEditing?.selectMagnet({ slotId, magnetId });
+    // 与槽位拖动共用同一连续编辑事务：一次拖动只产生一条撤销记录。
+    if (beginContinuousEdit) {
+      if (beginContinuousEdit() === false) return;
+    } else {
+      saveSnapshot?.();
+    }
+    editInteractionChanged?.(true);
+    magnetDragRef.current = {
+      slotId,
+      magnetId,
+      originX: userPoint.x,
+      originY: userPoint.y,
+      slotX: slot.x,
+      slotY: slot.y,
+      rotation: slot.rotation || 0,
+    };
+  };
+
   const handleRotateMouseDown = (
     event: React.PointerEvent,
     slot: FreeSlot | SteppedSlot,
@@ -597,6 +701,25 @@ export default function LayoutCanvas({
               : null,
           );
         }
+        return;
+      }
+
+      if (magnetDragRef.current && magnetEditing) {
+        const userPoint = userPointFromClient(event.clientX, event.clientY);
+        const drag = magnetDragRef.current;
+        if (!userPoint) return;
+        // 屏幕像素差先逆旋转回槽位局部坐标，再写回偏移。
+        const radians = (drag.rotation * Math.PI) / 180;
+        const cos = Math.cos(radians);
+        const sin = Math.sin(radians);
+        const worldDx = userPoint.x - drag.originX;
+        const worldDy = userPoint.y - drag.originY;
+        magnetEditing.updateOffset(
+          drag.slotId,
+          drag.magnetId,
+          worldDx * cos + worldDy * sin,
+          -worldDx * sin + worldDy * cos,
+        );
         return;
       }
 
@@ -721,6 +844,7 @@ export default function LayoutCanvas({
     }
 
     if (slotId) {
+      magnetEditing?.selectMagnet(null);
       const wasAlreadySelected = effectiveSelectedIds.has(slotId);
       let nextSelection = new Set<string>(effectiveSelectedIds);
 
@@ -777,6 +901,7 @@ export default function LayoutCanvas({
       return;
     }
 
+    magnetEditing?.selectMagnet(null);
     if (!isCtrl) {
       setSelectedIds(new Set<string>());
     }
@@ -900,6 +1025,15 @@ export default function LayoutCanvas({
             guideLines={guideLines}
             outlinePreview={groupOutlines}
           />
+
+          {bottomHollowing && magnetEditing ? (
+            <CanvasHollowingLayer
+              trayDepth={trayDepth}
+              hollowing={bottomHollowing}
+              magnetEditing={magnetEditing}
+              onMagnetPointerDown={handleMagnetPointerDown}
+            />
+          ) : null}
 
           <CanvasSlotLayer
             slots={slots as Array<FreeSlot | SteppedSlot>}

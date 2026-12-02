@@ -27,6 +27,7 @@ import {
   BoxSelect,
 } from "lucide-react";
 import { BaseHoleConfig } from "@/components/BaseHoleConfig";
+import { BottomHollowingConfig } from "@/components/BottomHollowingConfig";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import { PanelShell } from "@/components/PanelShell";
@@ -51,6 +52,10 @@ import type {
 } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import { useToast } from "@/hooks/useToast";
+import type {
+  BottomHollowingStructureParam,
+} from "@/lib/custom-bottom-hollowing-actions";
+import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
 
 // ── Props ──────────────────────────────
 
@@ -75,6 +80,25 @@ interface CustomPanelProps {
   baseHolePlan?: BaseHoleConstructionPlan;
   selectedSlotIds?: string[];
   onExpandBoxToFit?: () => void;
+  bottomHollowingLayout?: CustomBottomHollowingLayout;
+  selectedMagnet?: { slotId: string; magnetId: string } | null;
+  onSelectMagnet?: (selection: { slotId: string; magnetId: string } | null) => void;
+  onSetBottomHollowingEnabled?: (enabled: boolean) => void;
+  onUpdateBottomHollowingParam?: (
+    key: Exclude<BottomHollowingStructureParam, "enabled">,
+    value: number,
+  ) => void;
+  onAddMagnet?: (slotId: string) => string | undefined;
+  onRemoveMagnet?: (slotId: string, magnetId: string) => void;
+  onUpdateMagnetOffsetLive?: (
+    slotId: string,
+    magnetId: string,
+    offsetX: number,
+    offsetY: number,
+  ) => void;
+  onBeginContinuousEdit?: () => boolean | void;
+  onCommitContinuousEdit?: () => void;
+  onCancelContinuousEdit?: () => void;
 }
 
 function getEllipseSlotConfig(preset: EllipsePreset): EllipseSlotConfig {
@@ -101,6 +125,17 @@ export default function CustomPanel({
   baseHolePlan: authoritativeBaseHolePlan,
   selectedSlotIds = [],
   onExpandBoxToFit,
+  bottomHollowingLayout,
+  selectedMagnet = null,
+  onSelectMagnet,
+  onSetBottomHollowingEnabled,
+  onUpdateBottomHollowingParam,
+  onAddMagnet,
+  onRemoveMagnet,
+  onUpdateMagnetOffsetLive,
+  onBeginContinuousEdit,
+  onCommitContinuousEdit,
+  onCancelContinuousEdit,
 }: CustomPanelProps) {
   const { toast } = useToast();
   const result = projectCustomTrayResult(params, effectiveDimensions, {
@@ -471,7 +506,30 @@ export default function CustomPanel({
         </SectionHeader>
       </div>
 
-      {/* 底板孔位 — 移动端默认折叠 */}
+      {/* 底部镂空 — 仅自定义模式，默认关闭 */}
+      {bottomHollowingLayout && onSetBottomHollowingEnabled &&
+        onUpdateBottomHollowingParam && onAddMagnet && onRemoveMagnet &&
+        onUpdateMagnetOffsetLive && onSelectMagnet ? (
+        <BottomHollowingConfig
+          params={params}
+          layout={bottomHollowingLayout}
+          selectedSlotId={selectedSlot?.id}
+          selectedMagnet={selectedMagnet}
+          onEnabledChange={onSetBottomHollowingEnabled}
+          onParamChange={onUpdateBottomHollowingParam}
+          onAddMagnet={onAddMagnet}
+          onRemoveMagnet={onRemoveMagnet}
+          onSelectMagnet={onSelectMagnet}
+          onMagnetOffsetLive={onUpdateMagnetOffsetLive}
+          onFixBaseThickness={(value) => updateParam("baseThickness", value)}
+          onBeginContinuousEdit={onBeginContinuousEdit}
+          onCommitContinuousEdit={onCommitContinuousEdit}
+          onCancelContinuousEdit={onCancelContinuousEdit}
+          onContinuousStructureChange={onUpdateBottomHollowingParam}
+        />
+      ) : null}
+
+      {/* 底板孔位 — 镂空开启时休眠 */}
       <div><BaseHoleConfig<CustomLayoutParams>
         baseHoleStructure={params.baseHoleStructure}
         magnetPostHoleDiameter={params.magnetPostHoleDiameter}
@@ -484,6 +542,9 @@ export default function CustomPanel({
         updateParam={updateParam}
         collapsible
         defaultOpen={false}
+        dormantReason={params.bottomHollowing?.enabled
+          ? "镂空模式使用上方编排的磁铁槽，旧底板孔位配置已休眠并保留"
+          : null}
       /></div>
 
     </div>

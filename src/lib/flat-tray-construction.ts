@@ -89,6 +89,9 @@ export interface CustomTrayConstructionPlan {
   width: number;
   depth: number;
   height: number;
+  /** 模型坐标原点到用户坐标的平移量（用户坐标 = 模型坐标 + center）。 */
+  centerX: number;
+  centerY: number;
   footprintStyle: CustomLayoutParams["footprintStyle"];
   box: ReturnType<typeof resolveStackableBoxParams>;
   grooves: FlatTrayGroove[];
@@ -106,7 +109,8 @@ export function planCustomTrayConstruction(
   const height = params.baseThickness + params.holeDepth;
   const { centerX, centerY } = resolveCustomConstructionCenter(footprint, box);
   const grooves = params.slots.map((slot) => planCustomGroove(slot, centerX, centerY, params.baseThickness, params.holeDepth + 0.02));
-  return { width, depth, height, footprintStyle: footprint.footprintStyle, box, grooves,
+  return { width, depth, height, footprintStyle: footprint.footprintStyle, box,
+    centerX, centerY, grooves,
     baseHoles: createCustomBaseHoleConstructionPlan(params, { contouredState }),
     bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY }) };
 }

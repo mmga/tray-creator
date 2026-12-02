@@ -7,6 +7,11 @@ interface UseCanvasKeyboardOptions {
   enabled?: boolean;
   selectedIdsRef: React.RefObject<Set<string>>;
   slotsRef: React.RefObject<FreeSlot[]>;
+  /** 编辑磁铁槽状态下的当前磁铁；非空时 Delete/方向键只作用于该磁铁。 */
+  selectedMagnetRef?: React.RefObject<{ slotId: string; magnetId: string } | null>;
+  onRemoveMagnet?: (slotId: string, magnetId: string) => void;
+  onNudgeMagnet?: (dx: number, dy: number) => void;
+  onClearMagnetSelection?: () => void;
   onUpdateSlot: (id: string, x: number, y: number) => void;
   onUpdateSlots?: (updates: { id: string; x: number; y: number }[]) => void;
   onRemoveSlot: (id: string) => void;
@@ -51,6 +56,10 @@ export function useCanvasKeyboard({
   enabled = true,
   selectedIdsRef,
   slotsRef,
+  selectedMagnetRef,
+  onRemoveMagnet,
+  onNudgeMagnet,
+  onClearMagnetSelection,
   onUpdateSlot,
   onUpdateSlots,
   onRemoveSlot,
@@ -87,7 +96,20 @@ export function useCanvasKeyboard({
       }
     }
 
+    const magnet = selectedMagnetRef?.current ?? null;
     const arrowCodes = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+    if (magnet && arrowCodes.includes(event.code) && onNudgeMagnet) {
+      event.preventDefault();
+      const step = 0.1;
+      let dx = 0;
+      let dy = 0;
+      if (event.code === "ArrowLeft") dx = -step;
+      if (event.code === "ArrowRight") dx = step;
+      if (event.code === "ArrowUp") dy = step;
+      if (event.code === "ArrowDown") dy = -step;
+      onNudgeMagnet(dx, dy);
+      return;
+    }
     if (selectedIdsRef.current.size > 0 && arrowCodes.includes(event.code)) {
       event.preventDefault();
       let dx = 0;
@@ -135,20 +157,26 @@ export function useCanvasKeyboard({
       return;
     }
 
-    if (
-      selectedIdsRef.current.size > 0 &&
-      (event.code === "Delete" || event.code === "Backspace")
-    ) {
-      event.preventDefault();
-      const ids = Array.from(selectedIdsRef.current);
-      if (onRemoveSlots) onRemoveSlots(ids);
-      else ids.forEach((id) => onRemoveSlot(id));
-      setSelectedIds(new Set());
+    if (event.code === "Delete" || event.code === "Backspace") {
+      // 编辑磁铁槽时删除键只删除当前磁铁，不删除所属槽位。
+      if (magnet && onRemoveMagnet) {
+        event.preventDefault();
+        onRemoveMagnet(magnet.slotId, magnet.magnetId);
+        return;
+      }
+      if (selectedIdsRef.current.size > 0) {
+        event.preventDefault();
+        const ids = Array.from(selectedIdsRef.current);
+        if (onRemoveSlots) onRemoveSlots(ids);
+        else ids.forEach((id) => onRemoveSlot(id));
+        setSelectedIds(new Set());
+      }
     }
 
     if (event.code === "Escape") {
       event.preventDefault();
       onCancelInteraction?.();
+      onClearMagnetSelection?.();
       setSelectedIds(new Set());
       setIsRotating(false);
     }

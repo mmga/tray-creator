@@ -44,6 +44,8 @@ interface BaseHoleConfigProps<TParams extends BaseHoleParams> {
   onCancelContinuousEdit?: () => void;
   collapsible?: boolean;
   defaultOpen?: boolean;
+  /** 被模式专属结构接管时说明休眠原因；不隐藏配置，只提示不生效。 */
+  dormantReason?: string | null;
 }
 
 const STRUCTURE_OPTIONS = [
@@ -69,6 +71,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   onCancelContinuousEdit,
   collapsible = false,
   defaultOpen = true,
+  dormantReason = null,
 }: BaseHoleConfigProps<TParams>) {
   const continuousParam = <K extends keyof TParams>(key: K) => previewParam
     ? {
@@ -99,6 +102,11 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
         summary={summary}
       >
         <div className="space-y-4">
+          {dormantReason && (
+            <div className="rounded-sm border border-[#3a352c] bg-[#1c1a16] p-2 text-[11px] text-muted-foreground">
+              {dormantReason}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {STRUCTURE_OPTIONS.map(({ value, label }) => (
               <button

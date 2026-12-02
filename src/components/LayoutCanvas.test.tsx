@@ -353,6 +353,14 @@ interface TestLayoutCanvasProps {
   outlinePreview?: GroupOutlinePreview[] | null;
   focusedGroupId?: string | null;
   slotMoveScopeResolver?: (draggingId: string, selectedIds: string[]) => string[];
+  bottomHollowing?: import("@/lib/custom-bottom-hollowing").CustomBottomHollowingDisplay | null;
+  magnetEditing?: {
+    selected: { slotId: string; magnetId: string } | null;
+    updateOffset: (slotId: string, magnetId: string, x: number, y: number) => void;
+    commitOffset: (slotId: string, magnetId: string, x: number, y: number) => void;
+    selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
+    removeMagnet: (slotId: string, magnetId: string) => void;
+  };
 }
 
 function TestLayoutCanvas({
@@ -372,6 +380,8 @@ function TestLayoutCanvas({
   outlinePreview,
   focusedGroupId,
   slotMoveScopeResolver,
+  bottomHollowing,
+  magnetEditing,
 }: TestLayoutCanvasProps) {
   const isStepped = "groups" in params;
   const boundarySpacing =
@@ -398,9 +408,11 @@ function TestLayoutCanvas({
           focusedGroupId,
           groupOutlines: outlinePreview,
           slotGroups: isStepped ? params.groups : null,
+          bottomHollowing: bottomHollowing ?? null,
         },
         interactions: {
           slotMoveScopeResolver,
+          magnetEditing,
         },
       }}
       commands={{
@@ -1548,5 +1560,132 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       expect(flushScheduledLiveUpdatesMock).toHaveBeenCalledTimes(1);
     });
     expect(onEditInteractionChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("LayoutCanvas 底部镂空磁铁编辑", () => {
+  function createHollowingDisplay() {
+    return {
+      enabled: true,
+      slots: [{
+        slotId: "slot-1",
+        index: 0,
+        centerX: 100,
+        centerY: 120,
+        rotation: 0,
+        outline: [
+          { x: -12.5, y: -12.5 },
+          { x: 12.5, y: -12.5 },
+          { x: 12.5, y: 12.5 },
+          { x: -12.5, y: 12.5 },
+        ],
+        inset: [
+          { x: -10.5, y: -10.5 },
+          { x: 10.5, y: -10.5 },
+          { x: 10.5, y: 10.5 },
+          { x: -10.5, y: 10.5 },
+        ],
+        ribs: [],
+        seats: [{ magnetId: "magnet-1", x: 4, y: 0, radius: 3.5 }],
+      }],
+    };
+  }
+
+  it("孔位命中优先于所属槽位拖动，并只在事务提交时产生一条记录", () => {
+    const updateOffset = vi.fn();
+    const commitOffset = vi.fn();
+    const selectMagnet = vi.fn();
+    const onUpdateSlot = vi.fn();
+    const onSaveSnapshot = vi.fn();
+
+    const { container } = render(
+      <TestLayoutCanvas
+        params={createCustomParams()}
+        onUpdateSlot={onUpdateSlot}
+        onRemoveSlot={vi.fn()}
+        onSaveSnapshot={onSaveSnapshot}
+        bottomHollowing={createHollowingDisplay()}
+        magnetEditing={{
+          selected: null,
+          updateOffset,
+          commitOffset,
+          selectMagnet,
+          removeMagnet: vi.fn(),
+        }}
+      />,
+    );
+
+    const hit = container.querySelector("[data-magnet-id='magnet-1']")!;
+    fireEvent.pointerDown(hit, {
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX: 104,
+      clientY: 140,
+    });
+    expect(selectMagnet).toHaveBeenCalledWith({ slotId: "slot-1", magnetId: "magnet-1" });
+    expect(onSaveSnapshot).toHaveBeenCalledTimes(1);
+    expect(onUpdateSlot).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(container.querySelector("svg")!, {
+      pointerId: 1,
+      clientX: 109,
+      clientY: 143,
+    });
+    // 屏幕像素差逆旋转后写回局部偏移
+    expect(updateOffset).toHaveBeenLastCalledWith("slot-1", "magnet-1", 5, -3);
+
+    fireEvent.pointerUp(container.querySelector("svg")!, { pointerId: 1 });
+    expect(onUpdateSlot).not.toHaveBeenCalled();
+  });
+
+  it("点击槽位或画布空白清除磁铁选中", () => {
+    const selectMagnet = vi.fn();
+    const magnetEditing = {
+      selected: { slotId: "slot-1", magnetId: "magnet-1" },
+      updateOffset: vi.fn(),
+      commitOffset: vi.fn(),
+      selectMagnet,
+      removeMagnet: vi.fn(),
+    };
+    const { container } = render(
+      <TestLayoutCanvas
+        params={createCustomParams()}
+        onUpdateSlot={vi.fn()}
+        onRemoveSlot={vi.fn()}
+        bottomHollowing={createHollowingDisplay()}
+        magnetEditing={magnetEditing}
+      />,
+    );
+    fireEvent.pointerDown(screen.getByTestId("canvas-slot-slot-1"), {
+      pointerId: 1,
+      pointerType: "mouse",
+    });
+    expect(selectMagnet).toHaveBeenCalledWith(null);
+
+    selectMagnet.mockClear();
+    fireEvent.pointerDown(container.querySelector("svg")!, {
+      pointerId: 2,
+      pointerType: "mouse",
+    });
+    expect(selectMagnet).toHaveBeenCalledWith(null);
+  });
+
+  it("关闭镂空时不渲染磁铁命中层", () => {
+    const { container } = render(
+      <TestLayoutCanvas
+        params={createCustomParams()}
+        onUpdateSlot={vi.fn()}
+        onRemoveSlot={vi.fn()}
+        bottomHollowing={null}
+        magnetEditing={{
+          selected: null,
+          updateOffset: vi.fn(),
+          commitOffset: vi.fn(),
+          selectMagnet: vi.fn(),
+          removeMagnet: vi.fn(),
+        }}
+      />,
+    );
+    expect(container.querySelector("[data-magnet-id]")).toBeNull();
   });
 });

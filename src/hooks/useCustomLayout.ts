@@ -134,6 +134,7 @@ interface UseCustomLayoutReturn {
   baseHoleFitBlockingReason: string | null;
   bottomHollowingLayout: CustomBottomHollowingLayout;
   bottomHollowingBlockingReason: string | null;
+  constructionCenter: { centerX: number; centerY: number };
   selectedMagnet: { slotId: string; magnetId: string } | null;
   selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
   setBottomHollowingEnabled: (enabled: boolean) => boolean;
@@ -252,6 +253,10 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   const baseHolePlan = constructionPlan.baseHoles;
   const baseHoleFitViolations = baseHolePlan.violations;
   const bottomHollowingLayout = constructionPlan.bottomHollowing;
+  const constructionCenter = {
+    centerX: constructionPlan.centerX,
+    centerY: constructionPlan.centerY,
+  };
   const bottomHollowingBlockingReason =
     getBottomHollowingBlockingReason(bottomHollowingLayout);
   const baseHoleFitBlockingReason =
@@ -511,6 +516,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     baseHoleFitBlockingReason,
     bottomHollowingLayout,
     bottomHollowingBlockingReason,
+    constructionCenter,
     selectedMagnet,
     selectMagnet,
     setBottomHollowingEnabled,

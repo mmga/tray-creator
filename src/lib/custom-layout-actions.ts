@@ -194,11 +194,14 @@ export function applyCustomSlotUpdates(
   updates: CustomSlotUpdate[],
 ): CustomLayoutParams {
   const next = applyFreeSlotUpdates(params, updates);
-  // 原地镜像只改变槽位位姿，磁铁编排必须按世界坐标重算，不能随槽位整体搬运。
-  return updates.reduce((accumulated, update) =>
-    update.mirror
-      ? mirrorBottomHollowingForSlot(accumulated, update.id, update.mirror)
-      : accumulated, next);
+  // 原地镜像只改变槽位位姿，磁铁编排必须按镜像前的世界坐标重算。
+  return updates.reduce((accumulated, update) => {
+    if (!update.mirror) return accumulated;
+    const original = params.slots.find((slot) => slot.id === update.id);
+    return original
+      ? mirrorBottomHollowingForSlot(accumulated, original, update.mirror)
+      : accumulated;
+  }, next);
 }
 
 export function updateCustomSlotRotation(

@@ -695,6 +695,42 @@ function validateStructureParams(
   }
 }
 
+export interface CustomBottomHollowingDisplay {
+  enabled: boolean;
+  slots: HollowingSlotGeometry[];
+}
+
+/**
+ * 二维界面用的轻量结构：只计算槽位轮廓/内缩/筋/座，不做全量校验；
+ * 拖动等高频刷新只更新必要二维结构，完整校验仍使用 planCustomBottomHollowing。
+ */
+export function buildCustomBottomHollowingDisplay(input: {
+  params: CustomLayoutParams;
+  centerX: number;
+  centerY: number;
+}): CustomBottomHollowingDisplay {
+  const { params, centerX, centerY } = input;
+  const config = getBottomHollowingConfig(params);
+  if (!config.enabled || !isPositiveFinite(config.rimWidth) ||
+      !isPositiveFinite(config.ribWidth) || !isPositiveFinite(config.magnetWallThickness) ||
+      !isPositiveFinite(config.magnetDiameter)) {
+    return { enabled: config.enabled === true, slots: [] };
+  }
+  const slots: HollowingSlotGeometry[] = [];
+  for (let index = 0; index < params.slots.length; index += 1) {
+    const slot = params.slots[index];
+    const result = buildHollowingSlotGeometry({
+      slot,
+      index,
+      centerX: slot.x - centerX,
+      centerY: slot.y - centerY,
+      config,
+    });
+    if (result.geometry) slots.push(result.geometry);
+  }
+  return { enabled: true, slots };
+}
+
 export interface CustomBottomHollowingPlanInput {
   params: CustomLayoutParams;
   /** 托盘构造中心（用户坐标）；与 planCustomTrayConstruction 的模型中心一致。 */

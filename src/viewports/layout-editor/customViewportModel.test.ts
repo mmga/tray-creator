@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
+import { createCircleSlotSnapshot } from "@/lib/slot-definitions";
 import {
   constructCustomContouredFootprintOutcome,
   projectCustomContouredFootprintInput,
@@ -134,5 +135,48 @@ describe("custom layout editor viewport model", () => {
 
     expect(model.overlays.groupOutlines).toBeNull();
     expect(model.overlays.footprintWarnings).toEqual(["轮廓参数无效"]);
+  });
+});
+
+describe("底部镂空叠层", () => {
+  const hollowParams: CustomLayoutParams = {
+    ...CUSTOM_LAYOUT_DEFAULTS,
+    traySizingMode: "fixed",
+    trayWidth: 120,
+    trayDepth: 120,
+    cornerRadius: 0,
+    slots: [{ id: "a", x: 60, y: 60, shape: "circle", width: 60, height: 60, rotation: 0,
+      ...createCircleSlotSnapshot(60) }],
+    bottomHollowing: {
+      enabled: true,
+      rimWidth: 2,
+      ribWidth: 2,
+      magnetWallThickness: 1,
+      magnetDiameter: 5,
+      magnetDepth: 2,
+      magnetsBySlotId: { a: [{ id: "m1", offsetX: 4, offsetY: -3 }] },
+    },
+  };
+
+  it("显示真实内缩、筋、磁铁座，并把构造中心换算回用户坐标", () => {
+    const model = buildCustomLayoutEditorViewportModel(hollowParams);
+    const display = model.overlays.bottomHollowing;
+    expect(display?.enabled).toBe(true);
+    const slot = display!.slots[0];
+    expect(slot.centerX).toBeCloseTo(60, 6);
+    expect(slot.centerY).toBeCloseTo(60, 6);
+    expect(slot.seats[0]).toMatchObject({ magnetId: "m1", x: 4, y: -3 });
+    expect(slot.inset).not.toBeNull();
+    const insetHalfWidth = Math.max(...slot.inset!.map((point) => point.x));
+    const outlineHalfWidth = Math.max(...slot.outline.map((point) => point.x));
+    expect(outlineHalfWidth - insetHalfWidth).toBeCloseTo(2, 1);
+  });
+
+  it("关闭镂空时没有可编辑叠层", () => {
+    const model = buildCustomLayoutEditorViewportModel({
+      ...hollowParams,
+      bottomHollowing: { ...hollowParams.bottomHollowing!, enabled: false },
+    });
+    expect(model.overlays.bottomHollowing).toBeNull();
   });
 });

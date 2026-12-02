@@ -52,17 +52,36 @@ export function useCustomViewportWorkspace({
     setRightView("2d");
   }, [interactionState, reset]);
 
+  const viewportModel = useMemo(() => {
+    const hollowing = model.bottomHollowingLayout;
+    const domed = buildCustomLayoutEditorViewportModel(
+      model.params,
+      model.workingContouredFootprintState?.status !== "inactive"
+        ? (model.workingContouredFootprintState ?? { status: "inactive" })
+        : (model.contouredFootprintState ?? { status: "inactive" }),
+    );
+    if (!hollowing?.enabled) return domed;
+    return {
+      ...domed,
+      interactions: {
+        ...domed.interactions,
+        magnetEditing: {
+          selected: model.selectedMagnet,
+          selectMagnet: model.selectMagnet,
+          removeMagnet: model.removeMagnet,
+          updateOffset: model.updateMagnetOffsetLive,
+          commitOffset: model.updateMagnetOffset,
+        },
+      },
+    };
+  }, [model]);
+
   const canvas = useMemo(
     () => (
       <LayoutCanvas
         key="custom"
         isActive={rightView === "2d"}
-        model={buildCustomLayoutEditorViewportModel(
-          model.params,
-          model.workingContouredFootprintState?.status !== "inactive"
-            ? (model.workingContouredFootprintState ?? { status: "inactive" })
-            : (model.contouredFootprintState ?? { status: "inactive" }),
-        )}
+        model={viewportModel}
         commands={{
           updateSlotPosition: model.updateSlotPosition,
           removeSlot: model.removeSlot,
@@ -79,24 +98,7 @@ export function useCustomViewportWorkspace({
         }}
       />
     ),
-    [
-      model.duplicateSlots,
-      model.beginContinuousEdit,
-      model.cancelContinuousEdit,
-      model.commitContinuousEdit,
-      model.contouredFootprintState,
-      model.insertSlots,
-      model.params,
-      model.removeSlot,
-      model.workingContouredFootprintState,
-      model.undo,
-      model.updateMultipleSlots,
-      model.updateMultipleSlotsLive,
-      model.updateSlotPosition,
-      model.updateSlotRotation,
-      interactionState.setSelectedSlotIds,
-      rightView,
-    ],
+    [interactionState.setSelectedSlotIds, model, rightView, viewportModel],
   );
 
   const viewport = useMemo(

@@ -9,6 +9,7 @@ import type {
 import type { CanvasSlotUpdate } from "@/lib/canvas-types";
 import type { SymmetryInsertSlot } from "@/lib/layout-symmetry";
 import type { FixedCustomTrayUsableArea } from "@/lib/custom-layout-math";
+import type { CustomBottomHollowingDisplay } from "@/lib/custom-bottom-hollowing";
 
 export type LayoutEditorSlot = FreeSlot | SteppedSlot;
 
@@ -30,6 +31,8 @@ export interface LayoutEditorViewportModel {
     groupOutlines?: GroupOutlinePreview[] | null;
     slotGroups?: SlotGroup[] | null;
     footprintWarnings?: readonly string[];
+    /** 底部镂空的真实保留区、镂空区与孔位叠层。 */
+    bottomHollowing?: CustomBottomHollowingDisplay | null;
   };
   interactions: {
     slotHeightById?: Record<string, number>;
@@ -37,6 +40,26 @@ export interface LayoutEditorViewportModel {
       draggingId: string,
       selectedIds: string[],
     ) => string[];
+    /** 编辑磁铁槽状态：孔位命中优先于槽位拖动。 */
+    magnetEditing?: {
+      selected: { slotId: string; magnetId: string } | null;
+      /** 工作态局部偏移写入；连续编辑期间只产生一条撤销记录。 */
+      updateOffset: (
+        slotId: string,
+        magnetId: string,
+        offsetX: number,
+        offsetY: number,
+      ) => void;
+      /** 离散提交（键盘微调），独立于连续事务。 */
+      commitOffset: (
+        slotId: string,
+        magnetId: string,
+        offsetX: number,
+        offsetY: number,
+      ) => void;
+      selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
+      removeMagnet: (slotId: string, magnetId: string) => void;
+    };
   };
 }
 

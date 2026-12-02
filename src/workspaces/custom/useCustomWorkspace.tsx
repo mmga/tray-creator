@@ -169,25 +169,23 @@ export function useCustomWorkspace({
         baseHolePlan={model.baseHolePlan}
         selectedSlotIds={interactionState.selectedSlotIds}
         onExpandBoxToFit={model.expandBoxToFit}
+        bottomHollowingLayout={model.bottomHollowingLayout}
+        selectedMagnet={model.selectedMagnet}
+        onSelectMagnet={model.selectMagnet}
+        onSetBottomHollowingEnabled={model.setBottomHollowingEnabled}
+        onUpdateBottomHollowingParam={model.updateBottomHollowingParam}
+        onAddMagnet={model.addMagnet}
+        onRemoveMagnet={model.removeMagnet}
+        onUpdateMagnetOffsetLive={(slotId, magnetId, x, y) => {
+          model.updateMagnetOffsetLive(slotId, magnetId, x, y);
+          model.selectMagnet({ slotId, magnetId });
+        }}
+        onBeginContinuousEdit={model.beginContinuousEdit}
+        onCommitContinuousEdit={model.commitContinuousEdit}
+        onCancelContinuousEdit={model.cancelContinuousEdit}
       />
     ),
-    [
-      actions,
-      model.addSlot,
-      model.effectiveDimensions,
-      model.isGenerating,
-      model.isPreviewStale,
-      model.params,
-      model.updateParam,
-      model.volume,
-      model.bodyVolume,
-      model.lidVolume,
-      model.baseHoleFitViolations,
-      model.baseHolePlan,
-      model.contouredFootprintState,
-      model.expandBoxToFit,
-      interactionState.selectedSlotIds,
-    ],
+    [actions, interactionState.selectedSlotIds, model],
   );
 
   return {

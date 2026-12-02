@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, renderHook } from "@testing-library/react";
 import type * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCanvasKeyboard } from "@/hooks/useCanvasKeyboard";
@@ -248,5 +248,105 @@ describe("useCanvasKeyboard", () => {
     expect(copyEvent.defaultPrevented).toBe(true);
     expect(pasteEvent.defaultPrevented).toBe(true);
     expect(onDuplicateSlots).toHaveBeenCalledWith(["slot-1", "slot-2"]);
+  });
+});
+
+describe("useCanvasKeyboard 磁铁编辑状态", () => {
+  it("编辑磁铁槽时删除键只删除当前磁铁，不删除所属槽位", () => {
+    const onRemoveSlot = vi.fn();
+    const onRemoveMagnet = vi.fn();
+    const selectedIdsRef = { current: new Set(["slot-1"]) };
+    const selectedMagnetRef = { current: { slotId: "slot-1", magnetId: "magnet-1" } };
+    renderHook(() =>
+      useCanvasKeyboard({
+        selectedIdsRef: selectedIdsRef as never,
+        slotsRef: { current: [] } as never,
+        selectedMagnetRef: selectedMagnetRef as never,
+        onRemoveMagnet,
+        onUpdateSlot: vi.fn(),
+        onRemoveSlot,
+        setSelectedIds: vi.fn(),
+        setIsRotating: vi.fn(),
+        setIsSpacePressed: vi.fn(),
+        setIsPanning: vi.fn(),
+        setShowHints: vi.fn(),
+      }),
+    );
+    fireEvent.keyDown(window, { code: "Delete", key: "Delete" });
+    expect(onRemoveMagnet).toHaveBeenCalledWith("slot-1", "magnet-1");
+    expect(onRemoveSlot).not.toHaveBeenCalled();
+  });
+
+  it("方向键微调当前磁铁而不是槽位", () => {
+    const onNudgeMagnet = vi.fn();
+    const onUpdateSlot = vi.fn();
+    const selectedIdsRef = { current: new Set(["slot-1"]) };
+    const selectedMagnetRef = { current: { slotId: "slot-1", magnetId: "magnet-1" } };
+    renderHook(() =>
+      useCanvasKeyboard({
+        selectedIdsRef: selectedIdsRef as never,
+        slotsRef: { current: [] } as never,
+        selectedMagnetRef: selectedMagnetRef as never,
+        onNudgeMagnet,
+        onRemoveMagnet: vi.fn(),
+        onUpdateSlot,
+        onRemoveSlot: vi.fn(),
+        setSelectedIds: vi.fn(),
+        setIsRotating: vi.fn(),
+        setIsSpacePressed: vi.fn(),
+        setIsPanning: vi.fn(),
+        setShowHints: vi.fn(),
+      }),
+    );
+    fireEvent.keyDown(window, { code: "ArrowRight", key: "ArrowRight" });
+    expect(onNudgeMagnet).toHaveBeenCalledWith(0.1, 0);
+    expect(onUpdateSlot).not.toHaveBeenCalled();
+  });
+
+  it("输入框内编辑时间时不截获删除键", () => {
+    const onRemoveMagnet = vi.fn();
+    renderHook(() =>
+      useCanvasKeyboard({
+        selectedIdsRef: { current: new Set(["slot-1"]) } as never,
+        slotsRef: { current: [] } as never,
+        selectedMagnetRef: { current: { slotId: "slot-1", magnetId: "magnet-1" } } as never,
+        onRemoveMagnet,
+        onUpdateSlot: vi.fn(),
+        onRemoveSlot: vi.fn(),
+        setSelectedIds: vi.fn(),
+        setIsRotating: vi.fn(),
+        setIsSpacePressed: vi.fn(),
+        setIsPanning: vi.fn(),
+        setShowHints: vi.fn(),
+      }),
+    );
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+    fireEvent.keyDown(input, { code: "Delete", key: "Delete" });
+    expect(onRemoveMagnet).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  it("Escape 退出磁铁编辑并清除选中", () => {
+    const onClearMagnetSelection = vi.fn();
+    renderHook(() =>
+      useCanvasKeyboard({
+        selectedIdsRef: { current: new Set<string>() } as never,
+        slotsRef: { current: [] } as never,
+        selectedMagnetRef: { current: { slotId: "slot-1", magnetId: "magnet-1" } } as never,
+        onClearMagnetSelection,
+        onRemoveMagnet: vi.fn(),
+        onUpdateSlot: vi.fn(),
+        onRemoveSlot: vi.fn(),
+        setSelectedIds: vi.fn(),
+        setIsRotating: vi.fn(),
+        setIsSpacePressed: vi.fn(),
+        setIsPanning: vi.fn(),
+        setShowHints: vi.fn(),
+      }),
+    );
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(onClearMagnetSelection).toHaveBeenCalled();
   });
 });

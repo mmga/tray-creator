@@ -169,27 +169,30 @@ export function copyMirroredBottomHollowingForSlot(
   );
 }
 
-/** 原地镜像：槽位 ID 不变，按新旧位姿重算局部偏移。 */
+/**
+ * 原地镜像：槽位 ID 不变，按旧世界坐标与新槽位位姿重算局部偏移。
+ * `source` 必须是镜像前的槽位位姿，`params` 中的槽位已是镜像后位姿。
+ */
 export function mirrorBottomHollowingForSlot(
   params: CustomLayoutParams,
-  slotId: string,
+  source: Pick<FreeSlot, "id" | "x" | "y" | "rotation">,
   mirror: { mode: "mirror-x" | "mirror-y"; axisValue: number },
 ): CustomLayoutParams {
   if (!isBottomHollowingEnabled(params)) return params;
-  const original = params.slots.find((slot) => slot.id === slotId);
-  if (!original) return params;
+  const target = params.slots.find((slot) => slot.id === source.id);
+  if (!target) return params;
   const config = getBottomHollowingConfig(params);
-  const placements = config.magnetsBySlotId[slotId];
+  const placements = config.magnetsBySlotId[source.id];
   if (!placements) return params;
   const mirrored = mirrorMagnetPlacements({
-    source: original,
-    target: original,
+    source,
+    target,
     placements,
     mode: mirror.mode,
     axisValue: mirror.axisValue,
     idFactory: { createId: () => "" },
   }).map((placement, index) => ({ ...placement, id: placements[index].id }));
-  return applyMirroredMagnetOffsetsFromPlacements(params, slotId, mirrored);
+  return applyMirroredMagnetOffsetsFromPlacements(params, source.id, mirrored);
 }
 
 function applyMirroredMagnetOffsetsFromPlacements(
