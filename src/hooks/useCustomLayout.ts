@@ -6,6 +6,10 @@ import { randomIdFactory } from "@/lib/id-factory";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import {
+  isCurrentMagnetHoleEditSession, prepareFlatMagnetHoleApplication,
+  type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession,
+} from "@/lib/flat-magnet-hole-application";
+import {
   addCustomSlot,
   applyCustomSlotUpdates,
   duplicateCustomSlots,
@@ -140,6 +144,8 @@ interface UseCustomLayoutReturn {
     value: number,
   ) => void;
   applyMagnetPattern: (slotIds: readonly string[], pattern: MagnetPatternGeometry) => string | null;
+  magnetHoleSession: MagnetHoleEditSession;
+  applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   blockingReason: string | null;
   handleGenerate: () => Promise<void>;
   handleExportSTL: () => Promise<void>;
@@ -426,6 +432,20 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     [applyChange, paramsRef],
   );
 
+  const applyMagnetPostHoles = useCallback((session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
+    if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
+      return "托盘参数已更新，请重新打开磁铁桩孔设计";
+    }
+    const previous = paramsRef.current;
+    const result = prepareFlatMagnetHoleApplication({ mode: "custom", params: previous }, request);
+    if (result.status === "invalid") return result.message;
+    if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    const candidate = result.candidate;
+    if (candidate.mode === "custom" && candidate.params !== previous &&
+        applyChange(() => candidate.params).status === "rejected") return "请先结束当前编辑";
+    return undefined;
+  }, [applyChange, paramsRef, sessionEpoch, transactionRevision]);
+
   const trimBaseplate = useCallback(() => {
     applyChange((prev) => {
       if (prev.slots.length === 0) return prev;
@@ -488,6 +508,8 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     bottomHollowingLayout,
     bottomHollowingBlockingReason,
     applyMagnetPattern,
+    magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
+    applyMagnetPostHoles,
     constructionCenter,
     setBottomHollowingEnabled,
     updateBottomHollowingParam: updateBottomHollowingParameter,

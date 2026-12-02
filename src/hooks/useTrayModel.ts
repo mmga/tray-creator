@@ -28,6 +28,10 @@ import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import { validateGridBox } from "@/lib/grid-layout-math";
+import {
+  isCurrentMagnetHoleEditSession, prepareFlatMagnetHoleApplication,
+  type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession,
+} from "@/lib/flat-magnet-hole-application";
 
 interface UseTrayModelReturn {
   params: TrayParams;
@@ -44,6 +48,8 @@ interface UseTrayModelReturn {
   isGenerating: boolean;
   isPreviewStale: boolean;
   transactionRevision: number;
+  magnetHoleSession: MagnetHoleEditSession;
+  applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   canUndo: boolean;
   undo: () => void;
   baseHolePlan: BaseHoleConstructionPlan;
@@ -64,6 +70,7 @@ export function useTrayModel(): UseTrayModelReturn {
     params,
     setParams,
     applyChange,
+    getParams,
     canUndo,
     undo,
     threeGeometry,
@@ -73,6 +80,7 @@ export function useTrayModel(): UseTrayModelReturn {
     isGenerating,
     isPreviewStale,
     transactionRevision,
+    sessionEpoch,
     handleGenerate,
     handleExportSTL,
   } = useEditableParams<TrayParams, ModeParamSnapshot<"grid">, undefined>({
@@ -120,6 +128,19 @@ export function useTrayModel(): UseTrayModelReturn {
     },
     [applyChange],
   );
+  const applyMagnetPostHoles = useCallback((session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
+    if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
+      return "托盘参数已更新，请重新打开磁铁桩孔设计";
+    }
+    const previous = getParams();
+    const result = prepareFlatMagnetHoleApplication({ mode: "grid", params: previous }, request);
+    if (result.status === "invalid") return result.message;
+    if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    const candidate = result.candidate;
+    if (candidate.mode === "grid" && candidate.params !== previous &&
+        applyChange(() => candidate.params).status === "rejected") return "请先结束当前编辑";
+    return undefined;
+  }, [applyChange, getParams, sessionEpoch, transactionRevision]);
 
   const replaceParams = useCallback(
     (next: TrayParams) => {
@@ -144,6 +165,8 @@ export function useTrayModel(): UseTrayModelReturn {
     isGenerating,
     isPreviewStale,
     transactionRevision,
+    magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
+    applyMagnetPostHoles,
     canUndo,
     undo,
     baseHolePlan,

@@ -16,6 +16,15 @@ export interface ApplyFlatMagnetHoleRequest {
   confirmActivation?: boolean;
 }
 
+export interface MagnetHoleEditSession {
+  epoch: number;
+  revision: number;
+}
+
+export function isCurrentMagnetHoleEditSession(opened: MagnetHoleEditSession, current: MagnetHoleEditSession): boolean {
+  return opened.epoch === current.epoch && opened.revision === current.revision;
+}
+
 export function getFlatMagnetHoleTargetIds(snapshot: FlatTraySnapshot): string[] {
   if (snapshot.mode === "custom") return snapshot.params.slots.map(({ id }) => id);
   const { rows, columns } = snapshot.params;

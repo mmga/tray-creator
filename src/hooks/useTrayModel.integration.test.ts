@@ -60,6 +60,23 @@ describe("useTrayModel", () => {
     );
   });
 
+  it("批量应用只写一条撤销记录并拒绝过期编辑会话", () => {
+    const { result } = renderHook(() => useTrayModel());
+    const before = result.current.params;
+    const session = result.current.magnetHoleSession;
+    const request = {
+      targetIds: ["grid-0-0", "grid-0-1"], operation: "replace" as const, confirmActivation: true,
+      pattern: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 4, offsetY: 0 }] },
+    };
+    act(() => expect(result.current.applyMagnetPostHoles(session, request)).toBeUndefined());
+    expect(Object.keys(result.current.params.magnetPostHoles?.overridesByTargetId ?? {}))
+      .toEqual(request.targetIds);
+    expect(result.current.applyMagnetPostHoles(session, request)).toContain("重新打开");
+    act(() => result.current.undo());
+    expect(result.current.params).toEqual(before);
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("updates params, replaces params, and resets defaults while marking previews stale", () => {
     const { result } = renderHook(() => useTrayModel());
 
