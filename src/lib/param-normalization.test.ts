@@ -4,6 +4,9 @@ import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 import { getBaseHoleMinBaseThickness } from "@/lib/config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
+import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
+import historicalStepped from "@/lib/fixtures/historical-simple-stepped-base-holes.json";
+import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import {
   normalizeMagnetHoleCandidate,
   normalizeParamsForMode,
@@ -853,4 +856,35 @@ it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修
   const result = readLayout();
   expect(result?.overridesByTargetId.a.holes.map(({ id }) => id)).toEqual(["same", "a:magnet-1"]);
   expect(readLayout()).toEqual(result);
+});
+
+it("保留网格、阶梯、底盘生成及各阶收纳托盘的共享布局", () => {
+  const layout = {
+    schemaVersion: 1 as const,
+    defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 1, offsetY: 2 }] },
+    overridesByTargetId: {},
+  };
+  expect(normalizeMagnetHoleCandidate("grid", {
+    ...DEFAULT_TRAY_PARAMS, magnetPostHoles: layout,
+  }).magnetPostHoles).toEqual(layout);
+  expect(normalizeMagnetHoleCandidate("stepped", {
+    ...STEPPED_LAYOUT_DEFAULTS, magnetPostHoles: layout,
+  }).magnetPostHoles).toEqual(layout);
+  expect(normalizeMagnetHoleCandidate("base-converter", {
+    ...BASE_CONVERTER_DEFAULTS, magnetPostHoles: layout, magnetPostHolesEnabled: true,
+  })).toMatchObject({ magnetPostHoles: layout, magnetPostHolesEnabled: true });
+  const storage = createDefaultStorageSteppedParams();
+  storage.trays[0] = { ...storage.trays[0], magnetPostHoles: layout };
+  const candidate = normalizeMagnetHoleCandidate("storage-stepped", storage);
+  expect(candidate.trays[0].magnetPostHoles).toEqual(layout);
+  expect(candidate.trays[1].magnetPostHoles?.defaultPattern.holes[0].offsetX).toBe(0);
+});
+
+it("历史简易阶梯转换后仍可迁移其已保存的孔径和孔深", () => {
+  const legacy = structuredClone(historicalStepped);
+  legacy.params.magnetPostHoleDiameter = 7;
+  legacy.params.magnetPostHoleDepth = 1.5;
+  const stepped = readDraftParamArtifact(legacy, "stepped");
+  expect(normalizeMagnetHoleCandidate("stepped", stepped).magnetPostHoles?.defaultPattern)
+    .toMatchObject({ diameter: 7, depth: 1.5, holes: [{ offsetX: 0, offsetY: 0 }] });
 });
