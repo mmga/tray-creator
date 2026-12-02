@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createBaseHoleConstructionPlan,
+  createProjectedMagnetPostHolePlan,
   getRequiredBaseHoleSupportingThickness,
   projectMagnetPostHoles,
   type BaseHoleProjectedSlot,
@@ -34,6 +35,23 @@ function slot(overrides: Partial<BaseHoleProjectedSlot> = {}): BaseHoleProjected
 }
 
 describe("Base-hole Construction Plan", () => {
+  it("新版计划只在同一零件检查孔间距，并按实际材料检测底壁", () => {
+    const layout = {
+      schemaVersion: 1 as const,
+      defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "center", offsetX: 0, offsetY: 0 }] },
+      overridesByTargetId: {},
+    };
+    const left = { id: "left", x: 0, y: 0, floorHeight: 3, partId: "one",
+      containsOpening: () => true, containsMaterial: (_x: number, _y: number, _r: number, bottom: number) => bottom >= -1e-6 };
+    const right = { ...left, id: "right", x: 5.6 };
+    expect(createProjectedMagnetPostHolePlan(layout, "grid", [left, right]).blocked).toBe(false);
+    const thin = { ...right, x: 5.599, floorHeight: 2.999 };
+    const plan = createProjectedMagnetPostHolePlan(layout, "grid", [left, thin]);
+    expect(plan.violations.map(({ code }) => code)).toEqual(["bottom-wall", "hole-spacing"]);
+    expect(createProjectedMagnetPostHolePlan(layout, "grid", [left, { ...thin, partId: "two" }])
+      .violations.map(({ code }) => code)).toEqual(["bottom-wall"]);
+  });
+
   it("共享布局按槽位旋转逐孔投影，保持独立规格和孔归属", () => {
     const holes = projectMagnetPostHoles({
       schemaVersion: 1,

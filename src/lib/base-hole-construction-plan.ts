@@ -15,6 +15,7 @@ import type {
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import {
   createMagnetHoleKey, getMagnetPatternForTarget, resolveMagnetPatternHoles,
+  MAGNET_POST_HOLE_MIN_SIDE_WALL, validateMagnetHoleLayout,
 } from "./magnet-post-hole-layout";
 
 export const MAGNETIC_BASE_HOLE_MIN_SIDE_WALL = 0.6;
@@ -37,6 +38,8 @@ export interface BaseHoleFitViolation {
   readonly kind: "magnetic-base-hole-fit" | "magnet-post-hole-fit";
   readonly slotIds: readonly string[];
   readonly message: string;
+  readonly holeIds?: readonly string[];
+  readonly code?: "invalid-layout" | "opening" | "bottom-wall" | "side-wall" | "hole-spacing";
 }
 
 export interface MagneticBaseHoleCutInstruction {
@@ -69,6 +72,12 @@ export interface ProjectedMagnetPostHole extends MagnetPostHoleCutInstruction {
   readonly holeId: string;
   readonly targetId: string;
   readonly ownerId: string;
+}
+
+export interface MagnetPostHoleTarget extends Pick<BaseHoleProjectedSlot, "id" | "x" | "y" | "rotation" | "floorHeight"> {
+  readonly partId: string;
+  readonly containsOpening: (x: number, y: number, radius: number) => boolean;
+  readonly containsMaterial: (x: number, y: number, radius: number, bottom: number, top: number) => boolean;
 }
 
 export function projectMagnetPostHoles(
@@ -135,6 +144,57 @@ function intervalsOverlap(
   right: { bottom: number; top: number },
 ) {
   return left.bottom < right.top - 1e-6 && right.bottom < left.top - 1e-6;
+}
+
+/** 各模式提供实际安装面与材料查询，共享计划负责孔间距和底壁。 */
+export function createProjectedMagnetPostHolePlan(
+  layout: MagnetHoleLayout,
+  ownerId: string,
+  targets: readonly MagnetPostHoleTarget[],
+): BaseHoleConstructionPlan {
+  const violations: BaseHoleFitViolation[] = [];
+  const issue = validateMagnetHoleLayout(layout);
+  const instructions = issue ? [] : projectMagnetPostHoles(layout, ownerId, targets);
+  const targetById = new Map(targets.map((target) => [target.id, target]));
+  let supportingThickness = 0;
+  if (issue) {
+    violations.push({ kind: "magnet-post-hole-fit", code: "invalid-layout",
+      slotIds: issue.targetId === undefined ? [] : [issue.targetId], message: "磁铁桩孔布局无效" });
+  }
+  for (const hole of instructions) {
+    const target = targetById.get(hole.slotId)!;
+    const radius = hole.diameter / 2;
+    const supportBottom = hole.bottom - MAGNET_POST_HOLE_BOTTOM_WALL;
+    supportingThickness = Math.max(supportingThickness, hole.depth + MAGNET_POST_HOLE_BOTTOM_WALL);
+    const raise = (code: BaseHoleFitViolation["code"], message: string) => violations.push({
+      kind: "magnet-post-hole-fit", slotIds: [hole.slotId], holeIds: [hole.holeId], code, message,
+    });
+    if (!target.containsOpening(hole.x, hole.y, radius)) {
+      raise("opening", "磁铁桩孔孔口超出实际安装面");
+    } else if (!target.containsMaterial(hole.x, hole.y, radius, supportBottom, hole.bottom)) {
+      raise("bottom-wall", `磁铁桩孔需要至少 ${MAGNET_POST_HOLE_BOTTOM_WALL} mm 底壁`);
+    } else if (!target.containsMaterial(hole.x, hole.y, radius + MAGNET_POST_HOLE_MIN_SIDE_WALL, hole.bottom, hole.top)) {
+      raise("side-wall", `磁铁桩孔需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 侧壁`);
+    }
+  }
+  const byX = [...instructions].sort((left, right) => left.x - right.x);
+  const maxRadius = instructions.reduce((max, hole) => Math.max(max, hole.diameter / 2), 0);
+  for (const [index, left] of byX.entries()) {
+    for (let rightIndex = index + 1; rightIndex < byX.length; rightIndex++) {
+      const right = byX[rightIndex];
+      if (right.x - left.x >= left.diameter / 2 + maxRadius + MAGNET_POST_HOLE_MIN_SIDE_WALL) break;
+      if (targetById.get(left.slotId)?.partId !== targetById.get(right.slotId)?.partId ||
+          !intervalsOverlap(left, right)) continue;
+      const minimum = (left.diameter + right.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL;
+      if (Math.hypot(right.x - left.x, right.y - left.y) < minimum - 1e-6) {
+        violations.push({ kind: "magnet-post-hole-fit", code: "hole-spacing",
+          slotIds: [...new Set([left.slotId, right.slotId])], holeIds: [left.holeId, right.holeId],
+          message: `磁铁桩孔之间需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 隔墙` });
+      }
+    }
+  }
+  return { structure: "magnet-post-hole", supportingThickness, instructions, resolvedMagneticPresets: [],
+    violations, blocked: violations.length > 0 };
 }
 
 function buildMagneticInstructions(
