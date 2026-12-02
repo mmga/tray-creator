@@ -1,0 +1,78 @@
+import type { FlatTraySnapshot } from "./manual-split-plan";
+import type { MagnetPatternSnapshot } from "@/types/magnet-post-hole";
+import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
+import { buildCustomContouredState } from "./custom-contoured-footprint";
+import { planCustomTrayConstruction, planGridTrayConstruction } from "./flat-tray-construction";
+import {
+  editMagnetHoleLayout, getMagnetPatternForTarget, validateMagnetPattern,
+} from "./magnet-post-hole-layout";
+import { migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
+
+export interface ApplyFlatMagnetHoleRequest {
+  targetIds: readonly string[];
+  pattern: MagnetPatternSnapshot;
+  operation: "replace" | "append";
+  updateDefault?: boolean;
+  confirmActivation?: boolean;
+}
+
+export function getFlatMagnetHoleTargetIds(snapshot: FlatTraySnapshot): string[] {
+  if (snapshot.mode === "custom") return snapshot.params.slots.map(({ id }) => id);
+  const { rows, columns } = snapshot.params;
+  return Array.from({ length: rows * columns }, (_, index) =>
+    `grid-${Math.floor(index / columns)}-${index % columns}`);
+}
+
+type ApplyResult =
+  | { status: "invalid"; message: string; plan?: BaseHoleConstructionPlan }
+  | { status: "confirm"; otherHoleCount: number; replacesMagneticBaseHoles: boolean }
+  | { status: "ready"; candidate: FlatTraySnapshot };
+
+export function prepareFlatMagnetHoleApplication(
+  snapshot: FlatTraySnapshot,
+  request: ApplyFlatMagnetHoleRequest,
+): ApplyResult {
+  const { params } = snapshot;
+  if (snapshot.mode === "grid" && snapshot.params.basePlateOnly) {
+    return { status: "invalid", message: "磁吸底板不能应用磁铁桩孔" };
+  }
+  if (snapshot.mode === "custom" && snapshot.params.bottomHollowing?.enabled) {
+    return { status: "invalid", message: "当前使用底部镂空的孔位配置" };
+  }
+  if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "孔位或尺寸无效" };
+  const ids = getFlatMagnetHoleTargetIds(snapshot);
+  const known = new Set(ids);
+  if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
+    return { status: "invalid", message: "请重新选择有效槽位" };
+  }
+  if (request.operation === "append" && !request.pattern.holes.length) {
+    return { status: "ready", candidate: snapshot };
+  }
+  const layout = editMagnetHoleLayout(params.magnetPostHoles ?? migrateLegacyMagnetPostHoles(params),
+    ids, request.targetIds, request.operation === "replace"
+      ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
+      : { kind: "append", pattern: request.pattern });
+  const activate = params.baseHoleStructure !== "magnet-post-hole" && request.pattern.holes.length > 0;
+  const baseHoleStructure = activate ? "magnet-post-hole" : params.baseHoleStructure;
+  const candidate: FlatTraySnapshot = snapshot.mode === "grid"
+    ? { mode: "grid", params: { ...snapshot.params, baseHoleStructure, magnetPostHoles: layout } }
+    : { mode: "custom", params: { ...snapshot.params, baseHoleStructure, magnetPostHoles: layout } };
+  if (baseHoleStructure === "magnet-post-hole") {
+    try {
+      const contoured = candidate.mode === "custom" ? buildCustomContouredState(candidate.params) : null;
+      if (contoured?.status === "failed") return { status: "invalid", message: contoured.error.message };
+      const plan = candidate.mode === "grid" ? planGridTrayConstruction(candidate.params).baseHoles
+        : planCustomTrayConstruction(candidate.params, contoured ?? { status: "inactive" }).baseHoles;
+      if (plan.blocked) return { status: "invalid", plan, message: plan.violations[0]?.message ?? "底板孔位不适配" };
+    } catch (error) {
+      return { status: "invalid", message: error instanceof Error ? error.message : "底板孔位不适配" };
+    }
+  }
+  if (activate && !request.confirmActivation) {
+    const selected = new Set(request.targetIds);
+    const otherHoleCount = ids.reduce((count, id) =>
+      count + (selected.has(id) ? 0 : getMagnetPatternForTarget(layout, id).holes.length), 0);
+    return { status: "confirm", otherHoleCount, replacesMagneticBaseHoles: params.baseHoleStructure === "magnetic-base-hole" };
+  }
+  return { status: "ready", candidate };
+}
