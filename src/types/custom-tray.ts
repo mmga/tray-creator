@@ -1,4 +1,5 @@
 import type { BaseHoleParams, ManualSplitCapableParams, StackableBoxCapableParams } from "@/types/tray";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 export type { BaseHoleStructure } from "@/types/tray";
 
 export type AppMode =
@@ -84,6 +85,8 @@ export interface PushFitHexHoleParams {
 }
 
 export interface BaseConverterParams {
+  magnetPostHoles?: MagnetHoleLayout;
+  magnetPostHolesEnabled?: boolean;
   generationKind: BaseGenerationKind;
   /** 普通底盘的底面形状；仅 generationKind === "plain" 时生效。 */
   plainBaseShape: BasePlateShape;
@@ -222,6 +225,7 @@ export interface CustomMagnetPlacement {
  * 用户明确不要磁铁槽。几何与校验结果不持久化。
  */
 export interface CustomBottomHollowingParams {
+  magnetPostHoles?: MagnetHoleLayout;
   /** 默认关闭；关闭后保留编排数据，再次开启恢复。 */
   enabled: boolean;
   /** 承托圈宽度 (mm)：槽轮廓向内的等距内缩量。 */

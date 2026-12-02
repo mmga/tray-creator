@@ -5,6 +5,7 @@ import { getBaseHoleMinBaseThickness } from "@/lib/config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import {
+  normalizeMagnetHoleCandidate,
   normalizeParamsForMode,
 } from "@/lib/param-normalization";
 import { createImportNormalizationRecorder } from "@/lib/param-import-report";
@@ -829,4 +830,27 @@ it("给旧网格中心孔补全承载厚度，保留新布局原有底板尺寸"
       overridesByTargetId: {},
     },
   }).baseThickness).toBe(3);
+});
+
+it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修复", () => {
+  const raw = { ...CUSTOM_LAYOUT_DEFAULTS };
+  delete raw.bottomHollowing;
+  const first = normalizeMagnetHoleCandidate("custom", raw);
+  expect(first.bottomHollowing?.magnetPostHoles).toBeUndefined();
+  const legacy = {
+    ...raw,
+    slots: [{ id: "a", x: 50, y: 50, width: 32, height: 32, shape: "circle" as const, rotation: 0 }],
+    bottomHollowing: {
+      ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!,
+      enabled: true,
+      magnetsBySlotId: { a: [
+        { id: "same", offsetX: 0, offsetY: 0 },
+        { id: "same", offsetX: 6, offsetY: 0 },
+      ] },
+    },
+  };
+  const readLayout = () => normalizeMagnetHoleCandidate("custom", legacy).bottomHollowing?.magnetPostHoles;
+  const result = readLayout();
+  expect(result?.overridesByTargetId.a.holes.map(({ id }) => id)).toEqual(["same", "a:magnet-1"]);
+  expect(readLayout()).toEqual(result);
 });

@@ -65,6 +65,12 @@ import type { ParamsByMode } from "@/lib/mode-param-snapshot";
 import { validateManualSplitSettings } from "@/lib/manual-split-plan";
 import { normalizeStorageSteppedParams } from "@/lib/storage-stepped-normalization";
 import type { StorageSteppedParams } from "@/types/storage-stepped";
+import {
+  migrateImportedHollowingMagnetHoles,
+  migrateLegacyMagnetPostHoles,
+  resolveImportedMagnetHoleLayout,
+} from "@/lib/magnet-post-hole-migration";
+import type { BaseHoleParams } from "@/types/tray";
 
 type NormalizableParams = ParamsByMode[AppMode];
 
@@ -306,6 +312,8 @@ function normalizeBaseConverterParamsForMode(
   requireNumber(raw as unknown as Record<string, unknown>, "recessDepth");
   const normalized = normalizeBaseConverterParams(raw);
   const labels: Record<keyof BaseConverterParams, string> = {
+    magnetPostHoles: "磁铁桩孔布局",
+    magnetPostHolesEnabled: "启用磁铁桩孔",
     generationKind: "底盘生成类型",
     plainBaseShape: "普通底盘底面形状",
     roundBaseStandardId: "圆形底盘标准",
@@ -385,6 +393,57 @@ export function normalizeParamsForMode<M extends AppMode>(
   }
   const adapter: ParamNormalizationAdapter<M> = paramNormalizationCatalog[mode];
   return adapter.normalize(params, recorder);
+}
+
+/** 供新文件与建模路径接通前的内部验证使用。 */
+export function normalizeMagnetHoleCandidate<M extends AppMode>(
+  mode: M,
+  source: ParamsByMode[M],
+  recorder?: ImportNormalizationRecorder,
+): ParamsByMode[M] {
+  const candidate = normalizeParamsForMode(mode, structuredClone(source), recorder);
+  const attach = (raw: BaseHoleParams, normalized: BaseHoleParams, path: string) => {
+    normalized.magnetPostHoles = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, path) ??
+      migrateLegacyMagnetPostHoles(normalized);
+  };
+  switch (mode) {
+    case "base-converter": {
+      const raw = source as BaseConverterParams;
+      const next = candidate as BaseConverterParams;
+      if (raw.magnetPostHoles !== undefined) {
+        next.magnetPostHoles = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, "magnetPostHoles");
+      }
+      if (raw.magnetPostHolesEnabled !== undefined) {
+        if (typeof raw.magnetPostHolesEnabled !== "boolean") {
+          throw new Error("magnetPostHolesEnabled: 必须为布尔值");
+        }
+        next.magnetPostHolesEnabled = raw.magnetPostHolesEnabled;
+      }
+      break;
+    }
+    case "storage-stepped": {
+      const raw = source as StorageSteppedParams;
+      for (const tray of (candidate as StorageSteppedParams).trays) {
+        attach(raw.trays[tray.stepIndex], tray, `trays[${tray.stepIndex}].magnetPostHoles`);
+      }
+      break;
+    }
+    case "custom": {
+      const raw = source as CustomLayoutParams;
+      const next = candidate as CustomLayoutParams;
+      attach(raw, next, "magnetPostHoles");
+      if (next.bottomHollowing) {
+        const layout = migrateImportedHollowingMagnetHoles(raw.bottomHollowing, next.bottomHollowing);
+        if (layout) next.bottomHollowing.magnetPostHoles = layout;
+      }
+      break;
+    }
+    case "grid":
+    case "stepped":
+      attach(source as BaseHoleParams, candidate as BaseHoleParams, "magnetPostHoles");
+      break;
+  }
+  return candidate;
 }
 
 const gridParamNormalizationPipeline: ParamNormalizationPipeline<TrayParams> = {

@@ -42,10 +42,9 @@ export function getActiveMagnetHoleLayout(input: {
 
 export function resolveImportedMagnetHoleLayout(
   source: unknown,
-  fallback: () => MagnetHoleLayout,
   path: string,
-): MagnetHoleLayout {
-  if (source === undefined) return fallback();
+): MagnetHoleLayout | undefined {
+  if (source === undefined) return undefined;
   if (!isMagnetHoleLayout(source)) throw new Error(`${path}: 磁铁桩孔布局无效`);
   return structuredClone(source);
 }
@@ -59,12 +58,12 @@ export function migrateImportedHollowingMagnetHoles(
   normalized: CustomBottomHollowingParams,
 ): MagnetHoleLayout | undefined {
   if (raw == null) return undefined;
-  return resolveImportedMagnetHoleLayout(raw.magnetPostHoles, () => {
-    const explicit = raw.magnetsBySlotId;
-    const magnetsBySlotId = explicit != null && typeof explicit === "object"
-      ? Object.fromEntries(Object.entries(normalized.magnetsBySlotId)
-        .filter(([id]) => Object.hasOwn(explicit, id)))
-      : {};
-    return migrateLegacyHollowingMagnetHoles({ ...normalized, magnetsBySlotId });
-  }, "bottomHollowing.magnetPostHoles");
+  const layout = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, "bottomHollowing.magnetPostHoles");
+  if (layout) return layout;
+  const explicit = raw.magnetsBySlotId;
+  const magnetsBySlotId = explicit != null && typeof explicit === "object"
+    ? Object.fromEntries(Object.entries(normalized.magnetsBySlotId)
+      .filter(([id]) => Object.hasOwn(explicit, id)))
+    : {};
+  return migrateLegacyHollowingMagnetHoles({ ...normalized, magnetsBySlotId });
 }
