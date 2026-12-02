@@ -4,7 +4,7 @@ import {
 } from "replicad";
 import { RENDER_CONFIG } from "@/lib/config";
 import { planCustomTrayConstruction, planGridTrayConstruction, type FlatTrayGroove } from "@/lib/flat-tray-construction";
-import { getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
+import { getBaseHoleCutLength, getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
 import type { FlatTraySnapshot } from "@/lib/manual-split-plan";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { planHalfTraySections, planTrayBodyProfiles, type TrayBodyProfile } from "@/lib/tray-body-profiles";
@@ -218,8 +218,9 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
       body = undefined;
       body = cutStepSolid(old, cutter);
     }
-    for (const { x, y, bottom, top, diameter } of plan.baseHoles.instructions) {
-      const cutter = makeCylinder(diameter / 2, top - bottom, [x, y, bottom], [0, 0, 1]);
+    for (const instruction of plan.baseHoles.instructions) {
+      const { x, y, bottom, diameter } = instruction;
+      const cutter = makeCylinder(diameter / 2, getBaseHoleCutLength(instruction), [x, y, bottom], [0, 0, 1]);
       const old = body;
       body = undefined;
       body = cutStepSolid(old, cutter);

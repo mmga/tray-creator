@@ -6,6 +6,7 @@ import { replayManualCuts, splitPrintRotation, validateManualSplitSettings, type
 import type { SplitPoint } from "@/lib/manual-split-geometry";
 import { drawStepPolygon, extrudeStepProfile, realizeStepBody, realizeStepGroove, validateStepSolid, type prepareStepConstruction } from "./step-realization";
 import { localPointToModel } from "@/lib/custom-bottom-hollowing";
+import { getBaseHoleCutLength } from "@/lib/base-hole-construction-plan";
 
 type StepConstruction = ReturnType<typeof prepareStepConstruction>;
 type Bounds = ReturnType<typeof validateStepSolid>["bounds"];
@@ -32,8 +33,9 @@ function verifyClearance(plan: StepConstruction, paths: SplitPoint[][], clearanc
         } finally { cutter.delete(); }
       }
     }
-    for (const { x, y, bottom, top, diameter } of plan.baseHoles.instructions) {
-      add(makeCylinder(diameter / 2, top - bottom, [x, y, bottom], [0, 0, 1]));
+    for (const instruction of plan.baseHoles.instructions) {
+      const { x, y, bottom, diameter } = instruction;
+      add(makeCylinder(diameter / 2, getBaseHoleCutLength(instruction), [x, y, bottom], [0, 0, 1]));
     }
     // 底部镂空在底板高度内是真实材料：第一版拆件继续保护完整槽位范围。
     const hollowing = "bottomHollowing" in plan ? plan.bottomHollowing : undefined;

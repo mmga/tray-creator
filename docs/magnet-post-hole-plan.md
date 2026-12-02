@@ -112,7 +112,7 @@
 - [x] 保留磁吸孔分支并阻止磁吸底板应用新版桩孔。盒体孔计划仅供主体构造消费。
 - [x] 平面构造把逐孔指令传给 `model-utils.ts`。新版盲孔仅在孔口侧加布尔余量，切削下端使用设计值。
 - [ ] 接通网格/自定义二维只读孔层，半圆槽及零间距按实际几何验证。
-- [ ] 同步现有 JSCAD、STL、STEP 整件、盒体和手动分件路径；统一切削下端和精度。
+- [x] JSCAD/STL、STEP 整件和分件消费同一孔指令，STEP 与 JSCAD 采用相同的切削下端和孔口余量。用偏心双孔剖面探针验证两种内核的不同孔深。
 - [ ] 孔位变更使预览/分件缓存失效；导出使用已提交快照，Worker 独立复核非法参数。
 
 主要文件：[平面构造](../src/lib/flat-tray-construction.ts)、[模型工具](../src/lib/model-utils.ts)、[网格模型](../src/lib/tray-model.ts)、[自定义模型](../src/lib/custom-tray-model.ts)、[STEP 构造](../src/lib/step/step-realization.ts)、[STEP 分件](../src/lib/step/step-split.ts)、[手动分件服务](../src/lib/manual-split-model-service.ts)。

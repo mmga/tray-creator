@@ -185,6 +185,40 @@ it("STEP 构造拒绝被固定底板边缘截断的镂空槽位", () => {
 describe("真实内核 STEP 往返", () => {
   beforeAll(async () => { await loadStepKernel(); }, 15000);
 
+  it("旋转椭圆的两枚偏心孔在 JSCAD 与 STEP 保留各自孔深", () => {
+    const params = {
+      ...custom,
+      baseThickness: 3,
+      baseHoleStructure: "magnet-post-hole" as const,
+      slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 50, height: 30, rotation: 90 })],
+      magnetPostHoles: {
+        schemaVersion: 1 as const,
+        defaultPattern: { diameter: 5, depth: 2, holes: [
+          { id: "a", offsetX: -7, offsetY: 0 },
+          { id: "b", offsetX: 9, offsetY: 0, diameter: 3, depth: 1 },
+        ] },
+        overridesByTargetId: {},
+      },
+    };
+    const mesh = createCustomTrayModel(params);
+    const plan = prepareStepConstruction({ mode: "custom", params });
+    const step = realizeStepTray(plan);
+    try {
+      expect(plan.baseHoles.instructions).toMatchObject([
+        { y: -7, bottom: 1, diameter: 5 }, { y: 9, bottom: 2, diameter: 3 },
+      ]);
+      for (const [y, z, solid] of [[-7, 0.99, true], [-7, 1.01, false], [9, 1.99, true], [9, 2.01, false]] as const) {
+        const probe = makeBox([-0.1, y - 0.1, z - 0.004], [0.1, y + 0.1, z + 0.004]);
+        const slice = step.intersect(probe);
+        try {
+          const meshSlice = booleans.intersect(mesh, primitives.cuboid({ center: [0, y, z], size: [0.2, 0.2, 0.008] }));
+          expect(measurements.measureVolume(meshSlice) > 0.0001).toBe(solid);
+          expect(measureVolume(slice) > 0.0001).toBe(solid);
+        } finally { slice.delete(); probe.delete(); }
+      }
+    } finally { step.delete(); }
+  });
+
   it("STL 和 STEP 的磁铁盲孔都保留 1 mm 底壁", () => {
     const params = bottomHollowing({
       slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 40 })],
