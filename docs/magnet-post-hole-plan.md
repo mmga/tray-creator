@@ -29,7 +29,7 @@
 
 - [x] 保存上一轮编辑器、镂空和文档改动，并在 [STEP 构造测试](../src/lib/step/step-realization.test.ts) 中记录旧网格中心孔与旋转椭圆镂空双孔的包围盒、体积和孔坐标。
 - [x] 核对下表所列的五模式面板、编辑 Hook、归一化、构造及导出路径。
-- [ ] 确认底盘生成三分支的安装面、底腔、顶板与插脚孔；形成合法、底壁不足及贯穿冲突样例。
+- [x] 核对底盘生成三分支，准备 P5 材料校验样例。
 - [ ] 确认阶梯组有效高度和分件补强关系，准备同槽不同孔深、零孔与接口干涉样例。
 - [ ] 准备网格半圆槽、矩形零间距、盒体、旋转椭圆、贴合/直边轮廓的边界样例。
 - [ ] 检查 0.6 mm 普通侧壁、1 mm 底壁和采样误差的实际判定，记录恰好达标及略小于限制的结果。
@@ -47,6 +47,16 @@
 | 底盘生成 | `BaseConverterPanel` → `useBaseConverter` | `normalizeBaseConverterParams` → `createBaseConverterModel` 三分支，目前没有磁铁桩孔计划 | STL 整件 |
 
 各模式的 Workspace 连接面板与导出命令。[JSCAD Worker](../src/lib/worker/tray.worker.ts) 消费已提交参数或对象快照，网格及自定义还通过 [STEP 服务](../src/lib/step/step-export-service.ts) 发送独立 Worker 请求。盒体主体和盖子、分件切割源、收纳零件均是需单独验证的调用方。
+
+### 底盘生成材料样例
+
+下列输入用现有构造函数建立主体，预期结果在 P5 接通切孔后验证。支撑依据为 [底盘构造](../src/lib/base-converter-model.ts)、[圆底剖面](../src/lib/round-base-profile.ts) 和 [方底剖面](../src/lib/square-base-profile.ts)。
+
+| 结构 | 输入 | 磁铁桩孔预期 |
+| --- | --- | --- |
+| 转换底盘 | 沿用转换基准，`floorThickness: 3` | 槽底中心直径 5 mm、深 2 mm，开口 Z=3，结束 Z=1，底壁 1 mm |
+| 普通圆形或方形 | 默认空心剖面，中心直径 5 mm、深 0.5 mm | 安装面为顶面，底腔上方只有 1.2 mm，切削后仅剩 0.7 mm，拒绝 |
+| 简版插脚底盘 | `pushFitHexHole: { acrossFlats: 3.6, offsetX: 0, offsetY: 0 }`，磁铁孔位于中心 | 六边孔已贯穿顶面，报告现有贯穿孔冲突 |
 
 ## 3. P1：公共契约、迁移与历史兼容
 
