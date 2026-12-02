@@ -24,6 +24,26 @@ it("独立样式库保存后可在模型编辑器读取，保存与应用互不�
   fireEvent.click(screen.getByRole("button", { name: "应用" }));
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ holes: [
     expect.objectContaining({ offsetX: 4.25, offsetY: 0, depth: 1.5 }),
-  ] }));
+  ] }), expect.objectContaining({ operation: "replace" }));
   expect(readMagnetHolePatternLibrary(storage)).toEqual(saved);
+});
+
+it("混合孔位要求指定样式，激活整盘前要求显式确认", () => {
+  const reference = { shape: "circle" as const, width: 40, height: 40 };
+  const pattern = { diameter: 5, depth: 2, holes: [] };
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor onClose={vi.fn()} apply={apply}
+    preview={() => ({ status: "confirm", otherHoleCount: 2, replacesMagneticBaseHoles: true })}
+    targets={[
+      { id: "a", label: "第 1 行第 1 列", row: 0, column: 0, pattern, reference },
+      { id: "b", label: "第 2 行第 1 列", row: 1, column: 0, reference,
+        pattern: { ...pattern, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] } },
+    ]} />);
+  const applyButton = screen.getByRole("button", { name: "应用" });
+  expect(applyButton).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "以预览槽位为样式" }));
+  expect(applyButton).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/启用整盘磁铁桩孔/));
+  fireEvent.click(applyButton);
+  expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["a", "b"], confirmActivation: true }));
 });

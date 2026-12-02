@@ -13,6 +13,7 @@ import {
 import { MAGNET_POST_HOLE_MIN_SIDE_WALL, resolveMagnetPatternHoles, validateMagnetPattern } from "@/lib/magnet-post-hole-layout";
 import type { MagnetHoleDefinition, MagnetPatternSnapshot } from "@/types/magnet-post-hole";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import type { ApplyFlatMagnetHoleRequest } from "@/lib/flat-magnet-hole-application";
 
 export interface MagnetHoleReference {
   shape: "circle" | "ellipse" | "rectangle";
@@ -25,8 +26,14 @@ export interface MagnetHoleReference {
 export interface MagnetPostHoleEditorProps {
   initialPattern?: MagnetPatternSnapshot;
   targetReference?: MagnetHoleReference;
+  targets?: readonly { id: string; label: string; pattern: MagnetPatternSnapshot; reference: MagnetHoleReference;
+    row?: number; column?: number }[];
+  preselectedTargetIds?: readonly string[];
   onClose: () => void;
-  apply?: (pattern: MagnetPatternSnapshot) => string | undefined;
+  apply?: (pattern: MagnetPatternSnapshot, selection: Omit<ApplyFlatMagnetHoleRequest, "pattern">) => string | undefined;
+  preview?: (request: ApplyFlatMagnetHoleRequest) => {
+    status: "ready" | "invalid" | "confirm"; message?: string; otherHoleCount?: number; replacesMagneticBaseHoles?: boolean;
+  };
 }
 
 const emptyPattern: MagnetPatternSnapshot = { diameter: 5, depth: 2, holes: [] };
@@ -36,9 +43,25 @@ const references = {
   rectangle: { shape: "rectangle", width: 50, height: 30 },
 } satisfies Record<string, MagnetHoleReference>;
 
+function patternCoordinates(pattern: MagnetPatternSnapshot) {
+  return JSON.stringify(resolveMagnetPatternHoles(pattern)
+    .map(({ offsetX, offsetY, diameter, depth }) => [offsetX, offsetY, diameter, depth]));
+}
+
 /** 编辑稿和样式库独立于模型。模式只通过应用回调接收已确认的样式。 */
-export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, targetReference, onClose, apply }: MagnetPostHoleEditorProps) {
-  const [draft, setDraft] = useState(initialPattern);
+export default function MagnetPostHoleEditor({
+  initialPattern, targetReference, targets = [], preselectedTargetIds, onClose, apply, preview,
+}: MagnetPostHoleEditorProps) {
+  const initialIds = preselectedTargetIds?.length ? preselectedTargetIds : targets.map(({ id }) => id);
+  const firstTarget = targets.find(({ id }) => initialIds.includes(id));
+  const [targetIds, setTargetIds] = useState<readonly string[]>(initialIds);
+  const [previewId, setPreviewId] = useState(firstTarget?.id ?? "");
+  const [operation, setOperation] = useState<"replace" | "append">("replace");
+  const [updateDefault, setUpdateDefault] = useState(false);
+  const [confirmActivation, setConfirmActivation] = useState(false);
+  const [patternExplicit, setPatternExplicit] = useState(initialPattern !== undefined);
+  const initial = initialPattern ?? firstTarget?.pattern ?? emptyPattern;
+  const [draft, setDraft] = useState(initial);
   const [library, setLibrary] = useState(() => {
     try { return readMagnetHolePatternLibrary(window.localStorage); }
     catch { return null; }
@@ -51,12 +74,29 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, ta
   const [activeHoleId, setActiveHoleId] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ id: number; hole: MagnetHoleDefinition; x: number; y: number } | null>(null);
-  const reference = targetReference ?? references[referenceKey];
+  const activeTarget = targets.find(({ id }) => id === previewId);
+  const reference = activeTarget?.reference ?? targetReference ?? references[referenceKey];
+  const selectedTargets = targets.filter(({ id }) => targetIds.includes(id));
+  const representative = selectedTargets[0]?.pattern;
+  const mixed = representative !== undefined && selectedTargets.some(({ pattern }) =>
+    patternCoordinates(pattern) !== patternCoordinates(representative));
   const holes = resolveMagnetPatternHoles(draft);
   const overlaps = holes.some((hole, index) => holes.slice(index + 1).some((other) =>
     Math.hypot(hole.offsetX - other.offsetX, hole.offsetY - other.offsetY) <
       (hole.diameter + other.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
   const valid = !validateMagnetPattern(draft) && !overlaps;
+  const selection = { targetIds, operation, updateDefault: operation === "replace" && updateDefault, confirmActivation };
+  const assessment = valid && preview && (!mixed || patternExplicit)
+    ? preview({ ...selection, confirmActivation: false, pattern: draft }) : null;
+  function changeTargetIds(ids: readonly string[]) {
+    setTargetIds(ids);
+    if (!ids.includes(previewId)) {
+      const next = targets.find(({ id }) => id === ids[0]);
+      setPreviewId(next?.id ?? "");
+      if (next && !patternExplicit) setDraft(next.pattern);
+    }
+    setConfirmActivation(false);
+  }
   const activeHole = draft.holes.find(({ id }) => id === activeHoleId);
   const padding = 8;
   const { width, height } = reference;
@@ -121,7 +161,7 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, ta
   function selectPattern(id: string) {
     const item = library?.items.find((entry) => entry.id === id);
     setSelectedId(id);
-    if (item) { setDraft(item.geometry); setName(item.name); }
+    if (item) { setDraft(item.geometry); setName(item.name); setPatternExplicit(true); setConfirmActivation(false); }
     setMessage("");
   }
 
@@ -163,7 +203,40 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, ta
         <DialogDescription>使用毫米坐标设计孔位。保存样式后可以在不同模式中复用。</DialogDescription>
         <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_2fr]">
           <section className="space-y-3">
-            {!targetReference && <label className="block text-sm">参考轮廓
+            {targets.length > 0 && <div className="space-y-2 rounded-md border p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={() => changeTargetIds(targets.map(({ id }) => id))}>全部槽位</Button>
+                {selectedTargets.length > 0 && <span className="text-sm">选中 {selectedTargets.length} 个</span>}
+              </div>
+              <label className="block text-sm">应用目标
+                <select multiple className="mt-1 h-20 w-full rounded-md border bg-background px-2"
+                  value={[...targetIds]} onChange={(event) => changeTargetIds(Array.from(event.target.selectedOptions, ({ value }) => value))}>
+                  {targets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm">预览槽位
+                <select className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={previewId}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    setPreviewId(id);
+                    const next = targets.find((target) => target.id === id);
+                    if (next && !patternExplicit) setDraft(next.pattern);
+                  }}>
+                  {selectedTargets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
+              {activeTarget && <div className="flex flex-wrap gap-2">
+                {activeTarget.row !== undefined && <Button variant="outline"
+                  onClick={() => changeTargetIds(targets.filter((target) => target.row === activeTarget.row).map(({ id }) => id))}>整行</Button>}
+                {activeTarget.column !== undefined && <Button variant="outline"
+                  onClick={() => changeTargetIds(targets.filter((target) => target.column === activeTarget.column).map(({ id }) => id))}>整列</Button>}
+                <Button variant="outline" onClick={() => {
+                  setDraft(activeTarget.pattern); setPatternExplicit(true); setConfirmActivation(false);
+                }}>以预览槽位为样式</Button>
+              </div>}
+              {mixed && !patternExplicit && <p role="status">选中槽位孔位不同。请选择样式，或以预览槽位为样式。</p>}
+            </div>}
+            {!activeTarget && !targetReference && <label className="block text-sm">参考轮廓
               <select className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={referenceKey}
                 onChange={(event) => setReferenceKey(event.target.value as keyof typeof references)}>
                 <option value="circle">圆形</option><option value="ellipse">椭圆</option>
@@ -243,11 +316,30 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, ta
           </section>
         </div>
         {!valid && <p role="alert">{overlaps ? "孔之间没有足够的隔墙" : "孔位或尺寸无效"}</p>}
+        {apply && targets.length > 0 && <fieldset className="flex flex-wrap gap-3">
+          <legend className="text-sm">应用方式</legend>
+          <label><input type="radio" checked={operation === "replace"} onChange={() => {
+            setOperation("replace"); setConfirmActivation(false);
+          }} /> 替换</label>
+          <label><input type="radio" checked={operation === "append"} onChange={() => {
+            setOperation("append"); setConfirmActivation(false);
+          }} /> 追加</label>
+          {operation === "replace" && <label><input type="checkbox" checked={updateDefault} onChange={(event) => {
+            setUpdateDefault(event.target.checked); setConfirmActivation(false);
+          }} /> 同时作为新增槽位默认</label>}
+        </fieldset>}
+        {assessment?.status === "confirm" && <label className="text-sm">
+          <input type="checkbox" checked={confirmActivation} onChange={(event) => setConfirmActivation(event.target.checked)} />
+          {" "}启用整盘磁铁桩孔。未选中槽位将恢复 {assessment.otherHoleCount ?? 0} 个孔。
+          {assessment.replacesMagneticBaseHoles && "现有磁吸孔将停止生成。"}
+        </label>}
+        {assessment?.status === "invalid" && <p role="alert">{assessment.message}</p>}
         {message && <p role="status">{message}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>关闭</Button>
-          {apply && <Button disabled={!valid} onClick={() => {
-            const error = apply(draft);
+          {apply && <Button disabled={!valid || (mixed && !patternExplicit) ||
+            assessment?.status === "invalid" || (assessment?.status === "confirm" && !confirmActivation)} onClick={() => {
+            const error = apply(draft, selection);
             if (error) setMessage(error);
             else onClose();
           }}>应用</Button>}
