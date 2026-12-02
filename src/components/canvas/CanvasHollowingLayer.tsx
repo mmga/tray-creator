@@ -151,7 +151,7 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
                   <circle
                     cx={center.x}
                     cy={center.y}
-                    r={hollowing.magnetHoleRadius ?? Math.max(0.5, seat.radius - 1)}
+                    r={seat.holeRadius ?? hollowing.magnetHoleRadius ?? Math.max(0.5, seat.radius - 1)}
                     fill={HOLLOW_FILL}
                     stroke={isError ? ERROR_STROKE : isSelected ? SELECTED_STROKE : HOLE_STROKE}
                     strokeWidth={isSelected || isError ? 0.5 : 0.25}

@@ -73,9 +73,9 @@ export function BottomHollowingConfig({
   const selection = params.slots.filter(({ id }) => selectedSlotIds?.includes(id));
   const magnetCount = selection.reduce((count, { id }) =>
     count + resolveSlotMagnetPlacements(config, id).length, 0);
-  const bottomWallViolation = layout.violations.find(
-    (violation) => violation.code === "bottom-wall",
-  );
+  const bottomWallViolation = layout.violations
+    .filter((violation) => violation.code === "bottom-wall")
+    .sort((left, right) => (right.suggestedBaseThickness ?? 0) - (left.suggestedBaseThickness ?? 0))[0];
   const suggestedBaseThickness = bottomWallViolation?.suggestedBaseThickness;
   const continuous = (key: Exclude<BottomHollowingStructureParam, "enabled">) =>
     onContinuousStructureChange

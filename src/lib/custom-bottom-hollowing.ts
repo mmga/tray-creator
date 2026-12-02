@@ -13,6 +13,7 @@ import { RENDER_CONFIG } from "@/lib/config";
 import type { IdFactory } from "@/lib/model-ports";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { getMagnetPatternForTarget, resolveMagnetPatternHoles, validateMagnetHoleLayout } from "@/lib/magnet-post-hole-layout";
 
 /**
  * 自定义托盘底部镂空：参数编排、单槽二维结构与校验。
@@ -39,6 +40,8 @@ export interface HollowingSeat {
   x: number;
   y: number;
   radius: number;
+  holeRadius?: number;
+  holeDepth?: number;
 }
 
 export interface HollowingMagnetHole {
@@ -470,9 +473,11 @@ function buildHollowingSlotGeometry(input: {
     };
   }
   const inset = insetConvexPolygon(outline, config.rimWidth);
-  const placements = resolveSlotMagnetPlacements(config, slot.id);
-  const holeRadius = config.magnetDiameter / 2;
-  const seatRadius = holeRadius + config.magnetWallThickness;
+  const placements = config.magnetPostHoles
+    ? resolveMagnetPatternHoles(getMagnetPatternForTarget(config.magnetPostHoles, slot.id))
+    : resolveSlotMagnetPlacements(config, slot.id).map((hole) => ({
+      ...hole, diameter: config.magnetDiameter, depth: config.magnetDepth,
+    }));
   const geometry: HollowingSlotGeometry = {
     slotId: slot.id,
     index,
@@ -486,7 +491,9 @@ function buildHollowingSlotGeometry(input: {
       magnetId: placement.id,
       x: placement.offsetX,
       y: placement.offsetY,
-      radius: seatRadius,
+      radius: placement.diameter / 2 + config.magnetWallThickness,
+      holeRadius: placement.diameter / 2,
+      holeDepth: placement.depth,
     })),
   };
   return { geometry, violation: null };
@@ -537,8 +544,8 @@ function validateSlotMagnetFits(input: {
   violations: HollowingViolation[];
 }): void {
   const { geometry, config, violations } = input;
-  const holeRadius = config.magnetDiameter / 2;
   for (const seat of geometry.seats) {
+    const holeRadius = seat.holeRadius ?? config.magnetDiameter / 2;
     const seatDistance = convexSignedDistance(
       { x: seat.x, y: seat.y },
       geometry.outline,
@@ -582,7 +589,6 @@ function validateHoleSpacing(input: {
   violations: HollowingViolation[];
 }): void {
   const { layoutSlots, config, violations } = input;
-  const holeRadius = config.magnetDiameter / 2;
   const holes = layoutSlots.flatMap((geometry) =>
     geometry.seats.map((seat) => {
       const center = localPointToModel(geometry, { x: seat.x, y: seat.y });
@@ -590,7 +596,7 @@ function validateHoleSpacing(input: {
         slotId: geometry.slotId,
         magnetId: seat.magnetId,
         center,
-        radius: holeRadius,
+        radius: seat.holeRadius ?? config.magnetDiameter / 2,
       };
     }),
   );
@@ -623,7 +629,6 @@ function validateMagnetSupport(input: {
   violations: HollowingViolation[];
 }): void {
   const { layoutSlots, config, violations } = input;
-  const holeRadius = config.magnetDiameter / 2;
   const ribHalfWidth = config.ribWidth / 2;
   // 磁铁孔在承磁层会切掉筋的上部；至少保留一条未被其它磁铁孔横断的横纵筋。
   for (const geometry of layoutSlots) {
@@ -659,7 +664,7 @@ function validateMagnetSupport(input: {
               armStart: seatRadius,
               armEnd,
               ribHalfWidth,
-              hole: { ...holeCenter, radius: holeRadius },
+              hole: { ...holeCenter, radius: otherSeat.holeRadius ?? config.magnetDiameter / 2 },
             });
           }));
       });
@@ -687,6 +692,7 @@ function validateStructureParams(
     ["magnetDepth", "磁铁孔深"],
   ];
   for (const [key, label] of fields) {
+    if (config.magnetPostHoles && (key === "magnetDiameter" || key === "magnetDepth")) continue;
     if (!isPositiveFinite(config[key] as number)) {
       violations.push({
         code: "invalid-params",
@@ -694,6 +700,9 @@ function validateStructureParams(
         slotIds: [],
       });
     }
+  }
+  if (config.magnetPostHoles && validateMagnetHoleLayout(config.magnetPostHoles)) {
+    violations.push({ code: "invalid-params", message: "镂空磁铁桩孔布局无效", slotIds: [] });
   }
 }
 
@@ -716,7 +725,8 @@ export function buildCustomBottomHollowingDisplay(input: {
   const config = getBottomHollowingConfig(params);
   if (!config.enabled || !isPositiveFinite(config.rimWidth) ||
       !isPositiveFinite(config.ribWidth) || !isPositiveFinite(config.magnetWallThickness) ||
-      !isPositiveFinite(config.magnetDiameter)) {
+      (config.magnetPostHoles ? validateMagnetHoleLayout(config.magnetPostHoles) !== undefined
+        : !isPositiveFinite(config.magnetDiameter))) {
     return { enabled: config.enabled === true, slots: [] };
   }
   const slots: HollowingSlotGeometry[] = [];
@@ -798,8 +808,8 @@ export function planCustomBottomHollowing(
         magnetId: seat.magnetId,
         x: center.x,
         y: center.y,
-        radius: config.magnetDiameter / 2,
-        bottom: params.baseThickness - config.magnetDepth,
+        radius: seat.holeRadius ?? config.magnetDiameter / 2,
+        bottom: params.baseThickness - (seat.holeDepth ?? config.magnetDepth),
         top: params.baseThickness,
       };
     }),
@@ -807,9 +817,9 @@ export function planCustomBottomHollowing(
   const magnetCount = holes.length;
 
   if (magnetCount > 0) {
-    const bottomWall = params.baseThickness - config.magnetDepth;
-    const suggested = config.magnetDepth + MAGNET_POST_HOLE_BOTTOM_WALL;
     for (const hole of holes) {
+      const bottomWall = hole.bottom;
+      const suggested = hole.top - hole.bottom + MAGNET_POST_HOLE_BOTTOM_WALL;
       if (bottomWall < MAGNET_POST_HOLE_BOTTOM_WALL - 1e-6) {
         violations.push({
           code: "bottom-wall",
@@ -818,7 +828,6 @@ export function planCustomBottomHollowing(
           magnetIds: [hole.magnetId],
           suggestedBaseThickness: suggested,
         });
-        break;
       }
     }
   }
@@ -851,7 +860,7 @@ export function planCustomBottomHollowing(
     enabled: true,
     config,
     baseThickness: params.baseThickness,
-    magnetDepth: config.magnetDepth,
+    magnetDepth: holes.reduce((max, hole) => Math.max(max, hole.top - hole.bottom), 0),
     slots,
     holes,
     magnetCount,

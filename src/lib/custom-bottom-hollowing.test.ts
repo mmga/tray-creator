@@ -313,6 +313,25 @@ describe("底部镂空单槽几何", () => {
 });
 
 describe("底部镂空校验", () => {
+  it("共享镂空布局用各孔实际规格生成磁铁座和底壁报告", () => {
+    const params = hollowingParams([circleSlot("a", 100, 100, 50)], {
+      magnetPostHoles: {
+        schemaVersion: 1,
+        defaultPattern: { diameter: 5, depth: 2, holes: [
+          { id: "a", offsetX: -8, offsetY: 0 },
+          { id: "b", offsetX: 8, offsetY: 0, diameter: 3, depth: 1 },
+        ] },
+        overridesByTargetId: {},
+      },
+    });
+    const result = plan({ ...params, baseThickness: 3 });
+    expect(result.blocked).toBe(false);
+    expect(result.slots[0].seats.map(({ radius }) => radius)).toEqual([3.5, 2.5]);
+    expect(result.holes.map(({ bottom, radius }) => [bottom, radius])).toEqual([[1, 2.5], [2, 1.5]]);
+    expect(plan({ ...params, baseThickness: 2.5 }).violations.filter(({ code }) => code === "bottom-wall"))
+      .toMatchObject([{ magnetIds: ["a"], suggestedBaseThickness: 3 }]);
+  });
+
   it("底板厚度不足时用输入值报错并给出建议厚度", () => {
     const layout = plan({
       ...hollowingParams([circleSlot("a", 100, 100)]),
