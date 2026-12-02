@@ -28,7 +28,7 @@
 目标：在改共享代码前确定旧行为和必须验证的边界，避免用新功能掩盖旧回归。
 
 - [x] 保存上一轮编辑器、镂空和文档改动，并在 [STEP 构造测试](../src/lib/step/step-realization.test.ts) 中记录旧网格中心孔与旋转椭圆镂空双孔的包围盒、体积和孔坐标。
-- [ ] 绘制五模式从面板/Hook、参数归一化到构造计划、Worker、导出的调用表；核对新发现的调用方。
+- [x] 核对下表所列的五模式面板、编辑 Hook、归一化、构造及导出路径。
 - [ ] 确认底盘生成三分支的安装面、底腔、顶板与插脚孔；形成合法、底壁不足及贯穿冲突样例。
 - [ ] 确认阶梯组有效高度和分件补强关系，准备同槽不同孔深、零孔与接口干涉样例。
 - [ ] 准备网格半圆槽、矩形零间距、盒体、旋转椭圆、贴合/直边轮廓的边界样例。
@@ -37,6 +37,16 @@
 入口：[底孔计划](../src/lib/base-hole-construction-plan.ts)、[模式适配](../src/lib/base-hole-mode-adapters.ts)、[阶梯构造](../src/lib/stepped-cad-realization.ts)、[底盘构造](../src/lib/base-converter-model.ts)。
 
 完成条件：样例有可重复的输入和期望，不只有截图；确认当前无能力覆盖的情况表现为明确阻止，不先假定任意空心结构都可开孔。几何问题若要求改变安装面或增加实体柱，先调整设计文档，不暗中扩大实现。
+
+| 模式 | 面板 → 编辑 Hook | 归一化与构造 | Worker 输出路径 |
+| --- | --- | --- | --- |
+| 网格 | `ParameterPanel` → `useTrayModel` | `normalizeParamsForMode` / `grid-model-state.ts` → `planGridTrayConstruction` → `createGridBaseHoleConstructionPlan` | `createTrayModel`、`prepareGridTrayCutSource`，另有 STEP |
+| 自定义 | `CustomPanel` → `useCustomLayout` | `normalizeParamsForMode` → `planCustomTrayConstruction` → 普通底孔计划或 `planCustomBottomHollowing` | `createCustomTrayModel`、`prepareCustomTrayCutSource`，另有 STEP |
+| 自定义阶梯 | `SteppedLayoutPanel` → `useSteppedLayout` / `useSteppedLayoutController` | `normalizeParamsForMode` → `createSteppedBaseHoleConstructionPlan` → 特征图及分件计划 | `createSteppedCadTrayModel`、`createSteppedCadSplitParts` |
+| 阶梯收纳展示台 | `StorageSteppedPanel` → `useStorageStepped` | `normalizeStorageSteppedParams` → `createStorageSteppedTrayBaseHolePlan` | `createStorageSteppedPartModel`，分别导出主体、当前托盘或整套 |
+| 底盘生成 | `BaseConverterPanel` → `useBaseConverter` | `normalizeBaseConverterParams` → `createBaseConverterModel` 三分支，目前没有磁铁桩孔计划 | STL 整件 |
+
+各模式的 Workspace 连接面板与导出命令。[JSCAD Worker](../src/lib/worker/tray.worker.ts) 消费已提交参数或对象快照，网格及自定义还通过 [STEP 服务](../src/lib/step/step-export-service.ts) 发送独立 Worker 请求。盒体主体和盖子、分件切割源、收纳零件均是需单独验证的调用方。
 
 ## 3. P1：公共契约、迁移与历史兼容
 
