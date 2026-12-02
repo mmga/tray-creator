@@ -7,6 +7,8 @@ import {
   shouldRemoveGridIslands,
 } from "@/lib/tray-model";
 import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
+import { CanvasMagnetPostHoleLayer } from "./canvas/CanvasMagnetPostHoleLayer";
+import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import {
   calculateBoxUsableArea,
   resolveStackableBoxParams,
@@ -49,6 +51,12 @@ export function GridLayoutPreview({ params }: GridLayoutPreviewProps) {
   const viewBox = `${-padding} ${-padding} ${dimensions.width + padding * 2} ${
     dimensions.depth + padding * 2
   }`;
+  const magnetHoles = params.magnetPostHoles && params.baseHoleStructure === "magnet-post-hole" &&
+    !params.basePlateOnly
+    ? planGridTrayConstruction(params).baseHoles.instructions.flatMap((hole) => "holeId" in hole
+      ? [{ key: hole.holeId, x: hole.x + dimensions.width / 2, y: hole.y + dimensions.depth / 2,
+        radius: hole.diameter / 2 }] : [])
+    : [];
   const slots = Array.from({ length: params.rows * params.columns }, (_, index) => {
     const row = Math.floor(index / params.columns);
     const col = index % params.columns;
@@ -178,6 +186,7 @@ export function GridLayoutPreview({ params }: GridLayoutPreviewProps) {
               )}
             </g>
           )}
+          <CanvasMagnetPostHoleLayer holes={magnetHoles} depth={dimensions.depth} />
         </svg>
         <div className="absolute bottom-3 left-3 z-20 rounded-sm border border-[#2e2a24] bg-[#100d0a]/90 px-3 py-1.5 font-mono text-xs text-[#d8d1c5]">
           {dimensions.width.toFixed(1)} × {dimensions.depth.toFixed(1)} mm

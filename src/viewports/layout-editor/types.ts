@@ -31,6 +31,7 @@ export interface LayoutEditorViewportModel {
     groupOutlines?: GroupOutlinePreview[] | null;
     slotGroups?: SlotGroup[] | null;
     footprintWarnings?: readonly string[];
+    magnetPostHoles?: readonly { key: string; x: number; y: number; radius: number }[];
     /** 底部镂空的真实保留区、镂空区与孔位叠层。 */
     bottomHollowing?: (CustomBottomHollowingDisplay & {
       /** 结构校验定位：用于高亮具体槽位与磁铁。 */

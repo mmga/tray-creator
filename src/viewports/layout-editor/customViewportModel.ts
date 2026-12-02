@@ -15,6 +15,7 @@ import type {
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { LayoutEditorViewportModel } from "@/viewports/layout-editor/types";
 import { buildCustomBottomHollowingDisplay } from "@/lib/custom-bottom-hollowing";
+import { projectMagnetPostHoles } from "@/lib/base-hole-construction-plan";
 
 /**
  * 为 contoured footprint 派生每个独立实体的轮廓预览，供画布渲染（CONTEXT:623,625）。
@@ -54,6 +55,12 @@ export function buildCustomLayoutEditorViewportModel(
   const isBox = box.enabled && !isContoured;
   const contoured =
     contouredState.status === "ready" ? contouredState.value : null;
+  const magnetPostHoles = params.magnetPostHoles && params.baseHoleStructure === "magnet-post-hole" &&
+    !params.bottomHollowing?.enabled
+    ? projectMagnetPostHoles(params.magnetPostHoles, "custom", params.slots.map((slot) => ({
+      ...slot, floorHeight: params.baseThickness,
+    }))).map((hole) => ({ key: hole.holeId, x: hole.x, y: hole.y, radius: hole.diameter / 2 }))
+    : undefined;
 
   return {
     trayFrame: {
@@ -77,6 +84,7 @@ export function buildCustomLayoutEditorViewportModel(
     },
     slots: params.slots,
     overlays: {
+      ...(magnetPostHoles ? { magnetPostHoles } : {}),
       ...(isContoured
         ? {
             groupOutlines: contoured

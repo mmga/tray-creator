@@ -7,6 +7,24 @@ import {
 } from "@/lib/grid-config";
 
 describe("GridLayoutPreview", () => {
+  it("按模型孔位和孔径绘制只读标记", () => {
+    const { container } = render(<GridLayoutPreview params={{
+      ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: {
+        schemaVersion: 1,
+        defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 2, offsetY: 3, diameter: 4 }] },
+        overridesByTargetId: {},
+      },
+    }} />);
+    const slot = container.querySelector('circle[fill="#eab308"]')!;
+    const layer = container.querySelector('[aria-label="磁铁桩孔"]');
+    const hole = layer?.querySelector("circle");
+    expect(layer).toHaveAttribute("pointer-events", "none");
+    expect(hole).toHaveAttribute("r", "2");
+    expect(Number(hole?.getAttribute("cx")) - Number(slot.getAttribute("cx"))).toBeCloseTo(2);
+    expect(Number(hole?.getAttribute("cy")) - Number(slot.getAttribute("cy"))).toBeCloseTo(-3);
+  });
+
   it("shows the removed island only when both effective spacings are zero", () => {
     const { container, rerender } = render(
       <GridLayoutPreview

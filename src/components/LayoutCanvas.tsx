@@ -44,6 +44,7 @@ import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useActionPanelResize } from "../hooks/useActionPanelResize";
 import { useLiveSlotUpdates } from "../hooks/useLiveSlotUpdates";
 import { CanvasHollowingLayer } from "./canvas/CanvasHollowingLayer";
+import { CanvasMagnetPostHoleLayer } from "./canvas/CanvasMagnetPostHoleLayer";
 import { CanvasOverlayLayer } from "./canvas/CanvasOverlayLayer";
 import { CanvasSlotLayer } from "./canvas/CanvasSlotLayer";
 import { CanvasStatusBar } from "./canvas/CanvasStatusBar";
@@ -101,6 +102,7 @@ export default function LayoutCanvas({
       slotGroups,
       footprintWarnings,
       bottomHollowing,
+      magnetPostHoles,
     },
     interactions: { slotHeightById, slotMoveScopeResolver, magnetEditing },
   } = model;
@@ -1063,6 +1065,8 @@ export default function LayoutCanvas({
             onSlotPointerLeave={() => setHoveredId(null)}
             onSlotRotatePointerDown={handleRotateMouseDown}
           />
+
+          {magnetPostHoles && <CanvasMagnetPostHoleLayer holes={magnetPostHoles} depth={trayDepth} />}
 
           {/* 孔位命中层必须位于槽位之上：孔位命中优先于所属槽位拖动 */}
           {bottomHollowing && magnetEditing ? (
