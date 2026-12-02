@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { exportSTEP, importSTEP, measureVolume } from "replicad";
-import { measurements } from "@jscad/modeling";
+import { exportSTEP, importSTEP, makeBox, measureVolume } from "replicad";
+import { booleans, measurements, primitives } from "@jscad/modeling";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
@@ -95,6 +95,26 @@ it("STEP 构造拒绝被固定底板边缘截断的镂空槽位", () => {
 
 describe("真实内核 STEP 往返", () => {
   beforeAll(async () => { await loadStepKernel(); }, 15000);
+
+  it("STL 和 STEP 的磁铁盲孔都保留 1 mm 底壁", () => {
+    const params = bottomHollowing({
+      slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 40 })],
+    });
+    const model = createCustomTrayModel(params);
+    const meshProbe = primitives.cuboid({ center: [0, 0, 0.99], size: [1, 1, 0.01] });
+    const meshSlice = booleans.intersect(model, meshProbe);
+    const step = realizeStepTray(prepareStepConstruction({ mode: "custom", params }));
+    const stepProbe = makeBox([-0.5, -0.5, 0.985], [0.5, 0.5, 0.995]);
+    const stepSlice = step.intersect(stepProbe);
+    try {
+      expect(measureVolume(stepSlice)).toBeCloseTo(0.01, 4);
+      expect(measurements.measureVolume(meshSlice)).toBeCloseTo(0.01, 4);
+    } finally {
+      stepSlice.delete();
+      stepProbe.delete();
+      step.delete();
+    }
+  });
 
   it.each(cases)("%s", async (_name, snapshot) => {
     const plan = prepareStepConstruction(snapshot);

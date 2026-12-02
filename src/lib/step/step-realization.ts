@@ -13,7 +13,7 @@ import { pointInSplitRing, splitRingArea, type SplitRing } from "@/lib/manual-sp
 import { planStackableBoxBody, planStackableBoxLid } from "@/lib/stackable-box-construction";
 import { validateGridBox } from "@/lib/grid-layout-math";
 import { validateCustomBox } from "@/lib/custom-layout-math";
-import { getBottomHollowingBlockingReason } from "@/lib/custom-bottom-hollowing";
+import { getBottomHollowingBlockingReason, HOLLOWING_CUT_OVERSHOOT } from "@/lib/custom-bottom-hollowing";
 import {
   buildHollowingRegions,
   type HollowingRegion,
@@ -230,8 +230,8 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
       const regions = buildHollowingRegions(hollowing);
       const cutters = realizeStepHollowingCutters(
         regions,
-        -0.02,
-        hollowing.baseThickness + 0.02,
+        -HOLLOWING_CUT_OVERSHOOT,
+        hollowing.baseThickness + HOLLOWING_CUT_OVERSHOOT,
       );
       for (const cutter of cutters) {
         const old = body;
@@ -241,7 +241,7 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
       for (const hole of hollowing.holes) {
         const cutter = makeCylinder(
           hole.radius,
-          hole.top - hole.bottom + 0.02,
+          hole.top - hole.bottom + HOLLOWING_CUT_OVERSHOOT,
           [hole.x, hole.y, hole.bottom],
           [0, 0, 1],
         );

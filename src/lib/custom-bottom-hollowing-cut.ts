@@ -178,10 +178,9 @@ export function realizeMagnetHoleCutters(
   holes: readonly HollowingMagnetHole[],
 ): Geom3[] {
   return holes.map((hole) => {
-    const height = hole.top - hole.bottom + HOLLOWING_CUT_OVERSHOOT * 2;
-    // cylinder 以自身中心为原点，先下移半个高度再放到孔底。
+    const height = hole.top - hole.bottom + HOLLOWING_CUT_OVERSHOOT;
     return translate(
-      [hole.x, hole.y, hole.bottom - HOLLOWING_CUT_OVERSHOOT + height / 2],
+      [hole.x, hole.y, hole.bottom + height / 2],
       cylinder({
         radius: hole.radius,
         height,
