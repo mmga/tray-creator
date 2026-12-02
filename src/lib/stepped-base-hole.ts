@@ -57,6 +57,7 @@ export function getSteppedGroupMinBottomHeight(
 
   const structure = resolveSteppedBaseHoleStructure(params);
   if (structure === "magnet-post-hole") {
+    if (params.magnetPostHoles) return STEPPED_LIMITS.bottomHeight.min;
     return Math.max(
       STEPPED_LIMITS.bottomHeight.min,
       params.holeDepth +

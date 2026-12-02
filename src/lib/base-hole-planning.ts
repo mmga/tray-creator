@@ -78,6 +78,7 @@ export function createSteppedBaseHoleConstructionPlan(
 export function applyFlatTrayBaseHoleSupportingThickness<
   P extends TrayParams | CustomLayoutParams,
 >(params: P): P {
+  if (params.baseHoleStructure === "magnet-post-hole" && params.magnetPostHoles) return params;
   const required = getRequiredBaseHoleSupportingThickness(params);
   return params.baseThickness >= required
     ? params

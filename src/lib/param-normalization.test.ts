@@ -813,3 +813,20 @@ describe("底部镂空参数归一化", () => {
     expect(normalized.baseThickness).toBe(3);
   });
 });
+it("给旧网格中心孔补全承载厚度，保留新布局原有底板尺寸", () => {
+  const params = {
+    ...DEFAULT_TRAY_PARAMS,
+    baseThickness: 3,
+    baseHoleStructure: "magnet-post-hole" as const,
+    magnetPostHoleDepth: 3,
+  };
+  expect(normalizeParamsForMode("grid", { ...params }).baseThickness).toBe(4);
+  expect(normalizeParamsForMode("grid", {
+    ...params,
+    magnetPostHoles: {
+      schemaVersion: 1,
+      defaultPattern: { diameter: 5, depth: 2, holes: [] },
+      overridesByTargetId: {},
+    },
+  }).baseThickness).toBe(3);
+});

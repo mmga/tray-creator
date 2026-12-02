@@ -1,4 +1,5 @@
 import type { ManualSplitSettings } from "@/lib/manual-split-plan";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 
 export type BaseHolePresetKey = "20" | "25" | "40";
 export type SmallBaseHolePresetKey = "20" | "25";
@@ -10,6 +11,7 @@ export type BaseHoleStructure =
 
 export interface BaseHoleParams {
   baseHoleStructure: BaseHoleStructure;
+  magnetPostHoles?: MagnetHoleLayout;
   magnetPostHoleDiameter: number;
   magnetPostHoleDepth: number;
   /** 兼容导入/导出保留字段；实际规格按每个 Slot Instance 自动匹配。 */
