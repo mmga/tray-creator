@@ -4,6 +4,11 @@ import {
   DEFAULT_TRAY_PARAMS,
 } from "@/lib/grid-config";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
+import {
+  planCustomBottomHollowing,
+  removeBottomHollowingMagnet,
+  setBottomHollowingEnabled,
+} from "@/lib/custom-bottom-hollowing";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 import type {
@@ -1142,5 +1147,28 @@ describe("底部镂空参数与缓存", () => {
       captureModeParamSnapshot("custom", dormant),
     ));
     expect(artifact.params.bottomHollowing).toEqual(dormant.bottomHollowing);
+  });
+
+  it.each(["constructor", "__proto__", "toString"])("旧槽位 ID %s 可启用镂空并往返保存孔位", (slotId) => {
+    const legacy: CustomLayoutParams = {
+      ...params(),
+      slots: [{ ...params().slots[0], id: slotId }],
+      bottomHollowing: undefined,
+    };
+    const importRoundTrip = (value: CustomLayoutParams) =>
+      parseParamFileObject(JSON.parse(serializeParamFile("custom", value)), "custom");
+    const old = importRoundTrip(legacy);
+    const enabled = setBottomHollowingEnabled(old, true, { createId: () => "m1" });
+    const plan = planCustomBottomHollowing({ params: enabled, centerX: 60, centerY: 60 });
+
+    expect(plan.holes).toMatchObject([{ slotId, magnetId: "m1" }]);
+    const imported = importRoundTrip(enabled);
+    expect(Object.entries(imported.bottomHollowing!.magnetsBySlotId)).toEqual([
+      [slotId, [{ id: "m1", offsetX: 0, offsetY: 0 }]],
+    ]);
+
+    const withoutMagnet = removeBottomHollowingMagnet(imported, slotId, "m1");
+    expect(Object.entries(importRoundTrip(withoutMagnet).bottomHollowing!.magnetsBySlotId))
+      .toEqual([[slotId, []]]);
   });
 });

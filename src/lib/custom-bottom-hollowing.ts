@@ -125,8 +125,7 @@ export function resolveSlotMagnetPlacements(
   config: CustomBottomHollowingParams,
   slotId: string,
 ): CustomMagnetPlacement[] {
-  const explicit = config.magnetsBySlotId[slotId];
-  if (explicit) return explicit;
+  if (hasExplicitMagnetPlacements(config, slotId)) return config.magnetsBySlotId[slotId];
   return [{ id: `pending-center:${slotId}`, offsetX: 0, offsetY: 0 }];
 }
 
@@ -134,13 +133,15 @@ export function hasExplicitMagnetPlacements(
   config: CustomBottomHollowingParams,
   slotId: string,
 ): boolean {
-  return Array.isArray(config.magnetsBySlotId[slotId]);
+  return Object.hasOwn(config.magnetsBySlotId, slotId) &&
+    Array.isArray(config.magnetsBySlotId[slotId]);
 }
 
 export function cloneBottomHollowingConfig(
   config: CustomBottomHollowingParams,
 ): CustomBottomHollowingParams {
-  const magnetsBySlotId: Record<string, CustomMagnetPlacement[]> = {};
+  // 槽位 ID 来自参数文件，任何字符串都要能直接写成自有键。
+  const magnetsBySlotId: Record<string, CustomMagnetPlacement[]> = Object.create(null);
   for (const [slotId, placements] of Object.entries(config.magnetsBySlotId)) {
     magnetsBySlotId[slotId] = placements.map((placement) => ({ ...placement }));
   }
@@ -906,7 +907,7 @@ export function removeBottomHollowingSlot(
   slotId: string,
 ): CustomLayoutParams {
   const config = getBottomHollowingConfig(params);
-  if (!config.magnetsBySlotId[slotId]) return params;
+  if (!hasExplicitMagnetPlacements(config, slotId)) return params;
   const next = cloneBottomHollowingConfig(config);
   delete next.magnetsBySlotId[slotId];
   return withBottomHollowing(params, next);
@@ -1106,7 +1107,7 @@ export function applyMirroredMagnetOffsets(
   axisValue: number,
 ): CustomLayoutParams {
   const config = getBottomHollowingConfig(params);
-  if (!config.magnetsBySlotId[source.id]) return params;
+  if (!hasExplicitMagnetPlacements(config, source.id)) return params;
   const placements = mirrorMagnetPlacements({
     source,
     target,

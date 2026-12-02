@@ -858,7 +858,7 @@ function normalizeBottomHollowingParams(
     prepared = initializeBottomHollowingSlots(prepared, randomIdFactory);
     const initialized = prepared.bottomHollowing!;
     const initializedSlotIds = Object.keys(initialized.magnetsBySlotId).filter(
-      (slotId) => !(slotId in next.magnetsBySlotId));
+      (slotId) => !Object.hasOwn(next.magnetsBySlotId, slotId));
     if (initializedSlotIds.length > 0) {
       recordMigration(recorder, {
         path: "bottomHollowing.magnetsBySlotId",
@@ -922,7 +922,7 @@ function normalizeMagnetPlacements(
   }
   const knownSlotIds = new Set(slotIds);
   const usedMagnetIds = new Set<string>();
-  const result: Record<string, CustomMagnetPlacement[]> = {};
+  const result: Record<string, CustomMagnetPlacement[]> = Object.create(null);
   let orphanCount = 0;
   let repairedIdCount = 0;
   for (const [slotId, placements] of Object.entries(value)) {

@@ -9,6 +9,7 @@ import {
   cloneBottomHollowingConfig,
   copyBottomHollowingSlotMagnets,
   getBottomHollowingConfig,
+  hasExplicitMagnetPlacements,
   withBottomHollowing,
   isBottomHollowingEnabled,
   mirrorMagnetPlacements,
@@ -42,7 +43,7 @@ export function initializeBottomHollowingForSlot(
 ): CustomLayoutParams {
   if (!isBottomHollowingEnabled(params)) return params;
   const config = getBottomHollowingConfig(params);
-  if (config.magnetsBySlotId[slotId]) return params;
+  if (hasExplicitMagnetPlacements(config, slotId)) return params;
   const next = cloneBottomHollowingConfig(config);
   next.magnetsBySlotId[slotId] = [{ id: idFactory.createId(), offsetX: 0, offsetY: 0 }];
   return withBottomHollowing(params, next);
@@ -182,8 +183,8 @@ export function mirrorBottomHollowingForSlot(
   const target = params.slots.find((slot) => slot.id === source.id);
   if (!target) return params;
   const config = getBottomHollowingConfig(params);
+  if (!hasExplicitMagnetPlacements(config, source.id)) return params;
   const placements = config.magnetsBySlotId[source.id];
-  if (!placements) return params;
   const mirrored = mirrorMagnetPlacements({
     source,
     target,
