@@ -25,6 +25,7 @@ import {
   type BaseHoleFitViolation,
 } from "@/lib/base-hole-construction-plan";
 import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
+import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import { validateGridBox } from "@/lib/grid-layout-math";
 
@@ -51,6 +52,11 @@ interface UseTrayModelReturn {
   blockingReason: string | null;
   handleGenerate: () => void;
   handleExportSTL: () => void;
+}
+
+function getGridBaseHolePlan(params: TrayParams) {
+  return params.baseHoleStructure === "magnet-post-hole" && params.magnetPostHoles
+    ? planGridTrayConstruction(params).baseHoles : createGridBaseHoleConstructionPlan(params);
 }
 
 export function useTrayModel(): UseTrayModelReturn {
@@ -89,7 +95,7 @@ export function useTrayModel(): UseTrayModelReturn {
       const boxValidation = validateGridBox(snapshot.params);
       return boxValidation.valid
         ? getBaseHoleFitBlockingReason(
-            createGridBaseHoleConstructionPlan(snapshot.params).violations,
+            getGridBaseHolePlan(snapshot.params).violations,
           )
         : (boxValidation.blockingReasons[0]?.message ?? "堆叠盒体参数无效");
     },
@@ -97,8 +103,8 @@ export function useTrayModel(): UseTrayModelReturn {
 
   const boxValidation = useMemo(() => validateGridBox(params), [params]);
   const baseHolePlan = useMemo(
-    () => createGridBaseHoleConstructionPlan(params),
-    [params],
+    () => boxValidation.valid ? getGridBaseHolePlan(params) : createGridBaseHoleConstructionPlan(params),
+    [params, boxValidation.valid],
   );
   const baseHoleFitViolations = baseHolePlan.violations;
   const baseHoleFitBlockingReason = getBaseHoleFitBlockingReason(

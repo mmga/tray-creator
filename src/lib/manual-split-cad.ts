@@ -1,6 +1,6 @@
 import { booleans, expansions, extrusions, geometries, measurements, primitives, transforms } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
-import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
+import { getBaseHoleFitBlockingReason, type BaseHoleConstructionPlan } from "./base-hole-construction-plan";
 import type { CustomBottomHollowingLayout } from "./custom-bottom-hollowing";
 import {
   buildHollowingRegions,
@@ -37,6 +37,9 @@ export function createManualSplitScene(
   clearance: number,
 ): ManualSplitScene {
   if (!Number.isFinite(clearance) || clearance < 0) throw new Error("请输入有效的凹槽保留边距");
+  if (baseHoles.blocked) {
+    throw new Error(getBaseHoleFitBlockingReason(baseHoles.violations) ?? "底板孔位不适配");
+  }
   // 底部镂空是真实贯通孔：底板边界面必须从切穿后的实体提取，才能表达真实开口。
   const bottomSource = bottomHollowing?.enabled
     ? realizeHollowedBody(body, bottomHollowing)

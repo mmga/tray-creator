@@ -74,8 +74,11 @@ export function planGridTrayConstruction(params: TrayParams) {
       }
     }
   }
-  if (layout && params.basePlateOnly) throw new Error("磁吸底板不能应用磁铁桩孔");
-  const baseHoles = layout ? planFlatMagnetPostHoles({
+  const baseHoles = layout && params.basePlateOnly ? {
+    structure: "magnet-post-hole" as const, supportingThickness: 0, instructions: [],
+    resolvedMagneticPresets: [], blocked: true,
+    violations: [{ kind: "magnet-post-hole-fit" as const, slotIds: [], message: "磁吸底板不能应用磁铁桩孔" }],
+  } : layout ? planFlatMagnetPostHoles({
     layout, owner: "grid", openings,
     profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
       : halfAxis ? planTrayBodyProfiles(...planHalfTraySections(

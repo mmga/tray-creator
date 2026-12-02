@@ -113,7 +113,7 @@
 - [x] 平面构造把逐孔指令传给 `model-utils.ts`。新版盲孔仅在孔口侧加布尔余量，切削下端使用设计值。
 - [x] 接通网格/自定义二维只读孔层。孔层不捕获指针，构造仍按实际底板与槽口验证。
 - [x] JSCAD/STL、STEP 整件和分件消费同一孔指令，STEP 与 JSCAD 采用相同的切削下端和孔口余量。用偏心双孔剖面探针验证两种内核的不同孔深。
-- [ ] 孔位变更使预览/分件缓存失效；导出使用已提交快照，Worker 独立复核非法参数。
+- [x] 网格预检与 Worker 使用共享构造计划，拆件场景拒绝不合格的孔位。预览与分件指纹包含孔位，导出继续使用已提交快照。
 
 主要文件：[平面构造](../src/lib/flat-tray-construction.ts)、[模型工具](../src/lib/model-utils.ts)、[网格模型](../src/lib/tray-model.ts)、[自定义模型](../src/lib/custom-tray-model.ts)、[STEP 构造](../src/lib/step/step-realization.ts)、[STEP 分件](../src/lib/step/step-split.ts)、[手动分件服务](../src/lib/manual-split-model-service.ts)。
 

@@ -8,6 +8,20 @@ import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 
 describe("Model Geometry Fingerprint", () => {
+  it("网格孔位独立变化使预览和分件快照指纹失效", () => {
+    const fingerprint = (offsetX: number) => createModelGeometryFingerprint(
+      captureModeParamSnapshot("grid", {
+        ...DEFAULT_TRAY_PARAMS, baseHoleStructure: "magnet-post-hole",
+        magnetPostHoles: {
+          schemaVersion: 1,
+          defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX, offsetY: 0 }] },
+          overridesByTargetId: {},
+        },
+      }),
+    );
+    expect(fingerprint(0)).not.toBe(fingerprint(1));
+  });
+
   it("底盘生成的活动磁铁孔位置变化会使几何指纹失效", () => {
     const fingerprint = (offsetX: number, enabled: boolean) => createModelGeometryFingerprint(
       captureModeParamSnapshot("base-converter", {

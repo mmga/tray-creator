@@ -27,5 +27,5 @@ it("普通桩孔按实际平面底板判断 0.6 mm 侧壁和 1 mm 底壁", () =>
 it("旧磁吸底板路径保持可用，新磁铁桩孔布局不能用于该结构", () => {
   expect(() => planGridTrayConstruction({ ...base, basePlateOnly: true, baseHoleStructure: "magnetic-base-hole" }))
     .not.toThrow();
-  expect(() => planGridTrayConstruction({ ...withHole(0), basePlateOnly: true })).toThrow("磁吸底板");
+  expect(() => createTrayModel({ ...withHole(0), basePlateOnly: true })).toThrow("磁吸底板");
 });
