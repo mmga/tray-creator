@@ -700,6 +700,7 @@ function validateStructureParams(
 export interface CustomBottomHollowingDisplay {
   enabled: boolean;
   slots: HollowingSlotGeometry[];
+  magnetHoleRadius?: number;
 }
 
 /**
@@ -730,7 +731,7 @@ export function buildCustomBottomHollowingDisplay(input: {
     });
     if (result.geometry) slots.push(result.geometry);
   }
-  return { enabled: true, slots };
+  return { enabled: true, slots, magnetHoleRadius: config.magnetDiameter / 2 };
 }
 
 export interface CustomBottomHollowingPlanInput {

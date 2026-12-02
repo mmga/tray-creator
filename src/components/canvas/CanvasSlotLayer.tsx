@@ -19,6 +19,7 @@ interface CanvasSlotLayerProps {
   selectedIds: ReadonlySet<string>;
   hoveredId: string | null;
   draggingId: string | null;
+  hollowedSlotIds?: ReadonlySet<string>;
   focusedGroupId?: string | null;
   steppedGroupMetaById: ReadonlyMap<string, SlotGroup> | null;
   collisionState: CanvasCollisionState<FreeSlot | SteppedSlot>;
@@ -43,6 +44,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
   selectedIds,
   hoveredId,
   draggingId,
+  hollowedSlotIds,
   focusedGroupId,
   steppedGroupMetaById,
   collisionState,
@@ -226,7 +228,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
                       : groupColor ?? bottomHeightLabelColor
                     : baseColor
                 }
-                fillOpacity={0.85}
+                fillOpacity={hollowedSlotIds?.has(slot.id) ? (isSelected ? 0.23 : 0.12) : 0.85}
                 stroke={
                   isColliding || isInvolvedViaOther
                     ? "#ef4444"

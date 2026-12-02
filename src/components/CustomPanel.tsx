@@ -81,8 +81,7 @@ interface CustomPanelProps {
   selectedSlotIds?: string[];
   onExpandBoxToFit?: () => void;
   bottomHollowingLayout?: CustomBottomHollowingLayout;
-  selectedMagnet?: { slotId: string; magnetId: string } | null;
-  onSelectMagnet?: (selection: { slotId: string; magnetId: string } | null) => void;
+  onOpenMagnetPatterns?: (fromSelection: boolean) => void;
   onSetBottomHollowingEnabled?: (enabled: boolean) => void;
   onUpdateBottomHollowingParam?: (
     key: Exclude<BottomHollowingStructureParam, "enabled">,
@@ -91,14 +90,6 @@ interface CustomPanelProps {
   onUpdateBottomHollowingParamLive?: (
     key: Exclude<BottomHollowingStructureParam, "enabled">,
     value: number,
-  ) => void;
-  onAddMagnet?: (slotId: string) => string | undefined;
-  onRemoveMagnet?: (slotId: string, magnetId: string) => void;
-  onUpdateMagnetOffsetLive?: (
-    slotId: string,
-    magnetId: string,
-    offsetX: number,
-    offsetY: number,
   ) => void;
   onBeginContinuousEdit?: () => boolean | void;
   onCommitContinuousEdit?: () => void;
@@ -130,14 +121,10 @@ export default function CustomPanel({
   selectedSlotIds = [],
   onExpandBoxToFit,
   bottomHollowingLayout,
-  selectedMagnet = null,
-  onSelectMagnet,
+  onOpenMagnetPatterns,
   onSetBottomHollowingEnabled,
   onUpdateBottomHollowingParam,
   onUpdateBottomHollowingParamLive,
-  onAddMagnet,
-  onRemoveMagnet,
-  onUpdateMagnetOffsetLive,
   onBeginContinuousEdit,
   onCommitContinuousEdit,
   onCancelContinuousEdit,
@@ -513,19 +500,14 @@ export default function CustomPanel({
 
       {/* 底部镂空 — 仅自定义模式，默认关闭 */}
       {bottomHollowingLayout && onSetBottomHollowingEnabled &&
-        onUpdateBottomHollowingParam && onAddMagnet && onRemoveMagnet &&
-        onUpdateMagnetOffsetLive && onSelectMagnet ? (
+        onUpdateBottomHollowingParam && onOpenMagnetPatterns ? (
         <BottomHollowingConfig
           params={params}
           layout={bottomHollowingLayout}
-          selectedSlotId={selectedSlot?.id}
-          selectedMagnet={selectedMagnet}
+          selectedSlotIds={selectedSlotIds}
+          onOpenPatterns={onOpenMagnetPatterns}
           onEnabledChange={onSetBottomHollowingEnabled}
           onParamChange={onUpdateBottomHollowingParam}
-          onAddMagnet={onAddMagnet}
-          onRemoveMagnet={onRemoveMagnet}
-          onSelectMagnet={onSelectMagnet}
-          onMagnetOffsetLive={onUpdateMagnetOffsetLive}
           onFixBaseThickness={(value) => updateParam("baseThickness", value)}
           onBeginContinuousEdit={onBeginContinuousEdit}
           onCommitContinuousEdit={onCommitContinuousEdit}

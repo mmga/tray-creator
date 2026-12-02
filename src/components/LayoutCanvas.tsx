@@ -372,6 +372,9 @@ export default function LayoutCanvas({
     applyLiveUpdates,
   });
   const selectedMagnet = magnetEditing?.selected ?? null;
+  const hollowedSlotIds = useMemo(() => bottomHollowing
+    ? new Set(bottomHollowing.slots.map(({ slotId }) => slotId))
+    : undefined, [bottomHollowing]);
 
   const clearPointerInteractionState = useCallback(() => {
     setDraggingId(null);
@@ -1026,13 +1029,12 @@ export default function LayoutCanvas({
             outlinePreview={groupOutlines}
           />
 
-          {bottomHollowing && magnetEditing ? (
+          {bottomHollowing ? (
             <CanvasHollowingLayer
               part="visual"
               trayDepth={trayDepth}
               hollowing={bottomHollowing}
-              magnetEditing={magnetEditing}
-              onMagnetPointerDown={handleMagnetPointerDown}
+              selected={magnetEditing?.selected}
               errorSlotIds={bottomHollowing.errorSlotIds
                 ? new Set(bottomHollowing.errorSlotIds)
                 : undefined}
@@ -1050,6 +1052,7 @@ export default function LayoutCanvas({
             selectedIds={effectiveSelectedIds}
             hoveredId={effectiveHoveredId}
             draggingId={effectiveDraggingId}
+            hollowedSlotIds={hollowedSlotIds}
             focusedGroupId={focusedGroupId}
             steppedGroupMetaById={steppedGroupMetaById}
             collisionState={collisionState}
@@ -1067,7 +1070,6 @@ export default function LayoutCanvas({
               part="hits"
               trayDepth={trayDepth}
               hollowing={bottomHollowing}
-              magnetEditing={magnetEditing}
               onMagnetPointerDown={handleMagnetPointerDown}
             />
           ) : null}

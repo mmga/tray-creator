@@ -60,15 +60,13 @@ import {
   planCustomTrayConstruction,
 } from "@/lib/flat-tray-construction";
 import {
-  addMagnetForSlot,
   enableBottomHollowingForLayout,
-  getSlotMagnetPlacements,
-  removeMagnetForSlot,
   updateBottomHollowingParam,
-  updateMagnetOffsetForSlot,
   type BottomHollowingStructureParam,
 } from "@/lib/custom-bottom-hollowing-actions";
 import { constructCustomContouredFootprintOutcome, projectCustomContouredFootprintInput } from "@/lib/custom-contoured-footprint";
+
+import { prepareMagnetPattern, type MagnetPatternGeometry } from "@/lib/magnet-patterns";
 
 interface UseCustomLayoutReturn {
   params: CustomLayoutParams;
@@ -135,18 +133,13 @@ interface UseCustomLayoutReturn {
   bottomHollowingLayout: CustomBottomHollowingLayout;
   bottomHollowingBlockingReason: string | null;
   constructionCenter: { centerX: number; centerY: number };
-  selectedMagnet: { slotId: string; magnetId: string } | null;
-  selectMagnet: (selection: { slotId: string; magnetId: string } | null) => void;
   setBottomHollowingEnabled: (enabled: boolean) => boolean;
   updateBottomHollowingParam: (key: BottomHollowingStructureParam, value: number) => void;
   updateBottomHollowingParamLive: (
     key: Exclude<BottomHollowingStructureParam, "enabled">,
     value: number,
   ) => void;
-  addMagnet: (slotId: string) => string | undefined;
-  removeMagnet: (slotId: string, magnetId: string) => void;
-  updateMagnetOffset: (slotId: string, magnetId: string, offsetX: number, offsetY: number) => void;
-  updateMagnetOffsetLive: (slotId: string, magnetId: string, offsetX: number, offsetY: number) => void;
+  applyMagnetPattern: (slotIds: readonly string[], pattern: MagnetPatternGeometry) => string | null;
   blockingReason: string | null;
   handleGenerate: () => Promise<void>;
   handleExportSTL: () => Promise<void>;
@@ -304,26 +297,16 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     [params],
   );
 
-  // 选中状态不写持久化配置；用会话序号与存在性派生，避免在 effect 里同步清理。
-  const [magnetSelection, setMagnetSelection] = useState<{
-    epoch: number;
-    slotId: string;
-    magnetId: string;
-  } | null>(null);
-  const selectMagnet = useCallback(
-    (selection: { slotId: string; magnetId: string } | null) => {
-      setMagnetSelection(
-        selection ? { epoch: sessionEpoch, ...selection } : null,
-      );
-    },
-    [sessionEpoch],
-  );
-  const selectedMagnet = magnetSelection && magnetSelection.epoch === sessionEpoch &&
-    params.slots.some((slot) => slot.id === magnetSelection.slotId) &&
-    getSlotMagnetPlacements(params, magnetSelection.slotId).some(
-      (placement) => placement.id === magnetSelection.magnetId)
-    ? { slotId: magnetSelection.slotId, magnetId: magnetSelection.magnetId }
-    : null;
+  const applyMagnetPattern = useCallback((slotIds: readonly string[], pattern: MagnetPatternGeometry) => {
+    const current = paramsRef.current;
+    const prefix = randomIdFactory.createId();
+    const result = prepareMagnetPattern(current, slotIds, pattern, contouredFootprintState, (index) => `${prefix}:${index}`);
+    if (!result.candidate) return result.error;
+    const reason = getBottomHollowingBlockingReason(result.layout);
+    if (reason) return reason;
+    const outcome = applyChange(() => result.candidate);
+    return outcome.status === "rejected" ? "请先完成托盘上的其他编辑" : null;
+  }, [applyChange, contouredFootprintState, paramsRef]);
 
   const setBottomHollowingEnabled = useCallback(
     (enabled: boolean) => {
@@ -348,43 +331,6 @@ export function useCustomLayout(): UseCustomLayoutReturn {
         beginContinuousEditTransaction();
       }
       previewContinuousEdit((working) => updateBottomHollowingParam(working, key, value));
-    },
-    [beginContinuousEditTransaction, hasActiveContinuousEdit, previewContinuousEdit],
-  );
-
-  const addMagnet = useCallback(
-    (slotId: string): string | undefined => {
-      const result = addMagnetForSlot(paramsRef.current, slotId, randomIdFactory);
-      if (!result.magnetId) return undefined;
-      applyChange(() => result.params);
-      return result.magnetId;
-    },
-    [applyChange, paramsRef],
-  );
-
-  const removeMagnet = useCallback(
-    (slotId: string, magnetId: string) => {
-      applyChange((prev) => removeMagnetForSlot(prev, slotId, magnetId));
-      // 选区由派生校验处理：磁铁被删除后自动失效。
-    },
-    [applyChange],
-  );
-
-  const updateMagnetOffset = useCallback(
-    (slotId: string, magnetId: string, offsetX: number, offsetY: number) => {
-      applyChange((prev) =>
-        updateMagnetOffsetForSlot(prev, slotId, magnetId, offsetX, offsetY));
-    },
-    [applyChange],
-  );
-
-  const updateMagnetOffsetLive = useCallback(
-    (slotId: string, magnetId: string, offsetX: number, offsetY: number) => {
-      if (!hasActiveContinuousEdit()) {
-        beginContinuousEditTransaction();
-      }
-      previewContinuousEdit((working) =>
-        updateMagnetOffsetForSlot(working, slotId, magnetId, offsetX, offsetY));
     },
     [beginContinuousEditTransaction, hasActiveContinuousEdit, previewContinuousEdit],
   );
@@ -541,16 +487,11 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     baseHoleFitBlockingReason,
     bottomHollowingLayout,
     bottomHollowingBlockingReason,
+    applyMagnetPattern,
     constructionCenter,
-    selectedMagnet,
-    selectMagnet,
     setBottomHollowingEnabled,
     updateBottomHollowingParam: updateBottomHollowingParameter,
     updateBottomHollowingParamLive: updateBottomHollowingParameterLive,
-    addMagnet,
-    removeMagnet,
-    updateMagnetOffset,
-    updateMagnetOffsetLive,
     blockingReason,
     handleGenerate,
     handleExportSTL,

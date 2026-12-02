@@ -63,7 +63,7 @@ export const ELLIPSE_SLOT_DEFINITIONS: EllipseSlotDefinition[] = [
     name: "90x52mm",
     width: 90,
     height: 52,
-    outerOffset: 0.2,
+    outerOffset: 0.3,
     profileExponent: 2.1,
   },
   {

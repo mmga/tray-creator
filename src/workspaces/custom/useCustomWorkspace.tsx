@@ -17,6 +17,9 @@ import type { ModeInteractionState } from "@/hooks/useModeInteractionState";
 const CustomPanel = dynamic(() => import("@/components/CustomPanel"), {
   ssr: false,
 });
+const MagnetPatternEditor = dynamic(() => import("@/components/MagnetPatternEditor"), {
+  ssr: false,
+});
 
 interface UseCustomWorkspaceOptions {
   model: ReturnType<typeof useCustomLayout>;
@@ -101,6 +104,13 @@ export function useCustomWorkspace({
 }: UseCustomWorkspaceOptions): ModeWorkspace<"custom"> {
   const blockingReason = model.blockingReason ?? model.baseHoleFitBlockingReason ?? null;
   const persistedParams = model.persistedParams ?? model.params;
+  const [patternTarget, setPatternTarget] = useState<string[] | null>(null);
+  const closePatterns = useCallback(() => setPatternTarget(null), []);
+  const cancelContinuousEdit = model.cancelContinuousEdit;
+  const openPatterns = useCallback((fromSelection: boolean) => {
+    cancelContinuousEdit();
+    setPatternTarget(fromSelection ? [...interactionState.selectedSlotIds] : []);
+  }, [interactionState.selectedSlotIds, cancelContinuousEdit]);
   const {
     draftActions,
     overlays,
@@ -115,14 +125,16 @@ export function useCustomWorkspace({
     });
 
   const resetWorkspace = useCallback(() => {
+    closePatterns();
     model.setParams(CUSTOM_LAYOUT_DEFAULTS);
     clearDraftBinding();
-  }, [clearDraftBinding, model]);
+  }, [clearDraftBinding, closePatterns, model]);
 
   const importIntoWorkspace = useCallback((params: CustomLayoutParams) => {
+    closePatterns();
     model.setParams(params);
     clearDraftBinding();
-  }, [clearDraftBinding, model]);
+  }, [clearDraftBinding, closePatterns, model]);
 
   const actions = useMemo(
     () => (
@@ -170,29 +182,25 @@ export function useCustomWorkspace({
         selectedSlotIds={interactionState.selectedSlotIds}
         onExpandBoxToFit={model.expandBoxToFit}
         bottomHollowingLayout={model.bottomHollowingLayout}
-        selectedMagnet={model.selectedMagnet}
-        onSelectMagnet={model.selectMagnet}
+        onOpenMagnetPatterns={openPatterns}
         onSetBottomHollowingEnabled={model.setBottomHollowingEnabled}
         onUpdateBottomHollowingParam={model.updateBottomHollowingParam}
         onUpdateBottomHollowingParamLive={model.updateBottomHollowingParamLive}
-        onAddMagnet={model.addMagnet}
-        onRemoveMagnet={model.removeMagnet}
-        onUpdateMagnetOffsetLive={(slotId, magnetId, x, y) => {
-          model.updateMagnetOffsetLive(slotId, magnetId, x, y);
-          model.selectMagnet({ slotId, magnetId });
-        }}
         onBeginContinuousEdit={model.beginContinuousEdit}
         onCommitContinuousEdit={model.commitContinuousEdit}
         onCancelContinuousEdit={model.cancelContinuousEdit}
       />
     ),
-    [actions, interactionState.selectedSlotIds, model],
+    [actions, interactionState.selectedSlotIds, model, openPatterns],
   );
 
   return {
     mode: "custom",
     panel,
-    overlays,
+    overlays: <>
+      {overlays}
+      {patternTarget && <MagnetPatternEditor model={model} slotIds={patternTarget} onClose={closePatterns} />}
+    </>,
     replacementTarget: {
       mode: "custom",
       currentDraftId: draftActions.currentDraftId,
@@ -202,6 +210,7 @@ export function useCustomWorkspace({
       commitReset: resetWorkspace,
       commitImport: importIntoWorkspace,
       commitDraftLoad: (prepared) => {
+        closePatterns();
         model.setParams(prepared.snapshot.params);
         interactionState.resetInteractionState();
         commitLoadedDraftBinding(prepared);

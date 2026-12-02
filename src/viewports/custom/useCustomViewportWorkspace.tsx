@@ -74,16 +74,6 @@ export function useCustomViewportWorkspace({
           errorMagnetIds,
         },
       },
-      interactions: {
-        ...domed.interactions,
-        magnetEditing: {
-          selected: model.selectedMagnet,
-          selectMagnet: model.selectMagnet,
-          removeMagnet: model.removeMagnet,
-          updateOffset: model.updateMagnetOffsetLive,
-          commitOffset: model.updateMagnetOffset,
-        },
-      },
     };
   }, [model]);
 

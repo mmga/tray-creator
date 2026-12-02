@@ -24,8 +24,8 @@ interface CanvasHollowingLayerProps {
   part?: "visual" | "hits";
   trayDepth: number;
   hollowing: CustomBottomHollowingDisplay;
-  magnetEditing: MagnetEditing;
-  onMagnetPointerDown: (
+  selected?: MagnetEditing["selected"];
+  onMagnetPointerDown?: (
     event: React.PointerEvent,
     slotId: string,
     magnetId: string,
@@ -45,13 +45,12 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
   part = "visual",
   trayDepth,
   hollowing,
-  magnetEditing,
+  selected,
   onMagnetPointerDown,
   errorSlotIds,
   errorMagnetIds,
 }: CanvasHollowingLayerProps) {
   if (!hollowing.enabled) return null;
-  const selected = magnetEditing.selected;
 
   /** 用户坐标 → 画布坐标（SVG 的 y 轴向下，用户坐标的 y 轴向上）。 */
   const toCanvas = (point: HollowingPoint): HollowingPoint => ({
@@ -87,7 +86,7 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
                     data-magnet-id={seat.magnetId}
                     data-slot-id={slot.slotId}
                     onPointerDown={(event) =>
-                      onMagnetPointerDown(event, slot.slotId, seat.magnetId)}
+                      onMagnetPointerDown?.(event, slot.slotId, seat.magnetId)}
                   />
                 );
               })}
@@ -152,7 +151,7 @@ export const CanvasHollowingLayer = memo(function CanvasHollowingLayer({
                   <circle
                     cx={center.x}
                     cy={center.y}
-                    r={Math.max(0.5, seat.radius - 1)}
+                    r={hollowing.magnetHoleRadius ?? Math.max(0.5, seat.radius - 1)}
                     fill={HOLLOW_FILL}
                     stroke={isError ? ERROR_STROKE : isSelected ? SELECTED_STROKE : HOLE_STROKE}
                     strokeWidth={isSelected || isError ? 0.5 : 0.25}

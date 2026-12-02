@@ -40,14 +40,10 @@ function renderConfig(params = createParams()) {
   const props = {
     params,
     layout,
-    selectedSlotId: "slot-1",
-    selectedMagnet: null,
+    selectedSlotIds: ["slot-1"],
+    onOpenPatterns: vi.fn(),
     onEnabledChange: vi.fn(),
     onParamChange: vi.fn(),
-    onAddMagnet: vi.fn(),
-    onRemoveMagnet: vi.fn(),
-    onSelectMagnet: vi.fn(),
-    onMagnetOffsetLive: vi.fn(),
     onFixBaseThickness: vi.fn(),
   };
   return { ...render(<BottomHollowingConfig {...props} />), props, layout };
@@ -61,7 +57,7 @@ describe("BottomHollowingConfig", () => {
     const { props } = renderConfig(params);
     const toggle = screen.getByRole("switch", { name: "启用底部镂空" });
     expect(toggle).not.toBeChecked();
-    expect(screen.queryByText("磁铁槽编排")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "编辑磁铁孔" })).not.toBeInTheDocument();
     fireEvent.click(toggle);
     expect(props.onEnabledChange).toHaveBeenCalledWith(true);
   });
@@ -72,8 +68,8 @@ describe("BottomHollowingConfig", () => {
     expect(screen.getByText("承托圈宽度")).toBeInTheDocument();
     expect(screen.getByText("连接筋宽度")).toBeInTheDocument();
     expect(screen.getByText("磁铁座侧壁厚度")).toBeInTheDocument();
-    expect(screen.getByText("磁铁孔径")).toBeInTheDocument();
-    expect(screen.getByText("磁铁孔深")).toBeInTheDocument();
+    expect(screen.queryByLabelText("磁铁孔径")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("磁铁孔深")).not.toBeInTheDocument();
     expect(screen.getByText(/磁铁盲孔从凹槽面向下开孔/)).toBeInTheDocument();
     const ribInput = screen.getByLabelText("连接筋宽度") as HTMLInputElement;
     fireEvent.focus(ribInput);
@@ -82,22 +78,13 @@ describe("BottomHollowingConfig", () => {
     expect(props.onParamChange).toHaveBeenCalledWith("ribWidth", 3);
   });
 
-  it("展示选中槽位的磁铁列表并支持增删与局部偏移", () => {
+  it("主面板汇总孔位，并提供独立编辑入口", () => {
     const { props } = renderConfig();
-    expect(screen.getByText("磁铁 1")).toBeInTheDocument();
-    expect(screen.getByLabelText("磁铁 1 局部 X 偏移")).toHaveValue(4);
-    expect(screen.getByLabelText("磁铁 1 局部 Y 偏移")).toHaveValue(-3);
-
-    fireEvent.change(screen.getByLabelText("磁铁 1 局部 X 偏移"), {
-      target: { value: "5.5" },
-    });
-    expect(props.onMagnetOffsetLive).toHaveBeenCalledWith("slot-1", "magnet-1", 5.5, -3);
-
-    fireEvent.click(screen.getByRole("button", { name: "添加磁铁槽" }));
-    expect(props.onAddMagnet).toHaveBeenCalledWith("slot-1");
-
-    fireEvent.click(screen.getByRole("button", { name: "删除第 1 个磁铁槽" }));
-    expect(props.onRemoveMagnet).toHaveBeenCalledWith("slot-1", "magnet-1");
+    expect(screen.getByText(/选中 1 个槽位 · 1 个孔/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "编辑磁铁孔" }));
+    expect(props.onOpenPatterns).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "磁铁孔样式库" }));
+    expect(props.onOpenPatterns).toHaveBeenCalledWith(false);
   });
 
   it("零磁铁槽位提示保留基础十字筋", () => {
@@ -108,7 +95,7 @@ describe("BottomHollowingConfig", () => {
       },
     });
     renderConfig(params);
-    expect(screen.getByText(/没有磁铁槽，将保留基础十字筋/)).toBeInTheDocument();
+    expect(screen.getByText(/选中 1 个槽位 · 0 个孔/)).toBeInTheDocument();
     expect(screen.getByText("当前没有磁铁槽，保留基础十字筋")).toBeInTheDocument();
   });
 
@@ -130,18 +117,13 @@ describe("BottomHollowingConfig", () => {
       <BottomHollowingConfig
         params={createParams()}
         layout={layout}
-        selectedSlotId={undefined}
-        selectedMagnet={null}
+        onOpenPatterns={vi.fn()}
         onEnabledChange={vi.fn()}
         onParamChange={vi.fn()}
-        onAddMagnet={vi.fn()}
-        onRemoveMagnet={vi.fn()}
-        onSelectMagnet={vi.fn()}
-        onMagnetOffsetLive={vi.fn()}
         onFixBaseThickness={vi.fn()}
       />,
     );
-    expect(screen.getByText("先选中一个槽位再编排磁铁槽")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "添加磁铁槽" })).toBeDisabled();
+    expect(screen.getByText("选中槽位后可编辑或套用样式")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "编辑磁铁孔" })).toBeDisabled();
   });
 });
