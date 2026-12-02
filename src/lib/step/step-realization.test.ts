@@ -82,6 +82,95 @@ function bottomHollowing(overrides: {
   } as typeof custom;
 }
 
+it("记录旧中心孔与旋转镂空双孔的几何基准", () => {
+  const centered = { ...grid, rows: 1, columns: 2, baseThickness: 3,
+    baseHoleStructure: "magnet-post-hole" as const, magnetPostHoleDiameter: 5, magnetPostHoleDepth: 2 };
+  const rotated = cases.find(([name]) => name === "自定义底部镂空非对称双孔旋转椭圆")![1];
+  if (rotated.mode !== "custom") throw new Error("几何基准需要自定义模式样例");
+  const snapshots: FlatTraySnapshot[] = [{ mode: "grid", params: centered }, rotated];
+  expect(snapshots.map((snapshot) => {
+    const plan = prepareStepConstruction(snapshot);
+    const model = snapshot.mode === "grid" ? createTrayModel(snapshot.params) : createCustomTrayModel(snapshot.params);
+    const round = (value: number) => Number(value.toFixed(4));
+    return {
+      bounds: measurements.measureBoundingBox(model).map((point) => point.map(round)),
+      volume: round(measurements.measureVolume(model)),
+      holes: [
+        ...plan.baseHoles.instructions.map(({ x, y, diameter, bottom, top }) => [x, y, diameter, bottom, top]),
+        ...("bottomHollowing" in plan && plan.bottomHollowing
+          ? plan.bottomHollowing.holes.map(({ x, y, radius, bottom, top }) =>
+            [x, y, radius * 2, bottom, top])
+          : []),
+      ].map((hole) => hole.map(round)),
+    };
+  })).toMatchInlineSnapshot(`
+    [
+      {
+        "bounds": [
+          [
+            -39.9,
+            -21.2,
+            0,
+          ],
+          [
+            39.9,
+            21.2,
+            6,
+          ],
+        ],
+        "holes": [
+          [
+            -18.7,
+            0,
+            5,
+            1,
+            3,
+          ],
+          [
+            18.7,
+            0,
+            5,
+            1,
+            3,
+          ],
+        ],
+        "volume": 15183.3593,
+      },
+      {
+        "bounds": [
+          [
+            -50,
+            -40,
+            0,
+          ],
+          [
+            50,
+            40,
+            6,
+          ],
+        ],
+        "holes": [
+          [
+            8.3923,
+            9.4641,
+            5,
+            1,
+            3,
+          ],
+          [
+            -9.1244,
+            -12.1962,
+            5,
+            1,
+            3,
+          ],
+        ],
+        "volume": 34139.7806,
+      },
+    ]
+  `);
+});
+
 it("STEP 构造拒绝被固定底板边缘截断的镂空槽位", () => {
   const params = bottomHollowing({
     slots: [createFreeSlotInstance({ id: "a", x: 40, y: 40, width: 40 })],

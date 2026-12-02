@@ -38,6 +38,8 @@
 
 ## 文档维护
 
+跨模式磁铁桩孔功能处于方案阶段，见[开发方案](magnet-post-hole-design.md)和[开发计划](magnet-post-hole-plan.md)。两份文档规定独立编辑器、共享孔位布局、历史数据迁移、各模式材料约束和验收矩阵；不表示相关跨模式能力已经实现。
+
 自定义托盘的底部镂空已按[开发设计](custom-bottom-hollowing-design.md)实现，实施与验收状态见[开发计划](custom-bottom-hollowing-plan.md)，结构与验收证据见[软件报告](validation/custom-bottom-hollowing/software-report.md)。几何统一入口是[结构规划](../src/lib/custom-bottom-hollowing.ts)与[二维切削轮廓](../src/lib/custom-bottom-hollowing-cut.ts)，不要再让界面、JSCAD 或 STEP 各自重建承托圈、筋或孔位。
 
 底部镂空相关的定向命令：
