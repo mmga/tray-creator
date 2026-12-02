@@ -22,6 +22,7 @@ import {
 import type { IdFactory } from "@/lib/model-ports";
 import type { SymmetryInsertSlot } from "@/lib/layout-symmetry";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
+import { applyMagnetHoleSlotMirrors, copyMagnetHoleSlotPatterns, pruneMagnetHoleTargets } from "./magnet-hole-slot-edits";
 
 export type SteppedSlotUpdate = FreeSlotUpdate;
 
@@ -98,7 +99,13 @@ export function removeSteppedSlot(
   params: SteppedLayoutParams,
   id: string,
 ): SteppedLayoutParams {
-  return removeFreeSlot(params, id);
+  const next = removeFreeSlot(params, id);
+  return pruneSteppedMagnetHoleTargets(next);
+}
+
+export function pruneSteppedMagnetHoleTargets(params: SteppedLayoutParams): SteppedLayoutParams {
+  if (!params.magnetPostHoles) return params;
+  return { ...params, magnetPostHoles: pruneMagnetHoleTargets(params.magnetPostHoles, params.slots.map(({ id }) => id)) };
 }
 
 export function updateSteppedSlotPosition(
@@ -114,7 +121,10 @@ export function applySteppedSlotUpdates(
   params: SteppedLayoutParams,
   updates: SteppedSlotUpdate[],
 ): SteppedLayoutParams {
-  return applyFreeSlotUpdates(params, updates);
+  const next = applyFreeSlotUpdates(params, updates);
+  return params.magnetPostHoles ? { ...next,
+    magnetPostHoles: applyMagnetHoleSlotMirrors(params.magnetPostHoles, params.slots, next.slots, updates),
+  } : next;
 }
 
 export function updateSteppedSlotRotation(
@@ -131,7 +141,7 @@ export function insertSteppedSlots(
   slotsToInsert: SymmetryInsertSlot[],
   targetGroupId?: string,
 ): SteppedLayoutParams {
-  return insertFreeSlots<SteppedSlot, SteppedLayoutParams, SymmetryInsertSlot>(
+  const next = insertFreeSlots<SteppedSlot, SteppedLayoutParams, SymmetryInsertSlot>(
     params,
     idFactory,
     slotsToInsert,
@@ -156,6 +166,9 @@ export function insertSteppedSlots(
         slot.groupId ?? targetGroupId ?? params.groups[0]?.id ?? "",
     }),
   );
+  return params.magnetPostHoles ? { ...next, magnetPostHoles: copyMagnetHoleSlotPatterns(
+    params.magnetPostHoles, params.slots, next.slots.slice(params.slots.length), slotsToInsert, idFactory,
+  ) } : next;
 }
 
 export function duplicateSteppedSlots(
@@ -163,7 +176,14 @@ export function duplicateSteppedSlots(
   idFactory: IdFactory,
   ids: string[],
 ): { params: SteppedLayoutParams; newIds: string[] } {
-  return duplicateFreeSlots(params, idFactory, ids);
+  const result = duplicateFreeSlots(params, idFactory, ids);
+  if (!params.magnetPostHoles) return result;
+  return { ...result, params: {
+    ...result.params,
+    magnetPostHoles: copyMagnetHoleSlotPatterns(params.magnetPostHoles, params.slots,
+      result.newIds.map((id) => result.params.slots.find((slot) => slot.id === id)),
+      ids.map((sourceSlotId) => ({ sourceSlotId })), idFactory),
+  } };
 }
 
 export function trimSteppedBaseplate(

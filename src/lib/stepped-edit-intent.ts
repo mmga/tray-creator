@@ -19,6 +19,7 @@ import {
   duplicateSteppedSlots,
   insertSteppedSlots,
   removeSteppedSlot,
+  pruneSteppedMagnetHoleTargets,
   trimSteppedBaseplate,
   updateSteppedLayoutParam,
   updateSteppedSlotPosition,
@@ -169,5 +170,5 @@ export function applySteppedEditIntent(
     }
   }
 
-  return { params: next, createdIds };
+  return { params: next.slots === params.slots ? next : pruneSteppedMagnetHoleTargets(next), createdIds };
 }

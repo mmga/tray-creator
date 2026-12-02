@@ -33,6 +33,18 @@ import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import type { IdFactory } from "@/lib/model-ports";
 import type { SymmetryInsertSlot } from "@/lib/layout-symmetry";
 import type { CustomLayoutParams, FreeSlot } from "@/types/custom-tray";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
+import { applyMagnetHoleSlotMirrors, copyMagnetHoleSlotPatterns, pruneMagnetHoleTargets } from "./magnet-hole-slot-edits";
+
+function editSharedLayouts(params: CustomLayoutParams, edit: (layout: MagnetHoleLayout) => MagnetHoleLayout | undefined) {
+  const regular = params.magnetPostHoles;
+  const hollow = params.bottomHollowing?.magnetPostHoles;
+  return {
+    ...params,
+    ...(regular && { magnetPostHoles: edit(regular) }),
+    ...(hollow && { bottomHollowing: { ...params.bottomHollowing!, magnetPostHoles: edit(hollow) } }),
+  };
+}
 
 export interface EllipseSlotConfig {
   outerOffset?: number;
@@ -177,7 +189,8 @@ export function removeCustomSlot(
   params: CustomLayoutParams,
   id: string,
 ): CustomLayoutParams {
-  return cleanupBottomHollowingForSlot(removeFreeSlot(params, id), id);
+  const next = cleanupBottomHollowingForSlot(removeFreeSlot(params, id), id);
+  return editSharedLayouts(next, (layout) => pruneMagnetHoleTargets(layout, next.slots.map((slot) => slot.id)));
 }
 
 export function updateCustomSlotPosition(
@@ -195,13 +208,14 @@ export function applyCustomSlotUpdates(
 ): CustomLayoutParams {
   const next = applyFreeSlotUpdates(params, updates);
   // 原地镜像只改变槽位位姿，磁铁编排必须按镜像前的世界坐标重算。
-  return updates.reduce((accumulated, update) => {
+  const mirrored = updates.reduce((accumulated, update) => {
     if (!update.mirror) return accumulated;
     const original = params.slots.find((slot) => slot.id === update.id);
     return original
       ? mirrorBottomHollowingForSlot(accumulated, original, update.mirror)
       : accumulated;
   }, next);
+  return editSharedLayouts(mirrored, (layout) => applyMagnetHoleSlotMirrors(layout, params.slots, next.slots, updates));
 }
 
 export function updateCustomSlotRotation(
@@ -239,7 +253,7 @@ export function insertCustomSlots(
         }
       : {}),
   }));
-  return slotsToInsert.reduce((accumulated, source, index) => {
+  const next = slotsToInsert.reduce((accumulated, source, index) => {
     const target = inserted.slots[params.slots.length + index];
     if (!target) return accumulated;
     if (source.sourceSlotId && source.mirror) {
@@ -256,6 +270,9 @@ export function insertCustomSlots(
       ? copyBottomHollowingForSlot(accumulated, source.sourceSlotId, target.id, idFactory)
       : accumulated;
   }, inserted);
+  return editSharedLayouts(next, (layout) => copyMagnetHoleSlotPatterns(
+    layout, params.slots, inserted.slots.slice(params.slots.length), slotsToInsert, idFactory,
+  ));
 }
 
 export function duplicateCustomSlots(
@@ -270,7 +287,13 @@ export function duplicateCustomSlots(
     if (!sourceId || !next.slots.some((slot) => slot.id === newId)) return;
     next = copyBottomHollowingForSlot(next, sourceId, newId, idFactory);
   });
-  return { params: next, newIds: result.newIds };
+  const targets = result.newIds.map((id) => next.slots.find((slot) => slot.id === id));
+  return {
+    params: editSharedLayouts(next, (layout) => copyMagnetHoleSlotPatterns(
+      layout, params.slots, targets, ids.map((sourceSlotId) => ({ sourceSlotId })), idFactory,
+    )),
+    newIds: result.newIds,
+  };
 }
 
 export function trimCustomBaseplate(

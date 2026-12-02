@@ -1,4 +1,5 @@
 import type { IdFactory } from "@/lib/model-ports";
+import { copyMagnetHoleSlotPatterns, pruneMagnetHoleTargets } from "@/lib/magnet-hole-slot-edits";
 import type {
   StorageSteppedHeightSpecId,
   StorageSteppedInterfaceParams,
@@ -297,14 +298,20 @@ export function copyStorageSteppedTrayConfig(
     id: idFactory.createId(),
     y: slot.y + depthDelta / 2,
   }));
+  if (copy.magnetPostHoles) copy.magnetPostHoles = copyMagnetHoleSlotPatterns(
+    copy.magnetPostHoles, source.slots, copy.slots, source.slots.map(({ id }) => ({ sourceSlotId: id })), idFactory,
+  );
   return replaceStorageSteppedTray(params, copy);
 }
 
 /** 用新配置替换同阶托盘，保持按 stepIndex 排序。 */
 export function replaceStorageSteppedTray(
   params: StorageSteppedParams,
-  tray: StorageSteppedTrayConfig,
+  input: StorageSteppedTrayConfig,
 ): StorageSteppedParams {
+  const tray = input.magnetPostHoles ? {
+    ...input, magnetPostHoles: pruneMagnetHoleTargets(input.magnetPostHoles, input.slots.map(({ id }) => id)),
+  } : input;
   const exists = params.trays.some(
     (candidate) => candidate.stepIndex === tray.stepIndex,
   );

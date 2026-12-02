@@ -11,6 +11,7 @@ import { normalizeBaseHoleParams } from "@/lib/base-hole-config";
 import { applyFlatTrayBaseHoleSupportingThickness } from "@/lib/base-hole-planning";
 import { calculateGridBoxRequiredOuterSize } from "@/lib/grid-layout-math";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
+import { pruneMagnetHoleTargets } from "@/lib/magnet-hole-slot-edits";
 
 function getFiniteOr(value: unknown, fallback: number) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
@@ -92,6 +93,11 @@ export function normalizeGridParams(next: TrayParams): TrayParams {
 
   return applyFlatTrayBaseHoleSupportingThickness({
     ...current,
+    ...(current.magnetPostHoles && { magnetPostHoles: pruneMagnetHoleTargets(current.magnetPostHoles,
+      Object.keys(current.magnetPostHoles.overridesByTargetId).filter((id) => {
+        const match = /^grid-(0|[1-9]\d*)-(0|[1-9]\d*)$/.exec(id);
+        return match && Number(match[1]) < next.rows && Number(match[2]) < next.columns;
+      })) }),
     spacing,
     spacingIndependent,
     spacingX,

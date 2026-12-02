@@ -1,6 +1,8 @@
 import type { FreeSlot } from "@/types/custom-tray";
 import type { BaseHoleStructure } from "@/types/tray";
 import type { IdFactory } from "@/lib/model-ports";
+import type { SlotPositionUpdate, SymmetryInsertSlot } from "@/lib/layout-symmetry";
+import { applyMagnetHoleSlotMirrors, copyMagnetHoleSlotPatterns } from "@/lib/magnet-hole-slot-edits";
 import {
   cloneStorageSteppedTrayConfig,
   getStorageSteppedTray,
@@ -12,12 +14,7 @@ import type {
   StorageSteppedTrayConfig,
 } from "@/types/storage-stepped";
 
-export interface StorageTraySlotUpdate {
-  id: string;
-  x: number;
-  y: number;
-  rotation?: number;
-}
+export type StorageTraySlotUpdate = SlotPositionUpdate;
 
 function requireTray(
   params: StorageSteppedParams,
@@ -88,9 +85,8 @@ export function applyStorageSteppedTraySlotUpdates(
   return updateStorageSteppedTray(
     params,
     stepIndex,
-    (tray) => ({
-      ...tray,
-      slots: tray.slots.map((slot) => {
+    (tray) => {
+      const slots = tray.slots.map((slot) => {
         const update = byId.get(slot.id);
         if (!update) return slot;
         return {
@@ -99,8 +95,11 @@ export function applyStorageSteppedTraySlotUpdates(
           y: update.y,
           rotation: update.rotation ?? slot.rotation,
         };
-      }),
-    }),
+      });
+      return { ...tray, slots,
+        ...(tray.magnetPostHoles && { magnetPostHoles: applyMagnetHoleSlotMirrors(tray.magnetPostHoles, tray.slots, slots, updates) }),
+      };
+    },
     true,
   );
 }
@@ -133,19 +132,25 @@ export function duplicateStorageSteppedTraySlots(
   const tray = requireTray(params, stepIndex);
   const newIds: string[] = [];
   const additions: FreeSlot[] = [];
+  const copies: { sourceSlotId: string }[] = [];
   for (const id of ids) {
     const source = tray.slots.find((slot) => slot.id === id);
     if (!source) continue;
     const newId = idFactory.createId();
     newIds.push(newId);
     additions.push({ ...source, id: newId, x: source.x + 10, y: source.y - 10 });
+    copies.push({ sourceSlotId: id });
   }
   if (additions.length === 0) return { params, newIds };
   return {
     params: updateStorageSteppedTray(
       params,
       stepIndex,
-      (current) => ({ ...current, slots: [...current.slots, ...additions] }),
+      (current) => ({ ...current, slots: [...current.slots, ...additions],
+        ...(current.magnetPostHoles && { magnetPostHoles: copyMagnetHoleSlotPatterns(
+          current.magnetPostHoles, current.slots, additions, copies, idFactory,
+        ) }),
+      }),
       true,
     ),
     newIds,
@@ -156,20 +161,28 @@ export function duplicateStorageSteppedTraySlots(
 export function insertStorageSteppedTraySlots(
   params: StorageSteppedParams,
   stepIndex: number,
-  sources: Array<Omit<FreeSlot, "id">>,
+  sources: SymmetryInsertSlot[],
   idFactory: IdFactory,
 ): StorageSteppedParams {
   if (sources.length === 0) return params;
   return updateStorageSteppedTray(
     params,
     stepIndex,
-    (tray) => ({
-      ...tray,
-      slots: [
-        ...tray.slots,
-        ...sources.map((source) => ({ ...source, id: idFactory.createId() })),
-      ],
-    }),
+    (tray) => {
+      const additions = sources.map((source) => {
+        const slot = { ...source, id: idFactory.createId() };
+        delete slot.sourceSlotId;
+        delete slot.mirror;
+        delete slot.groupId;
+        delete slot.rowId;
+        return slot;
+      });
+      return { ...tray, slots: [...tray.slots, ...additions],
+        ...(tray.magnetPostHoles && { magnetPostHoles: copyMagnetHoleSlotPatterns(
+          tray.magnetPostHoles, tray.slots, additions, sources, idFactory,
+        ) }),
+      };
+    },
     true,
   );
 }
