@@ -60,6 +60,7 @@ import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing"
 // ── Props ──────────────────────────────
 
 interface CustomPanelProps {
+  magnetPostHoleTool?: ReactNode;
   params: CustomLayoutParams;
   effectiveDimensions: { width: number; depth: number };
   updateParam: <K extends keyof CustomLayoutParams>(key: K, value: CustomLayoutParams[K]) => void;
@@ -118,6 +119,7 @@ export default function CustomPanel({
   contouredFootprintState = { status: "inactive" },
   baseHoleFitViolations = [],
   baseHolePlan: authoritativeBaseHolePlan,
+  magnetPostHoleTool,
   selectedSlotIds = [],
   onExpandBoxToFit,
   bottomHollowingLayout,
@@ -518,6 +520,8 @@ export default function CustomPanel({
 
       {/* 底板孔位 — 镂空开启时休眠 */}
       <div><BaseHoleConfig<CustomLayoutParams>
+        magnetPostHoleTool={magnetPostHoleTool}
+        magnetPostHoleCount={authoritativeBaseHolePlan?.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
         baseHoleStructure={params.baseHoleStructure}
         magnetPostHoleDiameter={params.magnetPostHoleDiameter}
         magnetPostHoleDepth={params.magnetPostHoleDepth}

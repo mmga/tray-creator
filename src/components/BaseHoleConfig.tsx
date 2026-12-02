@@ -20,8 +20,11 @@ import type {
 import { AlertTriangle, Circle } from "lucide-react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ParamSlider } from "@/components/ui/ParamSlider";
+import type { ReactNode } from "react";
 
 interface BaseHoleConfigProps<TParams extends BaseHoleParams> {
+  magnetPostHoleTool?: ReactNode;
+  magnetPostHoleCount?: number;
   baseHoleStructure: BaseHoleStructure;
   magnetPostHoleDiameter: number;
   magnetPostHoleDepth: number;
@@ -72,6 +75,8 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   collapsible = false,
   defaultOpen = true,
   dormantReason = null,
+  magnetPostHoleTool,
+  magnetPostHoleCount,
 }: BaseHoleConfigProps<TParams>) {
   const continuousParam = <K extends keyof TParams>(key: K) => previewParam
     ? {
@@ -89,7 +94,9 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   const summary = baseHoleStructure === "magnetic-base-hole"
     ? `磁吸孔 ${presets.length > 1 ? "混合规格" : presets[0]?.label ?? "自动匹配"}`
     : baseHoleStructure === "magnet-post-hole"
-      ? `磁铁桩孔 ⌀${magnetPostHoleDiameter}mm × ${magnetPostHoleDepth}mm`
+      ? magnetPostHoleTool !== undefined
+        ? `磁铁桩孔 · ${magnetPostHoleCount ?? 0} 个`
+        : `磁铁桩孔 ⌀${magnetPostHoleDiameter}mm × ${magnetPostHoleDepth}mm`
       : "无底板孔位";
 
   return (
@@ -200,7 +207,8 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
             </div>
           ) : null}
 
-          {baseHoleStructure === "magnet-post-hole" ? (
+          {magnetPostHoleTool ?? null}
+          {baseHoleStructure === "magnet-post-hole" && magnetPostHoleTool === undefined ? (
             <div className="space-y-3">
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
                 从每个 Slot Floor 中心向下开圆柱盲孔，不追加尺寸容差，并保留 1mm 底壁。

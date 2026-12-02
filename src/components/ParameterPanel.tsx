@@ -48,6 +48,7 @@ import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan
 import { useToast } from "@/hooks/useToast";
 
 interface ParameterPanelProps {
+  magnetPostHoleTool?: ReactNode;
   params: TrayParams;
   updateParam: <K extends keyof TrayParams>(key: K, value: TrayParams[K]) => void;
   replaceParams: (next: TrayParams) => void;
@@ -73,6 +74,7 @@ export default function ParameterPanel({
   lidVolume,
   baseHoleFitViolations = [],
   baseHolePlan: authoritativeBaseHolePlan,
+  magnetPostHoleTool,
 }: ParameterPanelProps) {
   const { toast } = useToast();
   const slotGeometry = getGridSlotGeometry(params);
@@ -422,6 +424,8 @@ export default function ParameterPanel({
 
       {/* 底板孔位 — 移动端默认折叠 */}
       <BaseHoleConfig<TrayParams>
+        magnetPostHoleTool={magnetPostHoleTool}
+        magnetPostHoleCount={baseHolePlan.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
         baseHoleStructure={params.baseHoleStructure}
         magnetPostHoleDiameter={params.magnetPostHoleDiameter}
         magnetPostHoleDepth={params.magnetPostHoleDepth}

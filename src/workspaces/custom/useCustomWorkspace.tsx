@@ -171,12 +171,12 @@ export function useCustomWorkspace({
       <CustomPanel
         params={model.params}
         effectiveDimensions={model.effectiveDimensions}
-        actions={internalMagnetHoleTools ? <>
+        actions={actions}
+        magnetPostHoleTool={internalMagnetHoleTools ?
           <MagnetPostHoleWorkspaceTool snapshot={{ mode: "custom", params: persistedParams }}
             session={model.magnetHoleSession} apply={model.applyMagnetPostHoles}
             selectedIds={interactionState.selectedSlotIds} endEditing={cancelContinuousEdit} />
-          {actions}
-        </> : actions}
+          : undefined}
         updateParam={model.updateParam}
         onAddSlot={model.addSlot}
         isGenerating={model.isGenerating}

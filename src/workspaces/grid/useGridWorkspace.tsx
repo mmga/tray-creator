@@ -155,11 +155,11 @@ export function useGridWorkspace({
         params={model.params}
         updateParam={model.updateParam}
         replaceParams={model.replaceParams}
-        actions={internalMagnetHoleTools ? <>
+        actions={actions}
+        magnetPostHoleTool={internalMagnetHoleTools ?
           <MagnetPostHoleWorkspaceTool snapshot={{ mode: "grid", params: model.params }}
             session={model.magnetHoleSession} apply={model.applyMagnetPostHoles} />
-          {actions}
-        </> : actions}
+          : undefined}
         isGenerating={model.isGenerating}
         isPreviewStale={model.isPreviewStale}
         volume={model.volume}
