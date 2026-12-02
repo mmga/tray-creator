@@ -109,7 +109,13 @@ export function projectMagnetPostHoles(
 
 export type BaseHoleCutInstruction =
   | MagneticBaseHoleCutInstruction
-  | MagnetPostHoleCutInstruction;
+  | MagnetPostHoleCutInstruction
+  | ProjectedMagnetPostHole;
+
+export function getBaseHoleCutLength(instruction: BaseHoleCutInstruction): number {
+  // 新盲孔只向孔口侧延伸布尔余量，保留设计底壁与旧模型几何。
+  return instruction.top - instruction.bottom + ("holeId" in instruction ? 0.02 : 0);
+}
 
 export interface BaseHoleConstructionPlan {
   readonly structure: BaseHoleStructure;

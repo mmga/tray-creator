@@ -11,6 +11,7 @@ import type { BaseHolePresetKey } from "@/types/tray";
 import type { FreeSlot } from "@/types/custom-tray";
 import {
     getBaseHoleFitBlockingReason,
+    getBaseHoleCutLength,
     type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
 
@@ -76,7 +77,7 @@ export function subtractBaseHoleConstructionPlan(
 
     const solids = plan.instructions.map((instruction) => {
         const [x, y] = projectPoint(instruction.x, instruction.y);
-        const height = instruction.top - instruction.bottom;
+        const height = getBaseHoleCutLength(instruction);
         return translate(
             [x, y, instruction.bottom + height / 2],
             cylinder({
