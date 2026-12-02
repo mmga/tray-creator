@@ -1,5 +1,7 @@
 import { MAGNET_POST_HOLE_LIMITS } from "@/lib/base-hole-config";
-import type { MagnetHoleLayout, MagnetHoleLayoutIssue } from "@/types/magnet-post-hole";
+import type {
+  MagnetHoleLayout, MagnetHoleLayoutIssue, MagnetPatternSnapshot,
+} from "@/types/magnet-post-hole";
 
 export const MAGNET_POST_HOLE_MIN_SIDE_WALL = 0.6;
 
@@ -55,4 +57,69 @@ export function validateMagnetHoleLayout(value: unknown): MagnetHoleLayoutIssue 
 
 export function isMagnetHoleLayout(value: unknown): value is MagnetHoleLayout {
   return validateMagnetHoleLayout(value) === undefined;
+}
+
+export function getMagnetPatternForTarget(layout: MagnetHoleLayout, targetId: string): MagnetPatternSnapshot {
+  return Object.hasOwn(layout.overridesByTargetId, targetId)
+    ? layout.overridesByTargetId[targetId]
+    : layout.defaultPattern;
+}
+
+export function resolveMagnetPatternHoles(pattern: MagnetPatternSnapshot) {
+  return pattern.holes.map((hole) => ({
+    ...hole,
+    diameter: hole.diameter ?? pattern.diameter,
+    depth: hole.depth ?? pattern.depth,
+  }));
+}
+
+type MagnetLayoutEdit =
+  | { kind: "replace"; pattern: MagnetPatternSnapshot; updateDefault?: boolean }
+  | { kind: "append"; pattern: MagnetPatternSnapshot }
+  | { kind: "clear" }
+  | { kind: "restore" };
+
+function appendMagnetPattern(existing: MagnetPatternSnapshot, added: MagnetPatternSnapshot): MagnetPatternSnapshot {
+  const used = new Set(existing.holes.map(({ id }) => id));
+  let next = 1;
+  const addedHoles = resolveMagnetPatternHoles(added).map((hole) => {
+    let id: string;
+    do { id = `appended-${next++}`; } while (used.has(id) || id === hole.id);
+    used.add(id);
+    return { ...hole, id };
+  });
+  return { ...existing, holes: [...existing.holes, ...addedHoles] };
+}
+
+export function editMagnetHoleLayout(
+  layout: MagnetHoleLayout,
+  allTargetIds: readonly string[],
+  targetIds: readonly string[],
+  edit: MagnetLayoutEdit,
+): MagnetHoleLayout {
+  const known = new Set(allTargetIds);
+  const selected = new Set(targetIds);
+  if ([...selected].some((id) => !known.has(id))) throw new Error("孔位编辑目标已不存在");
+  if (!selected.size || (edit.kind === "append" && !edit.pattern.holes.length)) return layout;
+  const overrides = new Map(Object.entries(layout.overridesByTargetId));
+  let defaultPattern = layout.defaultPattern;
+  if (edit.kind === "replace" && edit.updateDefault) {
+    for (const id of known) {
+      if (!selected.has(id) && !overrides.has(id)) overrides.set(id, layout.defaultPattern);
+    }
+    defaultPattern = structuredClone(edit.pattern);
+  }
+  for (const id of selected) {
+    const existing = getMagnetPatternForTarget(layout, id);
+    switch (edit.kind) {
+      case "restore": overrides.delete(id); break;
+      case "clear": overrides.set(id, { ...existing, holes: [] }); break;
+      case "append": overrides.set(id, appendMagnetPattern(existing, edit.pattern)); break;
+      case "replace":
+        if (edit.updateDefault) overrides.delete(id);
+        else overrides.set(id, structuredClone(edit.pattern));
+        break;
+    }
+  }
+  return { ...layout, defaultPattern, overridesByTargetId: Object.fromEntries(overrides) };
 }
