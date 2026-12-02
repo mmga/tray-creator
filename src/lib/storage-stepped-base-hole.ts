@@ -8,6 +8,10 @@ import {
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import type { FreeSlot } from "@/types/custom-tray";
 import type { StorageSteppedTrayConfig } from "@/types/storage-stepped";
+import { planFlatMagnetPostHoles } from "@/lib/flat-magnet-hole-plan";
+import { planTrayBodyProfiles } from "@/lib/tray-body-profiles";
+import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
+import { getMagnetPatternForTarget, resolveMagnetPatternHoles } from "@/lib/magnet-post-hole-layout";
 
 export const BASE_HOLE_EPSILON = 1e-6;
 
@@ -64,6 +68,20 @@ export function createStorageSteppedTrayBaseHolePlan(
   if (tray.baseHoleStructure === "none") {
     return createBaseHoleConstructionPlan(tray, []);
   }
+  if (tray.baseHoleStructure === "magnet-post-hole" && tray.magnetPostHoles) {
+    return planFlatMagnetPostHoles({
+      layout: tray.magnetPostHoles,
+      owner: `storage-stepped:${tray.stepIndex}`,
+      profiles: planTrayBodyProfiles(trayWidth, trayDepth, trayThickness, 0, 0),
+      openings: tray.slots.map((slot) => ({
+        id: slot.id,
+        groove: {
+          ...getFreeSlotProfileGeometry(slot), shape: slot.shape, rotation: slot.rotation,
+          cx: slot.x - trayWidth / 2, cy: slot.y - trayDepth / 2, bottom: floorHeight, length: tray.holeDepth,
+        },
+      })),
+    });
+  }
 
   const projectedSlots = tray.slots.map((slot) => {
     const profile = getFreeSlotProfileGeometry(slot);
@@ -88,6 +106,10 @@ export function createStorageSteppedTrayBaseHolePlan(
 export function getStorageSteppedTrayRequiredSupportingThickness(
   tray: StorageSteppedTrayConfig,
 ): number {
+  const layout = tray.baseHoleStructure === "magnet-post-hole" ? tray.magnetPostHoles : undefined;
+  if (layout) return tray.slots.reduce((max, slot) =>
+    resolveMagnetPatternHoles(getMagnetPatternForTarget(layout, slot.id))
+      .reduce((current, hole) => Math.max(current, hole.depth + MAGNET_POST_HOLE_BOTTOM_WALL), max), 0);
   return getRequiredBaseHoleSupportingThickness(tray);
 }
 

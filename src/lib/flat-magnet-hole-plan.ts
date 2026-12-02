@@ -75,7 +75,7 @@ function grooveOpening(groove: FlatTrayGroove): MagnetPostHoleTarget["containsOp
 
 export function planFlatMagnetPostHoles(input: {
   layout: MagnetHoleLayout;
-  owner: "grid" | "custom";
+  owner: string;
   openings: readonly { id: string; groove: FlatTrayGroove }[];
   profiles: readonly TrayBodyProfile[];
   contoured?: ConstructedContouredFootprint;

@@ -368,6 +368,29 @@ describe("Storage Stepped 平板托盘几何", () => {
     expect(sampleVolume(tray, [0, 0, 0.5], 1)).toBeGreaterThan(0.5);
   });
 
+  it("共享磁铁孔只切对应收纳托盘并从固定槽底向下", () => {
+    const params = withSingleSlot(createDefaultStorageSteppedParams(), 0, {
+      id: "slot-1", x: 117.7, y: 37.7, width: 32,
+    });
+    params.trays[0] = {
+      ...params.trays[0], baseHoleStructure: "magnet-post-hole", magnetPostHoleDepth: 3,
+      magnetPostHoles: {
+        schemaVersion: 1,
+        defaultPattern: { diameter: 5, depth: 2, holes: [
+          { id: "left", offsetX: -6, offsetY: 0 },
+          { id: "right", offsetX: 6, offsetY: 0, depth: 1 },
+        ] },
+        overridesByTargetId: {},
+      },
+    };
+    const tray = createStorageSteppedTrayModel(params, 0);
+    expect(sampleVolume(tray, [-6, 0, 1.5], 0.2)).toBeLessThan(1e-6);
+    expect(sampleVolume(tray, [6, 0, 1.5], 0.2)).toBeGreaterThan(0.007);
+    expect(sampleVolume(tray, [6, 0, 2.5], 0.2)).toBeLessThan(1e-6);
+    expect(sampleVolume(createStorageSteppedTrayModel(params, 1), [-6, 0, 1.5], 0.2)).toBeGreaterThan(0.007);
+    expect(params.interface.trayThickness).toBe(6);
+  });
+
   it("三块托盘各自为独立闭合实体", () => {
     const params = withSingleSlot(createDefaultStorageSteppedParams(), 1, {
       id: "slot-1",
