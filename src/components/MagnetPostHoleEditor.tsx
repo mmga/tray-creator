@@ -62,6 +62,9 @@ export default function MagnetPostHoleEditor({
   const [patternExplicit, setPatternExplicit] = useState(initialPattern !== undefined);
   const initial = initialPattern ?? firstTarget?.pattern ?? emptyPattern;
   const [draft, setDraft] = useState(initial);
+  const [savedDraft, setSavedDraft] = useState(initial);
+  const [undoStack, setUndoStack] = useState<MagnetPatternSnapshot[]>([]);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [library, setLibrary] = useState(() => {
     try { return readMagnetHolePatternLibrary(window.localStorage); }
     catch { return null; }
@@ -73,7 +76,8 @@ export default function MagnetPostHoleEditor({
   const [referenceKey, setReferenceKey] = useState<keyof typeof references>("circle");
   const [activeHoleId, setActiveHoleId] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ id: number; hole: MagnetHoleDefinition; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; hole: MagnetHoleDefinition; x: number; y: number; previous: MagnetPatternSnapshot } | null>(null);
+  const fieldStart = useRef<MagnetPatternSnapshot | null>(null);
   const activeTarget = targets.find(({ id }) => id === previewId);
   const reference = activeTarget?.reference ?? targetReference ?? references[referenceKey];
   const selectedTargets = targets.filter(({ id }) => targetIds.includes(id));
@@ -93,7 +97,7 @@ export default function MagnetPostHoleEditor({
     if (!ids.includes(previewId)) {
       const next = targets.find(({ id }) => id === ids[0]);
       setPreviewId(next?.id ?? "");
-      if (next && !patternExplicit) setDraft(next.pattern);
+      if (next && !patternExplicit) { setDraft(next.pattern); setSavedDraft(next.pattern); setUndoStack([]); }
     }
     setConfirmActivation(false);
   }
@@ -104,7 +108,31 @@ export default function MagnetPostHoleEditor({
     sampleSlotProfilePoints(width, height, reference.shape, "outerOffset" in reference ? reference.outerOffset ?? 0 : 0,
       64, "profileExponent" in reference ? reference.profileExponent : 2);
 
-  function updateHole(id: string, changes: Partial<MagnetHoleDefinition>) {
+  function remember(previous: MagnetPatternSnapshot) {
+    setUndoStack((stack) => [...stack.slice(-49), previous]);
+  }
+
+  function undo() {
+    const previous = undoStack.at(-1);
+    if (!previous) return;
+    setUndoStack(undoStack.slice(0, -1));
+    setDraft(previous);
+  }
+
+  function beginInput() { fieldStart.current = draft; }
+  function endInput() {
+    const previous = fieldStart.current;
+    fieldStart.current = null;
+    if (previous && JSON.stringify(previous) !== JSON.stringify(draft)) remember(previous);
+  }
+
+  function requestClose() {
+    if (JSON.stringify(draft) === JSON.stringify(savedDraft)) onClose();
+    else setConfirmClose(true);
+  }
+
+  function updateHole(id: string, changes: Partial<MagnetHoleDefinition>, rememberEdit = true) {
+    if (rememberEdit && !fieldStart.current) remember(draft);
     setDraft((old) => ({ ...old, holes: old.holes.map((hole) => hole.id === id ? { ...hole, ...changes } : hole) }));
   }
 
@@ -119,7 +147,7 @@ export default function MagnetPostHoleEditor({
     const from = point(event);
     if (!from) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, hole, x: from.x, y: from.y };
+    drag.current = { id: event.pointerId, hole, x: from.x, y: from.y, previous: draft };
   }
 
   function moveDrag(event: PointerEvent) {
@@ -129,14 +157,15 @@ export default function MagnetPostHoleEditor({
     updateHole(start.hole.id, {
       offsetX: Number((start.hole.offsetX + to.x - start.x).toFixed(3)),
       offsetY: Number((start.hole.offsetY + start.y - to.y).toFixed(3)),
-    });
+    }, false);
   }
 
   function endDrag(event: PointerEvent, cancel = false) {
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
     drag.current = null;
-    if (cancel) updateHole(start.hole.id, start.hole);
+    if (cancel) setDraft(start.previous);
+    else if (JSON.stringify(start.previous) !== JSON.stringify(draft)) remember(start.previous);
   }
 
   function addHole() {
@@ -153,6 +182,7 @@ export default function MagnetPostHoleEditor({
         (hole.diameter + draft.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
     if (offsetX === undefined) { setMessage("没有自动放置位置，请调整相邻孔或参考轮廓"); return; }
     const id = randomIdFactory.createId();
+    remember(draft);
     setDraft((old) => ({ ...old, holes: [...old.holes, { id, offsetX, offsetY: 0 }] }));
     setActiveHoleId(id);
     setMessage("");
@@ -161,7 +191,10 @@ export default function MagnetPostHoleEditor({
   function selectPattern(id: string) {
     const item = library?.items.find((entry) => entry.id === id);
     setSelectedId(id);
-    if (item) { setDraft(item.geometry); setName(item.name); setPatternExplicit(true); setConfirmActivation(false); }
+    if (item) {
+      setDraft(item.geometry); setSavedDraft(item.geometry); setUndoStack([]);
+      setName(item.name); setPatternExplicit(true); setConfirmActivation(false);
+    }
     setMessage("");
   }
 
@@ -185,6 +218,7 @@ export default function MagnetPostHoleEditor({
       writeMagnetHolePatternLibrary(window.localStorage, library, next);
       setLibrary(readMagnetHolePatternLibrary(window.localStorage));
       setSelectedId(operation === "remove" ? "" : id);
+      if (operation !== "remove") { setSavedDraft(draft); setConfirmClose(false); }
       setMessage(operation === "remove" ? "已从样式库删除" : "已保存样式");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "写入样式库失败");
@@ -192,10 +226,16 @@ export default function MagnetPostHoleEditor({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
       <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-3xl"
         onPointerDownOutside={(event) => event.preventDefault()}
-        onKeyDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z" &&
+              !(event.target instanceof HTMLInputElement)) {
+            event.preventDefault(); undo();
+          }
+        }}
         onCloseAutoFocus={(event) => {
           if (opener instanceof HTMLElement && opener.isConnected) { event.preventDefault(); opener.focus(); }
         }}>
@@ -220,7 +260,7 @@ export default function MagnetPostHoleEditor({
                     const id = event.target.value;
                     setPreviewId(id);
                     const next = targets.find((target) => target.id === id);
-                    if (next && !patternExplicit) setDraft(next.pattern);
+                    if (next && !patternExplicit) { setDraft(next.pattern); setSavedDraft(next.pattern); setUndoStack([]); }
                   }}>
                   {selectedTargets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
@@ -245,7 +285,7 @@ export default function MagnetPostHoleEditor({
             </label>}
             <svg ref={svg} aria-label="孔位预览" role="img" className="h-44 w-full touch-none rounded-md border bg-background"
               viewBox={`${-width / 2 - padding} ${-height / 2 - padding} ${width + padding * 2} ${height + padding * 2}`}
-              onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={(event) => endDrag(event, true)}
+              onPointerMove={moveDrag} onPointerUp={(event) => endDrag(event)} onPointerCancel={(event) => endDrag(event, true)}
               onLostPointerCapture={(event) => endDrag(event, true)}>
               {outline ? <polygon points={outline.map(({ x, y }) => `${x},${-y}`).join(" ")}
                 fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />
@@ -278,7 +318,10 @@ export default function MagnetPostHoleEditor({
                 const label = key === "diameter" ? "默认孔径" : "默认孔深";
                 return <label key={key} className="text-sm">{label}（mm）
                   <DraftNumberInput aria-label={label} {...MAGNET_POST_HOLE_LIMITS[key]}
-                    value={draft[key]} onValueChange={(value) => setDraft((old) => ({ ...old, [key]: value }))} />
+                    value={draft[key]} onFocus={beginInput} onBlur={endInput} onValueChange={(value) => {
+                      if (!fieldStart.current) remember(draft);
+                      setDraft((old) => ({ ...old, [key]: value }));
+                    }} />
                 </label>;
               })}
             </div>
@@ -287,14 +330,19 @@ export default function MagnetPostHoleEditor({
                 {(["offsetX", "offsetY"] as const).map((key, axis) => {
                   const label = `孔 ${index + 1} ${axis === 0 ? "X" : "Y"}`;
                   return <label key={key} className="min-w-0 text-sm">{label}
-                    <DraftNumberInput aria-label={label} value={hole[key]} onFocus={() => setActiveHoleId(hole.id)}
+                    <DraftNumberInput aria-label={label} value={hole[key]} onFocus={() => {
+                      beginInput(); setActiveHoleId(hole.id);
+                    }} onBlur={endInput}
                       step={0.1} onValueChange={(value) => updateHole(hole.id, { [key]: value })} />
                   </label>;
                 })}
                 <Button variant="ghost" aria-label={`选择孔 ${index + 1}`}
                   onClick={() => setActiveHoleId(hole.id)}>规格</Button>
                 <Button variant="ghost" aria-label={`删除孔 ${index + 1}`}
-                  onClick={() => setDraft((old) => ({ ...old, holes: old.holes.filter(({ id }) => id !== hole.id) }))}>删除</Button>
+                  onClick={() => {
+                    remember(draft);
+                    setDraft((old) => ({ ...old, holes: old.holes.filter(({ id }) => id !== hole.id) }));
+                  }}>删除</Button>
               </li>)}
             </ol>
             {activeHole && <fieldset className="grid grid-cols-2 gap-2">
@@ -307,6 +355,7 @@ export default function MagnetPostHoleEditor({
                       [key]: event.target.checked ? draft[key] : undefined,
                     })} />自定义{label}</label>
                   <DraftNumberInput aria-label={label} disabled={activeHole[key] === undefined}
+                    onFocus={beginInput} onBlur={endInput}
                     {...MAGNET_POST_HOLE_LIMITS[key]} value={activeHole[key] ?? draft[key]}
                     onValueChange={(value) => updateHole(activeHole.id, { [key]: value })} />
                 </div>;
@@ -335,8 +384,14 @@ export default function MagnetPostHoleEditor({
         </label>}
         {assessment?.status === "invalid" && <p role="alert">{assessment.message}</p>}
         {message && <p role="status">{message}</p>}
+        {confirmClose && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border p-2">
+          <span>当前孔位有未保存的修改。</span>
+          <Button variant="outline" onClick={() => setConfirmClose(false)}>继续编辑</Button>
+          <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+        </div>}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>关闭</Button>
+          <Button variant="ghost" disabled={!undoStack.length} onClick={undo}>撤销孔位编辑</Button>
+          <Button variant="outline" onClick={requestClose}>返回</Button>
           {apply && <Button disabled={!valid || (mixed && !patternExplicit) ||
             assessment?.status === "invalid" || (assessment?.status === "confirm" && !confirmActivation)} onClick={() => {
             const error = apply(draft, selection);

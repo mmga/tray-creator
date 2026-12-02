@@ -47,3 +47,18 @@ it("混合孔位要求指定样式，激活整盘前要求显式确认", () => {
   fireEvent.click(applyButton);
   expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["a", "b"], confirmActivation: true }));
 });
+
+it("关闭未保存编辑稿需要确认，局部撤销不触发模型应用", () => {
+  const close = vi.fn();
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor onClose={close} apply={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: "添加孔" }));
+  fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "继续编辑" }));
+  fireEvent.click(screen.getByRole("button", { name: "撤销孔位编辑" }));
+  expect(screen.queryByLabelText("孔 1 X")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(close).toHaveBeenCalledOnce();
+  expect(apply).not.toHaveBeenCalled();
+});
