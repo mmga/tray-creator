@@ -218,13 +218,6 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
       body = undefined;
       body = cutStepSolid(old, cutter);
     }
-    for (const instruction of plan.baseHoles.instructions) {
-      const { x, y, bottom, diameter } = instruction;
-      const cutter = makeCylinder(diameter / 2, getBaseHoleCutLength(instruction), [x, y, bottom], [0, 0, 1]);
-      const old = body;
-      body = undefined;
-      body = cutStepSolid(old, cutter);
-    }
     // 底部镂空：与 JSCAD 共用同一份二维轮廓与盲孔高度。
     const hollowing = "bottomHollowing" in plan ? plan.bottomHollowing : undefined;
     if (hollowing?.enabled) {
@@ -239,7 +232,7 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
         body = undefined;
         body = cutStepSolid(old, cutter);
       }
-      for (const hole of hollowing.holes) {
+      for (const hole of hollowing.config.magnetPostHoles ? [] : hollowing.holes) {
         const cutter = makeCylinder(
           hole.radius,
           hole.top - hole.bottom + HOLLOWING_CUT_OVERSHOOT,
@@ -250,6 +243,13 @@ export function realizeStepTray(plan: ReturnType<typeof prepareStepConstruction>
         body = undefined;
         body = cutStepSolid(old, cutter);
       }
+    }
+    for (const instruction of plan.baseHoles.instructions) {
+      const { x, y, bottom, diameter } = instruction;
+      const cutter = makeCylinder(diameter / 2, getBaseHoleCutLength(instruction), [x, y, bottom], [0, 0, 1]);
+      const old = body;
+      body = undefined;
+      body = cutStepSolid(old, cutter);
     }
     const result = body;
     body = undefined;

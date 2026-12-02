@@ -95,7 +95,7 @@ function realizeCustomTrayCuts(
     const regions = buildHollowingRegions(bottomHollowing);
     const cutters = [
       ...realizeHollowingCutters(regions, bottomHollowing.baseThickness),
-      ...realizeMagnetHoleCutters(bottomHollowing.holes),
+      ...(bottomHollowing.config.magnetPostHoles ? [] : realizeMagnetHoleCutters(bottomHollowing.holes)),
     ];
     if (cutters.length > 0) tray = subtract(tray, ...cutters);
   }

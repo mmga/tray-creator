@@ -219,6 +219,35 @@ describe("真实内核 STEP 往返", () => {
     } finally { step.delete(); }
   });
 
+  it("共享镂空布局独占切孔计划，普通孔保持休眠", () => {
+    const initial = bottomHollowing({ slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 60 })] });
+    const params = {
+      ...initial,
+      baseHoleStructure: "magnet-post-hole" as const,
+      bottomHollowing: {
+        ...initial.bottomHollowing!,
+        magnetPostHoles: {
+          schemaVersion: 1 as const,
+          defaultPattern: { diameter: 5, depth: 2, holes: [
+            { id: "one", offsetX: -8, offsetY: 0 },
+            { id: "two", offsetX: 8, offsetY: 0, diameter: 3, depth: 1 },
+          ] },
+          overridesByTargetId: {},
+        },
+      },
+    };
+    const plan = prepareStepConstruction({ mode: "custom", params });
+    expect(plan.baseHoles.instructions).toMatchObject([
+      { x: -8, diameter: 5, ownerId: "custom-hollowing" },
+      { x: 8, diameter: 3, ownerId: "custom-hollowing" },
+    ]);
+    const step = realizeStepTray(plan);
+    try {
+      const meshVolume = measurements.measureVolume(createCustomTrayModel(params));
+      expect(Math.abs(measureVolume(step) - meshVolume) / meshVolume).toBeLessThan(0.002);
+    } finally { step.delete(); }
+  });
+
   it("STL 和 STEP 的磁铁盲孔都保留 1 mm 底壁", () => {
     const params = bottomHollowing({
       slots: [createFreeSlotInstance({ id: "a", x: 50, y: 40, width: 40 })],

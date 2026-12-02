@@ -17,6 +17,9 @@ import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles
 import { RENDER_CONFIG } from "./config";
 import { planStackableBoxBody } from "./stackable-box-construction";
 import { planFlatMagnetPostHoles } from "./flat-magnet-hole-plan";
+import { createMagnetHoleKey } from "./magnet-post-hole-layout";
+import type { ProjectedMagnetPostHole } from "./base-hole-construction-plan";
+import { MAGNET_POST_HOLE_BOTTOM_WALL } from "./base-hole-config";
 
 export interface FlatTrayGroove {
   shape: "circle" | "rectangle" | "ellipse";
@@ -153,14 +156,27 @@ export function planCustomTrayConstruction(
     : undefined;
   const layout = params.baseHoleStructure === "magnet-post-hole" && !isBottomHollowingEnabled(params)
     ? params.magnetPostHoles : undefined;
+  const bottomHollowing = planCustomBottomHollowing({ params, centerX, centerY, baseOutline });
+  const sharedHollowing = bottomHollowing.enabled && bottomHollowing.config.magnetPostHoles;
+  const hollowingInstructions: ProjectedMagnetPostHole[] = sharedHollowing
+    ? bottomHollowing.holes.map(({ slotId, magnetId, x, y, radius, bottom, top }) => ({
+      kind: "magnet-post-hole", ownerId: "custom-hollowing", targetId: slotId, slotId,
+      holeId: createMagnetHoleKey("custom-hollowing", slotId, magnetId),
+      x, y, floorHeight: top, diameter: radius * 2, depth: top - bottom, bottom, top,
+    }))
+    : [];
   return { width, depth, height, footprintStyle: footprint.footprintStyle, box,
     centerX, centerY, grooves,
-    baseHoles: layout ? planFlatMagnetPostHoles({
+    baseHoles: sharedHollowing ? {
+      structure: "magnet-post-hole", instructions: hollowingInstructions,
+      supportingThickness: hollowingInstructions.length ? bottomHollowing.magnetDepth + MAGNET_POST_HOLE_BOTTOM_WALL : 0,
+      resolvedMagneticPresets: [], violations: [], blocked: false,
+    } : layout ? planFlatMagnetPostHoles({
       layout, owner: "custom",
       openings: grooves.map((groove, index) => ({ id: params.slots[index].id, groove })),
       profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
         : planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth),
       contoured: contouredState.status === "ready" ? contouredState.value : undefined,
     }) : createCustomBaseHoleConstructionPlan(params, { contouredState }),
-    bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY, baseOutline }) };
+    bottomHollowing };
 }
