@@ -54,7 +54,6 @@ import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import {
   getBottomHollowingBlockingReason,
-  planCustomBottomHollowing,
   type CustomBottomHollowingLayout,
 } from "@/lib/custom-bottom-hollowing";
 import {
@@ -257,16 +256,17 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   );
   const baseHolePlan = constructionPlan.baseHoles;
   const baseHoleFitViolations = baseHolePlan.violations;
-  // 拖动/输入偏移期间也要显示工作态结构错误：用当前视图参数计算一份轻量结构结果。
+  // 连续编辑期间也用当前布局检查结构和底板边界。
   const bottomHollowingLayout = useMemo(() => {
     if (params === persistedParams) return constructionPlan.bottomHollowing;
     if (!params.bottomHollowing?.enabled) return constructionPlan.bottomHollowing;
-    return planCustomBottomHollowing({
+    return planCustomTrayConstruction(
       params,
-      centerX: constructionPlan.centerX,
-      centerY: constructionPlan.centerY,
-    });
-  }, [constructionPlan.bottomHollowing, constructionPlan.centerX, constructionPlan.centerY, params, persistedParams]);
+      workingContouredFootprintState.status === "inactive"
+        ? contouredFootprintState
+        : workingContouredFootprintState,
+    ).bottomHollowing;
+  }, [constructionPlan.bottomHollowing, contouredFootprintState, params, persistedParams, workingContouredFootprintState]);
   const constructionCenter = {
     centerX: constructionPlan.centerX,
     centerY: constructionPlan.centerY,

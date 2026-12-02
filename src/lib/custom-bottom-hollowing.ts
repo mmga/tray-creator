@@ -75,6 +75,7 @@ export interface HollowingSlotGeometry {
 export type HollowingErrorCode =
   | "invalid-params"
   | "bottom-wall"
+  | "slot-outside-bottom-outline"
   | "magnet-seat-outside-slot"
   | "hole-intrudes-rim"
   | "hole-spacing"
@@ -736,6 +737,8 @@ export interface CustomBottomHollowingPlanInput {
   /** 托盘构造中心（用户坐标）；与 planCustomTrayConstruction 的模型中心一致。 */
   centerX: number;
   centerY: number;
+  /** 矩形托盘底板的最窄截面，模型坐标，逆时针。 */
+  baseOutline?: readonly HollowingPoint[];
 }
 
 /**
@@ -745,7 +748,7 @@ export interface CustomBottomHollowingPlanInput {
 export function planCustomBottomHollowing(
   input: CustomBottomHollowingPlanInput,
 ): CustomBottomHollowingLayout {
-  const { params, centerX, centerY } = input;
+  const { params, centerX, centerY, baseOutline } = input;
   const config = getBottomHollowingConfig(params);
   const empty: CustomBottomHollowingLayout = {
     enabled: config.enabled === true,
@@ -819,6 +822,14 @@ export function planCustomBottomHollowing(
   }
 
   for (const geometry of slots) {
+    if (baseOutline && !projectPolygonToModel(geometry, geometry.outline)
+      .every((point) => convexContains(baseOutline, point))) {
+      violations.push({
+        code: "slot-outside-bottom-outline",
+        message: `槽位 ${geometry.index + 1} 超出底板边界，承托圈或连接筋会被截断`,
+        slotIds: [geometry.slotId],
+      });
+    }
     validateSlotMagnetFits({ geometry, config, violations });
   }
   validateHoleSpacing({ layoutSlots: slots, config, violations });

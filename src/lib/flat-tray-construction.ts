@@ -1,6 +1,8 @@
+import { geometries, primitives } from "@jscad/modeling";
 import type { TrayParams } from "@/types/tray";
 import type { CustomLayoutParams, FreeSlot } from "@/types/custom-tray";
 import {
+  isBottomHollowingEnabled,
   planCustomBottomHollowing,
   type CustomBottomHollowingLayout,
 } from "./custom-bottom-hollowing";
@@ -11,6 +13,8 @@ import { calculateCustomTrayFootprint, type CustomTrayFootprint } from "./custom
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
+import { planTrayBodyProfiles } from "./tray-body-profiles";
+import { RENDER_CONFIG } from "./config";
 
 export interface FlatTrayGroove {
   shape: "circle" | "rectangle" | "ellipse";
@@ -99,6 +103,23 @@ export interface CustomTrayConstructionPlan {
   bottomHollowing: CustomBottomHollowingLayout;
 }
 
+function planRectangularHollowingBaseOutline(
+  params: CustomLayoutParams, width: number, depth: number, height: number,
+) {
+  const [bottom, top] = planTrayBodyProfiles(
+    width, depth, height, params.cornerRadius, params.sideBevelWidth,
+  );
+  // 斜面在两端轮廓之间线性放样。底板顶面是底板厚度范围内最窄的截面。
+  const progress = params.baseThickness / height;
+  const atFloor = (lower: number, upper: number) => lower + (upper - lower) * progress;
+  const section = primitives.roundedRectangle({
+    size: [atFloor(bottom.width, top.width), atFloor(bottom.depth, top.depth)],
+    roundRadius: atFloor(bottom.radius, top.radius),
+    segments: RENDER_CONFIG.cornerSegments,
+  });
+  return geometries.geom2.toOutlines(section)[0].map(([x, y]) => ({ x, y }));
+}
+
 export function planCustomTrayConstruction(
   params: CustomLayoutParams,
   contouredState: ContouredFootprintState<ConstructedContouredFootprint>,
@@ -109,8 +130,12 @@ export function planCustomTrayConstruction(
   const height = params.baseThickness + params.holeDepth;
   const { centerX, centerY } = resolveCustomConstructionCenter(footprint, box);
   const grooves = params.slots.map((slot) => planCustomGroove(slot, centerX, centerY, params.baseThickness, params.holeDepth + 0.02));
+  const baseOutline = footprint.footprintStyle === "rectangular" && !box.enabled &&
+    footprint.hasSlots && isBottomHollowingEnabled(params)
+    ? planRectangularHollowingBaseOutline(params, width, depth, height)
+    : undefined;
   return { width, depth, height, footprintStyle: footprint.footprintStyle, box,
     centerX, centerY, grooves,
     baseHoles: createCustomBaseHoleConstructionPlan(params, { contouredState }),
-    bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY }) };
+    bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY, baseOutline }) };
 }

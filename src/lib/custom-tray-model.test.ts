@@ -557,6 +557,30 @@ describe("custom tray bottom hollowing", () => {
     expect(() => createCustomTrayModel(params)).toThrow(/底板厚度|盲孔|不适配/);
   });
 
+  it.each([
+    { trayWidth: 50, sideBevelWidth: 0 },
+    { trayWidth: 61, sideBevelWidth: 2 },
+  ])("拦截底板顶面截断了承托圈的镂空（宽 $trayWidth，斜角 $sideBevelWidth）", (bounds) => {
+    const params = hollowParams({
+      trayWidth: 80,
+      trayDepth: 80,
+      slots: [createCustomCircleSlot("a", 40, 40, 40)],
+      bottomHollowing: { ...hollowParams().bottomHollowing!, magnetsBySlotId: { a: [] } },
+    });
+    expect(() => createCustomTrayModel(params)).not.toThrow();
+    expect(() => createCustomTrayModel({ ...params, ...bounds })).toThrow(/底板边界/);
+  });
+
+  it("底板圆角截断承托圈时保留提示而不切削", () => {
+    const params = hollowParams({
+      cornerRadius: 10,
+      slots: [createCustomCircleSlot("a", 5, 5, 9)],
+      bottomHollowing: { ...hollowParams().bottomHollowing!, magnetsBySlotId: { a: [] } },
+    });
+    expect(() => createCustomTrayModel({ ...params, cornerRadius: 0 })).not.toThrow();
+    expect(() => createCustomTrayModel(params)).toThrow(/底板边界/);
+  });
+
   it("关闭镂空时几何与旧实心底板一致", () => {
     const params = hollowParams({
       bottomHollowing: { ...hollowParams().bottomHollowing!, enabled: false },

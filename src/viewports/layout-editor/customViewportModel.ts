@@ -14,11 +14,7 @@ import type {
 } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { LayoutEditorViewportModel } from "@/viewports/layout-editor/types";
-import {
-  buildCustomBottomHollowingDisplay,
-  type CustomBottomHollowingDisplay,
-} from "@/lib/custom-bottom-hollowing";
-import { planCustomTrayConstruction } from "@/lib/flat-tray-construction";
+import { buildCustomBottomHollowingDisplay } from "@/lib/custom-bottom-hollowing";
 
 /**
  * 为 contoured footprint 派生每个独立实体的轮廓预览，供画布渲染（CONTEXT:623,625）。
@@ -44,29 +40,6 @@ function buildContouredGroupOutlines(
     }
   });
   return previews.length > 0 ? previews : null;
-}
-
-function buildBottomHollowingDisplay(
-  params: CustomLayoutParams,
-  contouredState: ContouredFootprintState<ConstructedContouredFootprint>,
-): CustomBottomHollowingDisplay | null {
-  if (!params.bottomHollowing?.enabled) return null;
-  // 二维叠层使用与建模相同的构造中心，但只计算必要结构。
-  const plan = planCustomTrayConstruction(params, contouredState);
-  const display = buildCustomBottomHollowingDisplay({
-    params,
-    centerX: plan.centerX,
-    centerY: plan.centerY,
-  });
-  // 画布使用用户坐标（原点在托盘左下角），把构造中心加回去。
-  return {
-    ...display,
-    slots: display.slots.map((slot) => ({
-      ...slot,
-      centerX: slot.centerX + plan.centerX,
-      centerY: slot.centerY + plan.centerY,
-    })),
-  };
 }
 
 export function buildCustomLayoutEditorViewportModel(
@@ -114,7 +87,10 @@ export function buildCustomLayoutEditorViewportModel(
               : contoured?.diagnostics.map((diagnostic) => diagnostic.message),
           }
         : {}),
-      bottomHollowing: buildBottomHollowingDisplay(params, contouredState),
+      // 画布使用用户坐标，结构校验由自定义布局 Hook 提供。
+      bottomHollowing: params.bottomHollowing?.enabled
+        ? buildCustomBottomHollowingDisplay({ params, centerX: 0, centerY: 0 })
+        : null,
     },
     interactions: {},
   };

@@ -82,6 +82,17 @@ function bottomHollowing(overrides: {
   } as typeof custom;
 }
 
+it("STEP 构造拒绝被固定底板边缘截断的镂空槽位", () => {
+  const params = bottomHollowing({
+    slots: [createFreeSlotInstance({ id: "a", x: 40, y: 40, width: 40 })],
+    magnets: [],
+  });
+  expect(() => prepareStepConstruction({ mode: "custom", params })).not.toThrow();
+  expect(() => prepareStepConstruction({
+    mode: "custom", params: { ...params, trayWidth: 50 },
+  })).toThrow(/底板边界/);
+});
+
 describe("真实内核 STEP 往返", () => {
   beforeAll(async () => { await loadStepKernel(); }, 15000);
 
