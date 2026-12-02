@@ -8,6 +8,23 @@ import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 
 describe("Model Geometry Fingerprint", () => {
+  it("底盘生成的活动磁铁孔位置变化会使几何指纹失效", () => {
+    const fingerprint = (offsetX: number, enabled: boolean) => createModelGeometryFingerprint(
+      captureModeParamSnapshot("base-converter", {
+        ...BASE_CONVERTER_DEFAULTS,
+        magnetPostHolesEnabled: enabled,
+        magnetPostHoles: {
+          schemaVersion: 1,
+          defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX, offsetY: 0 }] },
+          overridesByTargetId: {},
+        },
+      }),
+    );
+    expect(fingerprint(1, true)).not.toBe(fingerprint(2, true));
+    expect(fingerprint(1, false)).toBe(fingerprint(2, false));
+    expect(fingerprint(1, false)).not.toBe(fingerprint(1, true));
+  });
+
   it("does not capture the Active Stepped Group as persisted params", () => {
     const snapshot = captureModeParamSnapshot("stepped", STEPPED_LAYOUT_DEFAULTS);
 

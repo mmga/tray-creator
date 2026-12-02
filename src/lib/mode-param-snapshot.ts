@@ -101,9 +101,12 @@ export function createModelGeometryFingerprint<M extends AppMode>(
   const geometrySnapshot = snapshot.mode === "base-converter"
     ? {
         mode: snapshot.mode,
-        params: projectBaseConverterGeometryParams(
-          snapshot.params as BaseConverterParams,
-        ),
+        params: {
+          ...projectBaseConverterGeometryParams(snapshot.params as BaseConverterParams),
+          magnetPostHoles: (snapshot.params as BaseConverterParams).magnetPostHolesEnabled
+            ? (snapshot.params as BaseConverterParams).magnetPostHoles
+            : undefined,
+        },
       }
     : snapshot;
   return JSON.stringify(canonicalizeFingerprintValue(geometrySnapshot));
