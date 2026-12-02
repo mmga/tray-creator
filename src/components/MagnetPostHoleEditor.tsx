@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
@@ -10,19 +10,34 @@ import { randomIdFactory } from "@/lib/id-factory";
 import {
   readMagnetHolePatternLibrary, writeMagnetHolePatternLibrary,
 } from "@/lib/magnet-hole-pattern-library";
-import { validateMagnetPattern } from "@/lib/magnet-post-hole-layout";
-import type { MagnetPatternSnapshot } from "@/types/magnet-post-hole";
+import { MAGNET_POST_HOLE_MIN_SIDE_WALL, resolveMagnetPatternHoles, validateMagnetPattern } from "@/lib/magnet-post-hole-layout";
+import type { MagnetHoleDefinition, MagnetPatternSnapshot } from "@/types/magnet-post-hole";
+import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+
+export interface MagnetHoleReference {
+  shape: "circle" | "ellipse" | "rectangle";
+  width: number;
+  height: number;
+  outerOffset?: number;
+  profileExponent?: number;
+}
 
 export interface MagnetPostHoleEditorProps {
   initialPattern?: MagnetPatternSnapshot;
+  targetReference?: MagnetHoleReference;
   onClose: () => void;
   apply?: (pattern: MagnetPatternSnapshot) => string | undefined;
 }
 
 const emptyPattern: MagnetPatternSnapshot = { diameter: 5, depth: 2, holes: [] };
+const references = {
+  circle: { shape: "circle", width: 40, height: 40 },
+  ellipse: { shape: "ellipse", width: 75, height: 43.2 },
+  rectangle: { shape: "rectangle", width: 50, height: 30 },
+} satisfies Record<string, MagnetHoleReference>;
 
 /** 编辑稿和样式库独立于模型。模式只通过应用回调接收已确认的样式。 */
-export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, onClose, apply }: MagnetPostHoleEditorProps) {
+export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, targetReference, onClose, apply }: MagnetPostHoleEditorProps) {
   const [draft, setDraft] = useState(initialPattern);
   const [library, setLibrary] = useState(() => {
     try { return readMagnetHolePatternLibrary(window.localStorage); }
@@ -32,7 +47,76 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, on
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState("");
   const [opener] = useState(() => document.activeElement);
-  const valid = !validateMagnetPattern(draft);
+  const [referenceKey, setReferenceKey] = useState<keyof typeof references>("circle");
+  const [activeHoleId, setActiveHoleId] = useState<string | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ id: number; hole: MagnetHoleDefinition; x: number; y: number } | null>(null);
+  const reference = targetReference ?? references[referenceKey];
+  const holes = resolveMagnetPatternHoles(draft);
+  const overlaps = holes.some((hole, index) => holes.slice(index + 1).some((other) =>
+    Math.hypot(hole.offsetX - other.offsetX, hole.offsetY - other.offsetY) <
+      (hole.diameter + other.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
+  const valid = !validateMagnetPattern(draft) && !overlaps;
+  const activeHole = draft.holes.find(({ id }) => id === activeHoleId);
+  const padding = 8;
+  const { width, height } = reference;
+  const outline = reference.shape === "rectangle" ? null :
+    sampleSlotProfilePoints(width, height, reference.shape, "outerOffset" in reference ? reference.outerOffset ?? 0 : 0,
+      64, "profileExponent" in reference ? reference.profileExponent : 2);
+
+  function updateHole(id: string, changes: Partial<MagnetHoleDefinition>) {
+    setDraft((old) => ({ ...old, holes: old.holes.map((hole) => hole.id === id ? { ...hole, ...changes } : hole) }));
+  }
+
+  function point(event: PointerEvent) {
+    const matrix = svg.current?.getScreenCTM();
+    return matrix ? new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()) : undefined;
+  }
+
+  function startDrag(event: PointerEvent<SVGCircleElement>, hole: MagnetHoleDefinition) {
+    if (event.button !== 0 || drag.current) return;
+    setActiveHoleId(hole.id);
+    const from = point(event);
+    if (!from) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, hole, x: from.x, y: from.y };
+  }
+
+  function moveDrag(event: PointerEvent) {
+    const start = drag.current;
+    const to = point(event);
+    if (!start || start.id !== event.pointerId || !to) return;
+    updateHole(start.hole.id, {
+      offsetX: Number((start.hole.offsetX + to.x - start.x).toFixed(3)),
+      offsetY: Number((start.hole.offsetY + start.y - to.y).toFixed(3)),
+    });
+  }
+
+  function endDrag(event: PointerEvent, cancel = false) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    drag.current = null;
+    if (cancel) updateHole(start.hole.id, start.hole);
+  }
+
+  function addHole() {
+    if (validateMagnetPattern(draft)) {
+      setMessage("请先修正孔位和规格");
+      return;
+    }
+    const step = draft.diameter + MAGNET_POST_HOLE_MIN_SIDE_WALL;
+    if (!Number.isFinite(step) || step <= 0) return;
+    const candidates = draft.diameter <= Math.min(width, height) ? [0] : [];
+    for (let x = step; x + draft.diameter / 2 <= width / 2; x += step) candidates.push(x, -x);
+    const offsetX = candidates.find((x) => holes.every((hole) =>
+      Math.hypot(hole.offsetX - x, hole.offsetY) >=
+        (hole.diameter + draft.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
+    if (offsetX === undefined) { setMessage("没有自动放置位置，请调整相邻孔或参考轮廓"); return; }
+    const id = randomIdFactory.createId();
+    setDraft((old) => ({ ...old, holes: [...old.holes, { id, offsetX, offsetY: 0 }] }));
+    setActiveHoleId(id);
+    setMessage("");
+  }
 
   function selectPattern(id: string) {
     const item = library?.items.find((entry) => entry.id === id);
@@ -79,6 +163,25 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, on
         <DialogDescription>使用毫米坐标设计孔位。保存样式后可以在不同模式中复用。</DialogDescription>
         <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_2fr]">
           <section className="space-y-3">
+            {!targetReference && <label className="block text-sm">参考轮廓
+              <select className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={referenceKey}
+                onChange={(event) => setReferenceKey(event.target.value as keyof typeof references)}>
+                <option value="circle">圆形</option><option value="ellipse">椭圆</option>
+                <option value="rectangle">矩形</option>
+              </select>
+            </label>}
+            <svg ref={svg} aria-label="孔位预览" role="img" className="h-44 w-full touch-none rounded-md border bg-background"
+              viewBox={`${-width / 2 - padding} ${-height / 2 - padding} ${width + padding * 2} ${height + padding * 2}`}
+              onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={(event) => endDrag(event, true)}
+              onLostPointerCapture={(event) => endDrag(event, true)}>
+              {outline ? <polygon points={outline.map(({ x, y }) => `${x},${-y}`).join(" ")}
+                fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />
+                : <rect x={-width / 2} y={-height / 2} width={width} height={height}
+                  fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />}
+              {holes.map((hole) => <circle key={hole.id} cx={hole.offsetX} cy={-hole.offsetY} r={Math.max(0, hole.diameter / 2)}
+                fill={hole.id === activeHoleId ? "#fbce74" : "#15110e"} stroke="#fbce74" strokeWidth={0.4}
+                className="cursor-grab" onPointerDown={(event) => startDrag(event, hole)} />)}
+            </svg>
             <label className="block text-sm">样式库
               <select className="mt-1 h-9 w-full rounded-md border bg-background px-2"
                 value={selectedId} onChange={(event) => selectPattern(event.target.value)}>
@@ -111,22 +214,35 @@ export default function MagnetPostHoleEditor({ initialPattern = emptyPattern, on
                 {(["offsetX", "offsetY"] as const).map((key, axis) => {
                   const label = `孔 ${index + 1} ${axis === 0 ? "X" : "Y"}`;
                   return <label key={key} className="min-w-0 text-sm">{label}
-                    <DraftNumberInput aria-label={label} value={hole[key]}
-                      step={0.1} onValueChange={(value) => setDraft((old) => ({
-                        ...old, holes: old.holes.map((item) => item.id === hole.id ? { ...item, [key]: value } : item),
-                      }))} />
+                    <DraftNumberInput aria-label={label} value={hole[key]} onFocus={() => setActiveHoleId(hole.id)}
+                      step={0.1} onValueChange={(value) => updateHole(hole.id, { [key]: value })} />
                   </label>;
                 })}
+                <Button variant="ghost" aria-label={`选择孔 ${index + 1}`}
+                  onClick={() => setActiveHoleId(hole.id)}>规格</Button>
                 <Button variant="ghost" aria-label={`删除孔 ${index + 1}`}
                   onClick={() => setDraft((old) => ({ ...old, holes: old.holes.filter(({ id }) => id !== hole.id) }))}>删除</Button>
               </li>)}
             </ol>
-            <Button variant="outline" onClick={() => setDraft((old) => ({
-              ...old, holes: [...old.holes, { id: randomIdFactory.createId(), offsetX: 0, offsetY: 0 }],
-            }))}>添加孔</Button>
+            {activeHole && <fieldset className="grid grid-cols-2 gap-2">
+              <legend className="mb-1 text-sm">选中孔的规格</legend>
+              {(["diameter", "depth"] as const).map((key) => {
+                const label = key === "diameter" ? "单孔孔径" : "单孔孔深";
+                return <div key={key} className="space-y-1">
+                  <label className="text-sm"><input type="checkbox" className="mr-1"
+                    checked={activeHole[key] !== undefined} onChange={(event) => updateHole(activeHole.id, {
+                      [key]: event.target.checked ? draft[key] : undefined,
+                    })} />自定义{label}</label>
+                  <DraftNumberInput aria-label={label} disabled={activeHole[key] === undefined}
+                    {...MAGNET_POST_HOLE_LIMITS[key]} value={activeHole[key] ?? draft[key]}
+                    onValueChange={(value) => updateHole(activeHole.id, { [key]: value })} />
+                </div>;
+              })}
+            </fieldset>}
+            <Button variant="outline" onClick={addHole}>添加孔</Button>
           </section>
         </div>
-        {!valid && <p role="alert">孔位或尺寸无效</p>}
+        {!valid && <p role="alert">{overlaps ? "孔之间没有足够的隔墙" : "孔位或尺寸无效"}</p>}
         {message && <p role="status">{message}</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>关闭</Button>
