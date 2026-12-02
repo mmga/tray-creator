@@ -177,6 +177,11 @@ export function useCustomWorkspace({
             session={model.magnetHoleSession} apply={model.applyMagnetPostHoles}
             selectedIds={interactionState.selectedSlotIds} endEditing={cancelContinuousEdit} />
           : undefined}
+        hollowingMagnetPostHoleTool={internalMagnetHoleTools ?
+          <MagnetPostHoleWorkspaceTool hollowing snapshot={{ mode: "custom", params: persistedParams }}
+            session={model.magnetHoleSession} apply={model.applyMagnetPostHoles}
+            selectedIds={interactionState.selectedSlotIds} endEditing={cancelContinuousEdit} />
+          : undefined}
         updateParam={model.updateParam}
         onAddSlot={model.addSlot}
         isGenerating={model.isGenerating}

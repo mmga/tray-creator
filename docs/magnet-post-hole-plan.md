@@ -148,9 +148,9 @@
 - [x] 新版镂空布局由结构计划生成最终唯一孔指令，旧模型继续走历史桥。零孔十字筋和普通/镂空休眠布局保留。
 - [x] 阶梯特征图消费逐槽多孔集合，保留独立孔 ID、槽位和分组归属，按实际层体检查材料。
 - [x] 阶梯分件补强取同槽最大有效深度，检查与定位结构及其他零件的正体积交叠，整件建模独立于分件干涉。
-- [ ] 收纳按单阶托盘保存和应用，支持当前选区/当前托盘；不跨托盘串孔，不修改主体接口厚度。
+- [x] 收纳按单阶托盘保存和应用，支持当前选区或当前托盘。探针验证差异孔深及相邻托盘不受影响，接口厚度保持 6 mm。
 - [x] 网格尺寸、槽位复制/镜像/删除、阶梯编辑与收纳托盘替换维护孔位覆盖。保留相同槽位 ID 的布局，删除不存在目标并让新目标继承默认。
-- [ ] 各模式启用入口，并确保草稿、旧参数、当前零件与整套 STL 导出包含新布局。
+- [ ] 镂空、阶梯与收纳托盘已接通内部编辑入口。正式参数、草稿及伴随 STL 的新版写出随 P5 一并启用。
 
 主要文件：`custom-bottom-hollowing.ts`、`custom-bottom-hollowing-actions.ts`、`custom-layout-actions.ts`、`CanvasHollowingLayer.tsx`、`stepped-cad-feature-graph.ts`、`stepped-cad-split-partition-plan.ts`、`stepped-cad-realization.ts`、`stepped-layout-slot-actions.ts`、`stepped-layout-group-actions.ts`、`storage-stepped-base-hole.ts`、`storage-stepped-layout.ts`、`storage-stepped-layout-import.ts` 及各模式 Hook。
 

@@ -17,8 +17,10 @@ import {
   type HollowingViolation,
 } from "@/lib/custom-bottom-hollowing";
 import type { BottomHollowingStructureParam } from "@/lib/custom-bottom-hollowing-actions";
+import type { ReactNode } from "react";
 
 interface BottomHollowingConfigProps {
+  magnetPostHoleTool?: ReactNode;
   params: CustomLayoutParams;
   layout: CustomBottomHollowingLayout;
   selectedSlotIds?: readonly string[];
@@ -56,6 +58,7 @@ function violationSlotLabel(
 }
 
 export function BottomHollowingConfig({
+  magnetPostHoleTool,
   params,
   layout,
   selectedSlotIds,
@@ -71,8 +74,9 @@ export function BottomHollowingConfig({
   const config = layout.config;
   const enabled = config.enabled;
   const selection = params.slots.filter(({ id }) => selectedSlotIds?.includes(id));
-  const magnetCount = selection.reduce((count, { id }) =>
-    count + resolveSlotMagnetPlacements(config, id).length, 0);
+  const magnetCount = config.magnetPostHoles
+    ? layout.holes.filter(({ slotId }) => selectedSlotIds?.includes(slotId)).length
+    : selection.reduce((count, { id }) => count + resolveSlotMagnetPlacements(config, id).length, 0);
   const bottomWallViolation = layout.violations
     .filter((violation) => violation.code === "bottom-wall")
     .sort((left, right) => (right.suggestedBaseThickness ?? 0) - (left.suggestedBaseThickness ?? 0))[0];
@@ -89,7 +93,8 @@ export function BottomHollowingConfig({
       : {};
 
   const summary = enabled
-    ? `圈 ${config.rimWidth} / 筋 ${config.ribWidth} / 孔 ⌀${config.magnetDiameter}×${config.magnetDepth}`
+    ? `圈 ${config.rimWidth} / 筋 ${config.ribWidth} / ${config.magnetPostHoles
+      ? `孔 ${layout.magnetCount} 个` : `孔 ⌀${config.magnetDiameter}×${config.magnetDepth}`}`
     : "关闭时保留编排，沿用原底板孔位";
 
   return (
@@ -113,7 +118,7 @@ export function BottomHollowingConfig({
           className="data-[state=checked]:bg-[#8cb880]"
         />
       </div>
-      <Button type="button" variant="outline" size="sm" className="mb-2" onClick={() => onOpenPatterns(false)}>磁铁孔样式库</Button>
+      {magnetPostHoleTool === undefined && <Button type="button" variant="outline" size="sm" className="mb-2" onClick={() => onOpenPatterns(false)}>磁铁孔样式库</Button>}
       <SectionHeader
         // 开关切换时重挂载，让新开启的配置区直接展开。
         key={String(enabled)}
@@ -186,13 +191,14 @@ export function BottomHollowingConfig({
               )}
 
               <div className="space-y-2 rounded-sm border border-[#2e2a24] bg-[#1c1a16] p-3">
-                <p className="text-sm text-[#f0d8b8]">磁铁孔 ⌀{config.magnetDiameter} × {config.magnetDepth} mm</p>
+                <p className="text-sm text-[#f0d8b8]">{config.magnetPostHoles
+                  ? `磁铁桩孔 ${layout.magnetCount} 个` : `磁铁孔 ⌀${config.magnetDiameter} × ${config.magnetDepth} mm`}</p>
                 <p className="text-xs text-muted-foreground">
                   {selection.length ? `选中 ${selection.length} 个槽位 · ${magnetCount} 个孔` : "选中槽位后可编辑或套用样式"}
                 </p>
-                <Button type="button" variant="outline" size="sm" disabled={!selection.length} onClick={() => onOpenPatterns(true)}>
+                {magnetPostHoleTool ?? <Button type="button" variant="outline" size="sm" disabled={!selection.length} onClick={() => onOpenPatterns(true)}>
                   {selection.length > 1 ? "为选中槽位套用样式" : "编辑磁铁孔"}
-                </Button>
+                </Button>}
               </div>
             </>
           )}

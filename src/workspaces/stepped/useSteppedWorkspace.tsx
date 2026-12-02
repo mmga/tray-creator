@@ -9,6 +9,9 @@ import type { ModeWorkspace } from "@/workspaces/types";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import type { SteppedWorkspaceModel } from "@/hooks/useSteppedLayout";
+import { MagnetHoleTargetTool, magnetTargetsForFreeSlots } from "@/workspaces/MagnetPostHoleWorkspaceTool";
+import { migrateLegacyMagnetPostHoles } from "@/lib/magnet-post-hole-migration";
+import { prepareSteppedMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
 import { downloadParamFile } from "@/lib/param-download";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import { available, modelExportAvailability, modelGenerationAvailability, type DraftActionResult, type SteppedDraftActionAreaAdapter } from "@/workspaces/draft-action-area";
@@ -19,6 +22,7 @@ const SteppedLayoutPanel = dynamic(() =>
 });
 
 interface UseSteppedWorkspaceOptions {
+  internalMagnetHoleTools?: boolean;
   model: SteppedWorkspaceModel;
   interactionState: ModeInteractionState;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -29,6 +33,7 @@ interface UseSteppedWorkspaceOptions {
 }
 
 export function useSteppedWorkspace({
+  internalMagnetHoleTools,
   model,
   interactionState,
   onRequestParamImport,
@@ -123,6 +128,13 @@ export function useSteppedWorkspace({
   const panel = useMemo(
     () => (
       <SteppedLayoutPanel
+        magnetPostHoleTool={internalMagnetHoleTools ? <MagnetHoleTargetTool
+          targets={magnetTargetsForFreeSlots(persistedParams.slots,
+            persistedParams.magnetPostHoles ?? migrateLegacyMagnetPostHoles(persistedParams))}
+          session={model.magnetHoleSession} apply={model.applyMagnetPostHoles}
+          endEditing={model.cancelContinuousEdit} selectedIds={selectedSlotIds}
+          preview={(request) => prepareSteppedMagnetHoleApplication(persistedParams, request, model.contouredFootprintState)}
+        /> : undefined}
         params={model.params}
         effectiveDimensions={model.effectiveDimensions}
         isPreviewStale={model.isPreviewStale}
@@ -181,8 +193,9 @@ export function useSteppedWorkspace({
     [
       actions,
       activeSteppedGroupId,
+      internalMagnetHoleTools,
       model,
-      persistedParams.groups,
+      persistedParams,
       previewGroupId,
       selectedSlotIds,
       setActiveSteppedGroupId,

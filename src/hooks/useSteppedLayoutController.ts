@@ -54,8 +54,13 @@ import { useSteppedContouredFootprint } from "@/hooks/useSteppedContouredFootpri
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
+import { isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession } from "@/lib/flat-magnet-hole-application";
+import { prepareSteppedMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
+import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
 
 export interface UseSteppedLayoutControllerReturn {
+  magnetHoleSession: MagnetHoleEditSession;
+  applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   params: SteppedLayoutParams;
   persistedParams: SteppedLayoutParams;
   transactionRevision: number;
@@ -274,9 +279,14 @@ export function useSteppedLayoutController({
   const workingContouredFootprintState = contouredFootprints.working;
 
   const baseHolePlan = useMemo(
-    () => createSteppedBaseHoleConstructionPlan(persistedParams, {
-      contouredState: contouredFootprintState,
-    }),
+    () => {
+      if (persistedParams.magnetPostHoles && persistedParams.baseHoleStructure === "magnet-post-hole" &&
+          (persistedParams.footprintStyle === "rectangular" || contouredFootprintState.status === "ready")) {
+        const plan = buildSteppedCadFeatureGraph(persistedParams, contouredFootprintState).baseHolePlan;
+        if (plan) return plan;
+      }
+      return createSteppedBaseHoleConstructionPlan(persistedParams, { contouredState: contouredFootprintState });
+    },
     [contouredFootprintState, persistedParams],
   );
   const baseHoleFitViolations = baseHolePlan.violations;
@@ -290,6 +300,16 @@ export function useSteppedLayoutController({
     if (baseHoleFitBlockingReason) return Promise.resolve();
     return generatePreview();
   }, [baseHoleFitBlockingReason, generatePreview]);
+
+  const applyMagnetPostHoles = useCallback((session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
+    if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
+      return "阶梯布局已更新，请重新打开磁铁桩孔设计";
+    }
+    const result = prepareSteppedMagnetHoleApplication(paramsRef.current, request, contouredFootprintStateRef.current);
+    if (result.status === "invalid") return result.message;
+    if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    if (applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
+  }, [applyChange, paramsRef, sessionEpoch, transactionRevision]);
 
   const handleExportSTL = useCallback(() => {
     if (baseHoleFitBlockingReason) return Promise.resolve();
@@ -606,6 +626,8 @@ export function useSteppedLayoutController({
     isPreviewStale,
     baseHoleFitViolations,
     baseHolePlan,
+    magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
+    applyMagnetPostHoles,
     baseHoleFitBlockingReason,
     bridgeWarning,
     optimizationProposals,

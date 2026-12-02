@@ -20,6 +20,9 @@ import {
 import { downloadParamFile } from "@/lib/param-download";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { StorageSteppedParams } from "@/types/storage-stepped";
+import { MagnetHoleTargetTool, magnetTargetsForFreeSlots } from "@/workspaces/MagnetPostHoleWorkspaceTool";
+import { migrateLegacyMagnetPostHoles } from "@/lib/magnet-post-hole-migration";
+import { prepareStorageMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
 
 const StorageSteppedPanel = dynamic(
   () => import("@/components/StorageSteppedPanel").then((mod) => mod.StorageSteppedPanel),
@@ -29,6 +32,7 @@ const StorageSteppedPanel = dynamic(
 export type StorageSteppedWorkspaceModel = UseStorageSteppedReturn;
 
 interface UseStorageSteppedWorkspaceOptions {
+  internalMagnetHoleTools?: boolean;
   model: StorageSteppedWorkspaceModel;
   interactionState: ModeInteractionState;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -39,6 +43,7 @@ interface UseStorageSteppedWorkspaceOptions {
 }
 
 export function useStorageSteppedWorkspace({
+  internalMagnetHoleTools,
   model,
   interactionState,
   onRequestParamImport,
@@ -142,12 +147,19 @@ export function useStorageSteppedWorkspace({
   const panel = useMemo(
     () => (
       <StorageSteppedPanel
+        magnetPostHoleTool={internalMagnetHoleTools ? <MagnetHoleTargetTool key={model.currentStepIndex}
+          targets={magnetTargetsForFreeSlots(model.currentTray.slots,
+            model.currentTray.magnetPostHoles ?? migrateLegacyMagnetPostHoles(model.currentTray))}
+          session={model.magnetHoleSession} selectedIds={selectedSlotIds} endEditing={model.cancelContinuousEdit}
+          apply={(session, request) => model.applyMagnetPostHoles(model.currentStepIndex, session, request)}
+          preview={(request) => prepareStorageMagnetHoleApplication(model.persistedParams, model.currentStepIndex, request)}
+        /> : undefined}
         model={model}
         selectedSlotIds={selectedSlotIds}
         actions={actions}
       />
     ),
-    [actions, model, selectedSlotIds],
+    [actions, internalMagnetHoleTools, model, selectedSlotIds],
   );
 
   return {

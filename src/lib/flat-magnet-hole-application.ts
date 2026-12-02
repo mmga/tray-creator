@@ -6,7 +6,8 @@ import { planCustomTrayConstruction, planGridTrayConstruction } from "./flat-tra
 import {
   editMagnetHoleLayout, getMagnetPatternForTarget, validateMagnetPattern,
 } from "./magnet-post-hole-layout";
-import { migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
+import { migrateLegacyHollowingMagnetHoles, migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
+import { getBottomHollowingBlockingReason } from "./custom-bottom-hollowing";
 
 export interface ApplyFlatMagnetHoleRequest {
   targetIds: readonly string[];
@@ -14,6 +15,7 @@ export interface ApplyFlatMagnetHoleRequest {
   operation: "replace" | "append";
   updateDefault?: boolean;
   confirmActivation?: boolean;
+  hollowing?: boolean;
 }
 
 export interface MagnetHoleEditSession {
@@ -45,8 +47,9 @@ export function prepareFlatMagnetHoleApplication(
   if (snapshot.mode === "grid" && snapshot.params.basePlateOnly) {
     return { status: "invalid", message: "磁吸底板不能应用磁铁桩孔" };
   }
-  if (snapshot.mode === "custom" && snapshot.params.bottomHollowing?.enabled) {
-    return { status: "invalid", message: "当前使用底部镂空的孔位配置" };
+  const hollowing = snapshot.mode === "custom" ? snapshot.params.bottomHollowing : undefined;
+  if (Boolean(hollowing?.enabled) !== Boolean(request.hollowing)) {
+    return { status: "invalid", message: "底板结构已改变，请重新选择孔位编辑入口" };
   }
   if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "孔位或尺寸无效" };
   const ids = getFlatMagnetHoleTargetIds(snapshot);
@@ -57,10 +60,22 @@ export function prepareFlatMagnetHoleApplication(
   if (request.operation === "append" && !request.pattern.holes.length) {
     return { status: "ready", candidate: snapshot };
   }
-  const layout = editMagnetHoleLayout(params.magnetPostHoles ?? migrateLegacyMagnetPostHoles(params),
+  const currentLayout = request.hollowing && hollowing
+    ? hollowing.magnetPostHoles ?? migrateLegacyHollowingMagnetHoles(hollowing)
+    : params.magnetPostHoles ?? migrateLegacyMagnetPostHoles(params);
+  const layout = editMagnetHoleLayout(currentLayout,
     ids, request.targetIds, request.operation === "replace"
       ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
       : { kind: "append", pattern: request.pattern });
+  if (request.hollowing && hollowing && snapshot.mode === "custom") {
+    const candidate: FlatTraySnapshot = { mode: "custom", params: {
+      ...snapshot.params, bottomHollowing: { ...hollowing, magnetPostHoles: layout },
+    } };
+    const state = buildCustomContouredState(candidate.params);
+    if (state.status === "failed") return { status: "invalid", message: state.error.message };
+    const error = getBottomHollowingBlockingReason(planCustomTrayConstruction(candidate.params, state).bottomHollowing);
+    return error ? { status: "invalid", message: error } : { status: "ready", candidate };
+  }
   const activate = params.baseHoleStructure !== "magnet-post-hole" && request.pattern.holes.length > 0;
   const baseHoleStructure = activate ? "magnet-post-hole" : params.baseHoleStructure;
   const candidate: FlatTraySnapshot = snapshot.mode === "grid"

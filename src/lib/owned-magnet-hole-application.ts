@@ -1,0 +1,43 @@
+import type { BaseHoleParams } from "@/types/tray";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
+import type { ApplyFlatMagnetHoleRequest } from "./flat-magnet-hole-application";
+import { editMagnetHoleLayout, getMagnetPatternForTarget, validateMagnetPattern } from "./magnet-post-hole-layout";
+import { migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
+
+export function prepareOwnedMagnetHoleApplication<T>({
+  ids, owner, request, makeCandidate, validate,
+}: {
+  ids: readonly string[];
+  owner: Pick<BaseHoleParams, "baseHoleStructure" | "magnetPostHoles" | "magnetPostHoleDiameter" | "magnetPostHoleDepth">;
+  request: ApplyFlatMagnetHoleRequest;
+  makeCandidate: (layout: MagnetHoleLayout, activate: boolean) => T;
+  validate: (candidate: T) => string | undefined | null;
+}) {
+  const known = new Set(ids);
+  if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
+    return { status: "invalid", message: "请重新选择有效安装目标" } as const;
+  }
+  if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "磁铁孔尺寸或位置无效" } as const;
+  const selected = new Set(request.targetIds);
+  const layout = editMagnetHoleLayout(owner.magnetPostHoles ?? migrateLegacyMagnetPostHoles(owner), ids,
+    request.targetIds, request.operation === "replace"
+      ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
+      : { kind: "append", pattern: request.pattern });
+  const active = owner.baseHoleStructure === "magnet-post-hole";
+  const activate = !active && request.pattern.holes.length > 0;
+  const candidate = makeCandidate(layout, activate);
+  if (active || activate) {
+    try {
+      const error = validate(candidate);
+      if (error) return { status: "invalid", message: error } as const;
+    } catch (error) {
+      return { status: "invalid", message: error instanceof Error ? error.message : "磁铁孔不适配" } as const;
+    }
+  }
+  if (activate && !request.confirmActivation) {
+    const otherHoleCount = ids.reduce((count, id) => count +
+      (selected.has(id) ? 0 : getMagnetPatternForTarget(layout, id).holes.length), 0);
+    return { status: "confirm", otherHoleCount, replacesMagneticBaseHoles: owner.baseHoleStructure === "magnetic-base-hole" } as const;
+  }
+  return { status: "ready", candidate } as const;
+}

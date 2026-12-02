@@ -25,6 +25,8 @@ export type SteppedWorkspaceModel = Pick<
   | "params"
   | "persistedParams"
   | "transactionRevision"
+  | "magnetHoleSession"
+  | "applyMagnetPostHoles"
   | "setParams"
   | "updateParam"
   | "previewParam"

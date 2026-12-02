@@ -5,6 +5,8 @@ import type * as THREE from "three";
 import { useEditableParams } from "@/hooks/useEditableParams";
 import { useRequestSequence } from "@/hooks/useRequestSequence";
 import { useToast } from "@/hooks/useToast";
+import { isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession } from "@/lib/flat-magnet-hole-application";
+import { prepareStorageMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
 import { browserDownloadPort } from "@/lib/download-port";
 import { randomIdFactory } from "@/lib/id-factory";
 import type { IdFactory } from "@/lib/model-ports";
@@ -101,6 +103,8 @@ export interface UseStorageSteppedOptions {
 }
 
 export interface UseStorageSteppedReturn {
+  magnetHoleSession: MagnetHoleEditSession;
+  applyMagnetPostHoles: (stepIndex: number, session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   params: StorageSteppedParams;
   persistedParams: StorageSteppedParams;
   transactionRevision: number;
@@ -287,6 +291,16 @@ export function useStorageStepped(
     // 同步更新 ref，保证同一事件中紧随其后的编辑作用于新选的阶。
     currentStepRef.current = next;
     setCurrentStepIndexState(next);
+  }, [editable]);
+
+  const applyMagnetPostHoles = useCallback((stepIndex: number, session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
+    if (stepIndex !== currentStepRef.current || !isCurrentMagnetHoleEditSession(session, {
+      epoch: editable.sessionEpoch, revision: editable.transactionRevision,
+    })) return "收纳托盘已更新，请重新打开磁铁桩孔设计";
+    const result = prepareStorageMagnetHoleApplication(editable.getParams(), stepIndex, request);
+    if (result.status === "invalid") return result.message;
+    if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    if (editable.applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
   }, [editable]);
 
   /** 离散编辑：一次手势/一次点击对应一条撤销记录。 */
@@ -773,6 +787,8 @@ export function useStorageStepped(
     params,
     persistedParams,
     transactionRevision: editable.transactionRevision,
+    magnetHoleSession: { epoch: editable.sessionEpoch, revision: editable.transactionRevision },
+    applyMagnetPostHoles,
     currentStepIndex,
     currentTray,
     setCurrentStepIndex,

@@ -97,6 +97,7 @@ function continuousSliderProps(
 }
 
 interface SteppedPanelSharedProps {
+    magnetPostHoleTool?: ReactNode;
     params: SteppedLayoutParams;
     effectiveDimensions: { width: number; depth: number };
     isPreviewStale: boolean;
@@ -356,6 +357,7 @@ interface SteppedPanelBodyProps extends SteppedPanelSharedProps {
 }
 
 function SteppedPanelBody({
+    magnetPostHoleTool,
     params,
     effectiveDimensions,
     isPreviewStale,
@@ -940,6 +942,8 @@ function SteppedPanelBody({
             {splitAssemblySection}
 
             <BaseHoleConfig<SteppedLayoutParams>
+                magnetPostHoleTool={magnetPostHoleTool}
+                magnetPostHoleCount={authoritativeBaseHolePlan?.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
                 baseHoleStructure={params.baseHoleStructure}
                 magnetPostHoleDiameter={params.magnetPostHoleDiameter}
                 magnetPostHoleDepth={params.magnetPostHoleDepth}

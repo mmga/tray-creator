@@ -61,6 +61,7 @@ import type { BaseHoleStructure } from "@/types/tray";
 import type { StorageSteppedLayoutImportReport } from "@/lib/storage-stepped-layout-import";
 
 interface StorageSteppedPanelProps {
+  magnetPostHoleTool?: ReactNode;
   model: UseStorageSteppedReturn;
   selectedSlotIds: string[];
   actions: ReactNode;
@@ -96,6 +97,7 @@ const INTERFACE_SLIDERS: Array<{
 ];
 
 export function StorageSteppedPanel({
+  magnetPostHoleTool,
   model,
   selectedSlotIds,
   actions,
@@ -614,7 +616,8 @@ export function StorageSteppedPanel({
               </SelectContent>
             </Select>
           </div>
-          {baseHoleStructure === "magnet-post-hole" ? (
+          {magnetPostHoleTool ?? null}
+          {baseHoleStructure === "magnet-post-hole" && magnetPostHoleTool === undefined ? (
             <>
               <ParamSlider
                 label={STORAGE_STEPPED_LIMITS.magnetPostHoleDiameter.label}

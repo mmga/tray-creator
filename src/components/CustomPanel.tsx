@@ -60,6 +60,7 @@ import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing"
 // ── Props ──────────────────────────────
 
 interface CustomPanelProps {
+  hollowingMagnetPostHoleTool?: ReactNode;
   magnetPostHoleTool?: ReactNode;
   params: CustomLayoutParams;
   effectiveDimensions: { width: number; depth: number };
@@ -106,6 +107,7 @@ function getEllipseSlotConfig(preset: EllipsePreset): EllipseSlotConfig {
 }
 
 export default function CustomPanel({
+  hollowingMagnetPostHoleTool,
   params,
   effectiveDimensions,
   updateParam,
@@ -504,6 +506,7 @@ export default function CustomPanel({
       {bottomHollowingLayout && onSetBottomHollowingEnabled &&
         onUpdateBottomHollowingParam && onOpenMagnetPatterns ? (
         <BottomHollowingConfig
+          magnetPostHoleTool={hollowingMagnetPostHoleTool}
           params={params}
           layout={bottomHollowingLayout}
           selectedSlotIds={selectedSlotIds}

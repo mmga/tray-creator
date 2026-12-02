@@ -27,7 +27,7 @@ export interface MagnetPostHoleEditorProps {
   initialPattern?: MagnetPatternSnapshot;
   targetReference?: MagnetHoleReference;
   targets?: readonly { id: string; label: string; pattern: MagnetPatternSnapshot; reference: MagnetHoleReference;
-    row?: number; column?: number }[];
+    row?: number; column?: number; groupId?: string }[];
   preselectedTargetIds?: readonly string[];
   onClose: () => void;
   apply?: (pattern: MagnetPatternSnapshot, selection: Omit<ApplyFlatMagnetHoleRequest, "pattern">) => string | undefined;
@@ -270,6 +270,8 @@ export default function MagnetPostHoleEditor({
                   onClick={() => changeTargetIds(targets.filter((target) => target.row === activeTarget.row).map(({ id }) => id))}>整行</Button>}
                 {activeTarget.column !== undefined && <Button variant="outline"
                   onClick={() => changeTargetIds(targets.filter((target) => target.column === activeTarget.column).map(({ id }) => id))}>整列</Button>}
+                {activeTarget.groupId && <Button variant="outline"
+                  onClick={() => changeTargetIds(targets.filter((target) => target.groupId === activeTarget.groupId).map(({ id }) => id))}>整个分组</Button>}
                 <Button variant="outline" onClick={() => {
                   setDraft(activeTarget.pattern); setPatternExplicit(true); setConfirmActivation(false);
                 }}>以预览槽位为样式</Button>

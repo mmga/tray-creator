@@ -180,6 +180,7 @@ export function useModeEditor(
       requestDraftLoad("base-converter", draftId),
   });
   const steppedWorkspace = useSteppedWorkspace({
+    internalMagnetHoleTools,
     model: steppedModel,
     interactionState: steppedInteractionState,
     onRequestParamImport: requestParamImport,
@@ -187,6 +188,7 @@ export function useModeEditor(
     onRequestDraftLoad: (draftId) => requestDraftLoad("stepped", draftId),
   });
   const storageSteppedWorkspace = useStorageSteppedWorkspace({
+    internalMagnetHoleTools,
     model: storageSteppedModel,
     interactionState: storageSteppedInteractionState,
     onRequestParamImport: requestParamImport,
