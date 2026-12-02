@@ -149,8 +149,8 @@ export default function LayoutCanvas({
     magnetId: string;
     originX: number;
     originY: number;
-    slotX: number;
-    slotY: number;
+    initialOffsetX: number;
+    initialOffsetY: number;
     rotation: number;
   } | null>(null);
 
@@ -618,8 +618,8 @@ export default function LayoutCanvas({
       magnetId,
       originX: userPoint.x,
       originY: userPoint.y,
-      slotX: slot.x,
-      slotY: slot.y,
+      initialOffsetX: magnet.x,
+      initialOffsetY: magnet.y,
       rotation: slot.rotation || 0,
     };
   };
@@ -708,7 +708,7 @@ export default function LayoutCanvas({
         const userPoint = userPointFromClient(event.clientX, event.clientY);
         const drag = magnetDragRef.current;
         if (!userPoint) return;
-        // 屏幕像素差先逆旋转回槽位局部坐标，再写回偏移。
+        // 将鼠标位移转换成槽位局部坐标，再叠加到原孔位偏移。
         const radians = (drag.rotation * Math.PI) / 180;
         const cos = Math.cos(radians);
         const sin = Math.sin(radians);
@@ -717,8 +717,8 @@ export default function LayoutCanvas({
         magnetEditing.updateOffset(
           drag.slotId,
           drag.magnetId,
-          worldDx * cos + worldDy * sin,
-          -worldDx * sin + worldDy * cos,
+          drag.initialOffsetX + worldDx * cos + worldDy * sin,
+          drag.initialOffsetY - worldDx * sin + worldDy * cos,
         );
         return;
       }

@@ -432,6 +432,27 @@ function TestLayoutCanvas({
   );
 }
 
+function mockSvgCoordinates(svg: SVGSVGElement) {
+  Object.defineProperties(svg, {
+    getScreenCTM: {
+      configurable: true,
+      writable: true,
+      value: () => ({ a: 1, inverse() { return this; } }),
+    },
+    createSVGPoint: {
+      configurable: true,
+      writable: true,
+      value: () => ({
+        x: 0,
+        y: 0,
+        matrixTransform() {
+          return { x: this.x, y: this.y };
+        },
+      }),
+    },
+  });
+}
+
 describe("LayoutCanvas", { timeout: 15000 }, () => {
   beforeEach(() => {
     actionPanelResizeState.actionPanelWidth = 200;
@@ -451,31 +472,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
     resetZoomMock.mockReset();
     useCanvasKeyboardMock.mockReset();
 
-    Object.defineProperty(SVGSVGElement.prototype, "getScreenCTM", {
-      configurable: true,
-      writable: true,
-      value() {
-        return {
-          a: 1,
-          inverse() {
-            return this;
-          },
-        };
-      },
-    });
-    Object.defineProperty(SVGSVGElement.prototype, "createSVGPoint", {
-      configurable: true,
-      writable: true,
-      value() {
-        return {
-          x: 0,
-          y: 0,
-          matrixTransform() {
-            return { x: this.x, y: this.y };
-          },
-        };
-      },
-    });
+    mockSvgCoordinates(SVGSVGElement.prototype);
 
     Object.defineProperty(Element.prototype, "setPointerCapture", {
       configurable: true,
@@ -1564,7 +1561,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
 });
 
 describe("LayoutCanvas 底部镂空磁铁编辑", () => {
-  function createHollowingDisplay() {
+  function createHollowingDisplay(rotation = 0) {
     return {
       enabled: true,
       slots: [{
@@ -1572,7 +1569,7 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
         index: 0,
         centerX: 100,
         centerY: 120,
-        rotation: 0,
+        rotation,
         outline: [
           { x: -12.5, y: -12.5 },
           { x: 12.5, y: -12.5 },
@@ -1586,25 +1583,32 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
           { x: -10.5, y: 10.5 },
         ],
         ribs: [],
-        seats: [{ magnetId: "magnet-1", x: 4, y: 0, radius: 3.5 }],
+        seats: [{ magnetId: "magnet-1", x: 4, y: 2, radius: 3.5 }],
       }],
     };
   }
 
-  it("孔位命中优先于所属槽位拖动，并只在事务提交时产生一条记录", () => {
+  it.each([
+    { rotation: 0, startX: 104, startY: 138, expectedX: 9, expectedY: -1 },
+    { rotation: 90, startX: 98, startY: 136, expectedX: 1, expectedY: -3 },
+  ])("拖动旋转 $rotation 度的槽位时从孔位原偏移移动", ({
+    rotation, startX, startY, expectedX, expectedY,
+  }) => {
     const updateOffset = vi.fn();
     const commitOffset = vi.fn();
     const selectMagnet = vi.fn();
     const onUpdateSlot = vi.fn();
     const onSaveSnapshot = vi.fn();
+    const params = createCustomParams();
+    params.slots[0].rotation = rotation;
 
     const { container } = render(
       <TestLayoutCanvas
-        params={createCustomParams()}
+        params={params}
         onUpdateSlot={onUpdateSlot}
         onRemoveSlot={vi.fn()}
         onSaveSnapshot={onSaveSnapshot}
-        bottomHollowing={createHollowingDisplay()}
+        bottomHollowing={createHollowingDisplay(rotation)}
         magnetEditing={{
           selected: null,
           updateOffset,
@@ -1615,26 +1619,30 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
       />,
     );
 
+    const svg = container.querySelector("svg")!;
+    mockSvgCoordinates(svg);
     const hit = container.querySelector("[data-magnet-id='magnet-1']")!;
     fireEvent.pointerDown(hit, {
       pointerId: 1,
       pointerType: "mouse",
-      clientX: 104,
-      clientY: 140,
+      clientX: startX,
+      clientY: startY,
     });
     expect(selectMagnet).toHaveBeenCalledWith({ slotId: "slot-1", magnetId: "magnet-1" });
     expect(onSaveSnapshot).toHaveBeenCalledTimes(1);
     expect(onUpdateSlot).not.toHaveBeenCalled();
 
-    fireEvent.pointerMove(container.querySelector("svg")!, {
+    fireEvent.pointerMove(svg, {
       pointerId: 1,
-      clientX: 109,
-      clientY: 143,
+      clientX: startX + 5,
+      clientY: startY + 3,
     });
-    // 屏幕像素差逆旋转后写回局部偏移
-    expect(updateOffset).toHaveBeenLastCalledWith("slot-1", "magnet-1", 5, -3);
+    const [slotId, magnetId, offsetX, offsetY] = updateOffset.mock.lastCall!;
+    expect([slotId, magnetId]).toEqual(["slot-1", "magnet-1"]);
+    expect(offsetX).toBeCloseTo(expectedX);
+    expect(offsetY).toBeCloseTo(expectedY);
 
-    fireEvent.pointerUp(container.querySelector("svg")!, { pointerId: 1 });
+    fireEvent.pointerUp(svg, { pointerId: 1 });
     expect(onUpdateSlot).not.toHaveBeenCalled();
   });
 
