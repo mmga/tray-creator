@@ -17,6 +17,32 @@ import { createBaseConverterModel } from "@/lib/base-converter-model";
 import { getBaseConverterSTLFilename } from "@/lib/base-converter-model-service";
 
 describe("base converter model", () => {
+  it("转换凹槽支持偏心磁铁孔，空心顶板与六边贯穿孔按实际材料拒绝", () => {
+    const layout = {
+      schemaVersion: 1 as const,
+      defaultPattern: { diameter: 4, depth: 0.5, holes: [{ id: "center", offsetX: 0, offsetY: 0 }] },
+      overridesByTargetId: { conversion: { diameter: 4, depth: 2, holes: [
+        { id: "left", offsetX: -4, offsetY: 0 },
+        { id: "right", offsetX: 4, offsetY: 0, depth: 1 },
+      ] } },
+    };
+    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3,
+      magnetPostHoles: layout, magnetPostHolesEnabled: true };
+    const solid = createBaseConverterModel({ ...params, magnetPostHolesEnabled: false });
+    const converted = createBaseConverterModel(params);
+    expect(measurements.measureBoundingBox(converted)).toEqual(measurements.measureBoundingBox(solid));
+    expect(measurements.measureVolume(solid) - measurements.measureVolume(converted)).toBeGreaterThan(36);
+    const probe = (x: number, z: number) => measurements.measureVolume(booleans.intersect(
+      converted, primitives.cuboid({ center: [x, 0, z], size: [0.2, 0.2, 0.02] }),
+    ));
+    expect(probe(-4, 1.5)).toBeLessThan(1e-6);
+    expect(probe(4, 1.5)).toBeGreaterThan(0.0007);
+    expect(() => createBaseConverterModel({ ...params, generationKind: "plain" })).toThrow("底壁");
+    expect(() => createBaseConverterModel({
+      ...params, generationKind: "push-fit",
+      pushFitHexHole: { ...params.pushFitHexHole, offsetX: 0, offsetY: 0 },
+    })).toThrow("六边贯穿孔");
+  });
   it.each(ROUND_BASE_STANDARDS)(
     "leaves the center of the $name underside open",
     (standard) => {

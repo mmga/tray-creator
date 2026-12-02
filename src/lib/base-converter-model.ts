@@ -3,6 +3,7 @@ import {
   extrusions,
   geometries,
   primitives,
+  measurements,
   transforms,
   maths,
 } from "@jscad/modeling";
@@ -16,16 +17,19 @@ import {
 import { sampleConversionTargetProfile } from "@/lib/base-converter-profile";
 import {
   createRoundBaseBody,
-  createRoundBaseOuterBody,
+  createRoundBaseOuterBody, getRoundBaseTopDiameter,
   ROUND_BASE_SHELL_THICKNESS,
 } from "@/lib/round-base-profile";
-import { createSquareBaseBody } from "@/lib/square-base-profile";
+import { createSquareBaseBody, getSquareBaseTopDimensions } from "@/lib/square-base-profile";
 import {
   createPushFitHexHoleVertices,
   createPushFitHexWallOuterVertices,
   PUSH_FIT_WALL_BOTTOM_CLEARANCE,
 } from "@/lib/push-fit-hex-hole";
 import type { BaseConverterParams } from "@/types/custom-tray";
+import { createProjectedMagnetPostHolePlan } from "@/lib/base-hole-construction-plan";
+import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
+import { subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
 
 const { intersect, subtract, union } = booleans;
 const { extrudeFromSlices, extrudeLinear, slice } = extrusions;
@@ -73,12 +77,70 @@ function createConverterBody(
   );
 }
 
+function createRecessProfile(resolved: ReturnType<typeof resolveBaseConverterGeometry>): Geom2 {
+  const { source, recess } = resolved;
+  return source.shape === "circle"
+    ? ellipse({ radius: [recess.width / 2, recess.depth / 2], segments: RENDER_CONFIG.cylinderSegments })
+    : roundedRectangle({ size: [recess.width, recess.depth], roundRadius: recess.cornerRadius,
+      segments: RENDER_CONFIG.cornerSegments });
+}
+
+export function getBaseConverterMagnetTarget(params: BaseConverterParams) {
+  if (params.generationKind === "conversion") {
+    const geometry = resolveBaseConverterGeometry(params);
+    return {
+      id: "conversion", floorHeight: geometry.params.floorThickness,
+      shape: geometry.source.shape,
+      width: geometry.recess.width, height: geometry.recess.depth, profile: createRecessProfile(geometry),
+    };
+  }
+  if (params.generationKind === "plain" && params.plainBaseShape === "square") {
+    const top = getSquareBaseTopDimensions(params.squareBaseSnapshot);
+    return { id: "plain-square", floorHeight: params.squareBaseSnapshot.height,
+      shape: "rectangle" as const, width: top.width, height: top.depth,
+      profile: roundedRectangle({ size: [top.width, top.depth], roundRadius: top.cornerRadius,
+        segments: RENDER_CONFIG.cornerSegments }) };
+  }
+  const width = getRoundBaseTopDiameter(params.roundBaseSnapshot);
+  return { id: params.generationKind === "push-fit" ? "push-fit" : "plain-circle",
+    floorHeight: params.roundBaseSnapshot.height, shape: "circle" as const, width, height: width,
+    profile: ellipse({ radius: [width / 2, width / 2], segments: RENDER_CONFIG.cylinderSegments }) };
+}
+
 export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
   const validationError = validateBaseConverterParams(params);
   if (validationError) {
     throw new Error(validationError);
   }
   const normalized = normalizeBaseConverterParams(params);
+  const body = createBaseConverterBodyWithoutMagnetHoles(normalized);
+  const layout = params.magnetPostHolesEnabled ? params.magnetPostHoles : undefined;
+  if (!layout) return body;
+  const target = getBaseConverterMagnetTarget(normalized);
+  const edges = geom2.toSides(target.profile).map(([[ax, ay], [bx, by]]) =>
+    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
+  const containsMaterial = (x: number, y: number, radius: number, bottom: number, top: number) => {
+    const height = top - bottom;
+    if (bottom < -1e-6 || height <= 0) return false;
+    const probe = translate([x, y, bottom + height / 2],
+      primitives.cylinder({ radius, height, segments: RENDER_CONFIG.cylinderSegments }));
+    const expected = measurements.measureVolume(probe);
+    const material = Math.abs(measurements.measureVolume(intersect(body, probe)));
+    return material >= expected - Math.max(1e-6, expected * 1e-5);
+  };
+  const plan = createProjectedMagnetPostHolePlan(layout, "base-converter", [{
+    id: target.id, partId: target.id, x: 0, y: 0, floorHeight: target.floorHeight,
+    containsMaterial,
+    containsOpening: (x, y, radius) => circleFitsMaterialEdges(edges, x, y, radius) &&
+      containsMaterial(x, y, radius, target.floorHeight - 0.05, target.floorHeight),
+  }]);
+  if (normalized.generationKind === "push-fit" && plan.violations.some(({ code }) => code === "opening")) {
+    throw new Error("磁铁桩孔孔口超出顶面或与六边贯穿孔冲突");
+  }
+  return subtractBaseHoleConstructionPlan(body, plan);
+}
+
+function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterParams): Geom3 {
   if (normalized.generationKind !== "conversion") {
     if (
       normalized.generationKind === "plain"
@@ -123,28 +185,18 @@ export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
     );
     return subtract(union(body, clippedWall), holeCut);
   }
+  const resolved = resolveBaseConverterGeometry(normalized);
   const {
     params: conversionParams,
-    source,
     target,
-    recess,
     totalHeight,
-  } = resolveBaseConverterGeometry(normalized);
+  } = resolved;
   const body = createConverterBody(
     target,
     totalHeight,
     conversionParams.sideBevelWidth,
   );
-  const recessProfile = source.shape === "circle"
-    ? ellipse({
-        radius: [recess.width / 2, recess.depth / 2],
-        segments: RENDER_CONFIG.cylinderSegments,
-      })
-    : roundedRectangle({
-        size: [recess.width, recess.depth],
-        roundRadius: recess.cornerRadius,
-        segments: RENDER_CONFIG.cornerSegments,
-      });
+  const recessProfile = createRecessProfile(resolved);
   const recessCut = translate(
     [0, 0, conversionParams.floorThickness],
     extrudeLinear(
