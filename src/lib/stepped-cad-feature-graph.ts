@@ -19,6 +19,8 @@ import {
   getSteppedGroupMinBottomHeight,
 } from "@/lib/stepped-base-hole";
 import type { BaseHolePresetKey } from "@/types/tray";
+import { createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
+import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
 
 const { union } = booleans;
 const { geom2 } = geometries;
@@ -170,6 +172,7 @@ export interface SteppedCadBaseHoleFeature {
 
 export interface SteppedCadMagnetPostHoleFeature {
   id: string;
+  slotId?: string;
   groupId: string;
   cx: number;
   cy: number;
@@ -187,6 +190,7 @@ export interface SteppedCadFeatureGraph {
   slotHoles: SteppedCadSlotHoleFeature[];
   baseHoles: SteppedCadBaseHoleFeature[];
   magnetPostHoles: SteppedCadMagnetPostHoleFeature[];
+  baseHolePlan?: BaseHoleConstructionPlan;
 }
 
 export interface SteppedCadFootprintPlan {
@@ -607,10 +611,32 @@ export function buildSteppedCadFeatureGraph(
     };
   });
 
-  const baseHolePlan = createSteppedBaseHoleConstructionPlan(params, {
-    contouredState,
-  });
-  if (baseHolePlan.blocked) {
+  const layout = params.baseHoleStructure === "magnet-post-hole" ? params.magnetPostHoles : undefined;
+  const toEdges = (shape: Geom2) => geom2.toSides(shape).map(([[ax, ay], [bx, by]]) =>
+    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
+  const layers = layout ? footprintPlan.layers.map((layer) => ({ ...layer, edges: toEdges(layer.footprint) })) : [];
+  const baseHolePlan = layout ? createProjectedMagnetPostHolePlan(layout, "stepped", slotHoles.map((slot) => {
+    const edges = toEdges(slot.profile);
+    const angle = slot.rotation * Math.PI / 180;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    return {
+      id: slot.id, x: slot.cx, y: slot.cy, rotation: slot.rotation,
+      floorHeight: slot.topHeight - slot.depth, partId: "stepped",
+      containsOpening: (x, y, radius) => circleFitsMaterialEdges(edges,
+        (x - slot.cx) * cos + (y - slot.cy) * sin, -(x - slot.cx) * sin + (y - slot.cy) * cos, radius),
+      containsMaterial: (x, y, radius, bottom, top) => {
+        let covered = bottom;
+        for (const layer of layers) {
+          if (layer.toHeight <= bottom + 1e-6 || layer.fromHeight >= top - 1e-6) continue;
+          if (layer.fromHeight > covered + 1e-6 || !circleFitsMaterialEdges(layer.edges, x, y, radius)) return false;
+          covered = Math.max(covered, layer.toHeight);
+        }
+        return covered >= top - 1e-6;
+      },
+    };
+  })) : createSteppedBaseHoleConstructionPlan(params, { contouredState });
+  if (baseHolePlan.blocked && !layout) {
     throw new Error(
       baseHolePlan.violations[0]?.message ?? "底板孔位不适配",
     );
@@ -645,10 +671,16 @@ export function buildSteppedCadFeatureGraph(
       : [];
   });
 
+  const slotGroupById = new Map(slots.map((slot) => [slot.slot.id, slot.groupId]));
   return {
     ...footprintPlan,
     slotHoles,
     baseHoles,
-    magnetPostHoles,
+    magnetPostHoles: layout ? baseHolePlan.instructions.flatMap((hole) => {
+      if (!("holeId" in hole)) return [];
+      return [{ id: hole.holeId, slotId: hole.slotId, groupId: slotGroupById.get(hole.slotId)!,
+        cx: hole.x, cy: hole.y, topHeight: hole.top, diameter: hole.diameter, depth: hole.depth }];
+    }) : magnetPostHoles,
+    ...(layout ? { baseHolePlan } : {}),
   };
 }

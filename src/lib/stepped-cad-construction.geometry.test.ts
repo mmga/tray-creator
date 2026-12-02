@@ -290,6 +290,32 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(postModel)).toBeLessThan(measureVolume(plainModel));
   });
 
+  it("阶梯特征图保留同槽两孔及各层实际安装面", () => {
+    const base = createParams();
+    const primary = base.slots[0];
+    const params: SteppedLayoutParams = {
+      ...base, baseHoleStructure: "magnet-post-hole",
+      groups: base.groups.map((group, index) => ({ ...group, bottomHeight: 8 + 4 * index })),
+      magnetPostHoles: {
+        schemaVersion: 1,
+        defaultPattern: { diameter: 5, depth: 2, holes: [] },
+        overridesByTargetId: { [primary.id]: { diameter: 4, depth: 1, holes: [
+          { id: "left", offsetX: -5, offsetY: 0 },
+          { id: "right", offsetX: 5, offsetY: 0, depth: 2 },
+        ] } },
+      },
+    };
+    const graph = buildSteppedCadFeatureGraph(params);
+    expect(graph.baseHolePlan?.blocked).toBe(false);
+    expect(graph.magnetPostHoles).toMatchObject([
+      { slotId: primary.id, groupId: primary.groupId, depth: 1 },
+      { slotId: primary.id, groupId: primary.groupId, depth: 2 },
+    ]);
+    expect(graph.magnetPostHoles[0].id).not.toBe(graph.magnetPostHoles[1].id);
+    expect(graph.magnetPostHoles[0].topHeight).toBe(8 - params.holeDepth);
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+  });
+
   it("cuts magnet post holes from every owning CAD split part", () => {
     const params: SteppedLayoutParams = {
       ...createParams(),

@@ -10,15 +10,26 @@ import {
 } from "@/lib/stepped-cad-realization";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
+import { getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
 
 const INACTIVE_CONTOURED_FOOTPRINT_STATE = { status: "inactive" } as const;
+
+function checkedGraph(
+  params: Readonly<SteppedLayoutParams>,
+  contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints>,
+) {
+  const graph = buildSteppedCadFeatureGraph(params, contouredState);
+  const issue = getBaseHoleFitBlockingReason(graph.baseHolePlan?.violations ?? []);
+  if (issue) throw new Error(issue);
+  return graph;
+}
 
 export function createSteppedCadTrayModel(
   params: Readonly<SteppedLayoutParams>,
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints> =
     INACTIVE_CONTOURED_FOOTPRINT_STATE,
 ): Geom3 {
-  const graph = buildSteppedCadFeatureGraph(params, contouredState);
+  const graph = checkedGraph(params, contouredState);
   return realizeSteppedCadWhole(graph, params);
 }
 
@@ -27,7 +38,7 @@ export function createSteppedCadSplitParts(
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints> =
     INACTIVE_CONTOURED_FOOTPRINT_STATE,
 ): SteppedSplitPartResult[] {
-  const graph = buildSteppedCadFeatureGraph(params, contouredState);
+  const graph = checkedGraph(params, contouredState);
   if (graph.groups.length === 0) {
     return [];
   }

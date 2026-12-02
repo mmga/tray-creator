@@ -10,12 +10,9 @@ import type { FlatTrayGroove } from "./flat-tray-construction";
 type Point = { x: number; y: number };
 type Ring = readonly Point[];
 
-function fitsRing(rings: readonly Ring[], x: number, y: number, radius: number): boolean {
+export function circleFitsMaterialEdges(edges: readonly (readonly [Point, Point])[], x: number, y: number, radius: number): boolean {
   let inside = false;
-  for (const ring of rings) {
-    for (let index = 0; index < ring.length; index++) {
-      const a = ring[index];
-      const b = ring[(index + 1) % ring.length];
+  for (const [a, b] of edges) {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const lengthSquared = dx * dx + dy * dy;
@@ -23,9 +20,13 @@ function fitsRing(rings: readonly Ring[], x: number, y: number, radius: number):
       if ((a.y > y) !== (b.y > y) && x < a.x + dx * (y - a.y) / dy) inside = !inside;
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
       if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) < radius - 1e-6) return false;
-    }
   }
   return inside;
+}
+
+function circleFitsMaterialRings(rings: readonly Ring[], x: number, y: number, radius: number): boolean {
+  return circleFitsMaterialEdges(rings.flatMap((ring) =>
+    ring.map((a, index) => [a, ring[(index + 1) % ring.length]] as const)), x, y, radius);
 }
 
 function profileRing({ width, depth, radius }: TrayBodyProfile): Ring {
@@ -55,7 +56,7 @@ function profileMaterial(profiles: readonly TrayBodyProfile[]): MagnetPostHoleTa
   return (x, y, radius, bottom, top) =>
     bottom >= profiles[0].z - 1e-6 && top <= profiles[profiles.length - 1].z + 1e-6 &&
     [bottom, top, ...profiles.filter(({ z }) => z > bottom && z < top).map(({ z }) => z)]
-      .every((z) => fitsRing([sectionAt(z)], x, y, radius));
+      .every((z) => circleFitsMaterialRings([sectionAt(z)], x, y, radius));
 }
 
 function grooveOpening(groove: FlatTrayGroove): MagnetPostHoleTarget["containsOpening"] {
@@ -68,7 +69,7 @@ function grooveOpening(groove: FlatTrayGroove): MagnetPostHoleTarget["containsOp
   const angle = rotation * Math.PI / 180;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  return (x, y, radius) => fitsRing([ring], (x - cx) * cos + (y - cy) * sin,
+  return (x, y, radius) => circleFitsMaterialRings([ring], (x - cx) * cos + (y - cy) * sin,
     -(x - cx) * sin + (y - cy) * cos, radius);
 }
 
@@ -92,7 +93,7 @@ export function planFlatMagnetPostHoles(input: {
       containsOpening: grooveOpening(groove),
       containsMaterial: input.contoured
         ? (x, y, radius, bottom) => bottom >= -1e-6 &&
-          body !== undefined && fitsRing(body.outlines, x + centerX, y + centerY, radius)
+          body !== undefined && circleFitsMaterialRings(body.outlines, x + centerX, y + centerY, radius)
         : material,
     };
   });
