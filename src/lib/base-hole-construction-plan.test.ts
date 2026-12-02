@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createBaseHoleConstructionPlan,
   getRequiredBaseHoleSupportingThickness,
+  projectMagnetPostHoles,
   type BaseHoleProjectedSlot,
 } from "@/lib/base-hole-construction-plan";
 import type { BaseHoleParams } from "@/types/tray";
@@ -33,6 +34,21 @@ function slot(overrides: Partial<BaseHoleProjectedSlot> = {}): BaseHoleProjected
 }
 
 describe("Base-hole Construction Plan", () => {
+  it("共享布局按槽位旋转逐孔投影，保持独立规格和孔归属", () => {
+    const holes = projectMagnetPostHoles({
+      schemaVersion: 1,
+      defaultPattern: { diameter: 5, depth: 2, holes: [
+        { id: "a", offsetX: 4, offsetY: 0 },
+        { id: "b", offsetX: 0, offsetY: -2, diameter: 3, depth: 1 },
+      ] },
+      overridesByTargetId: { omitted: { diameter: 5, depth: 2, holes: [] } },
+    }, "custom", [slot({ rotation: 90, floorHeight: 5 }), slot({ id: "omitted" })]);
+    expect(holes).toMatchObject([
+      { holeId: '["custom","slot-1","a"]', targetId: "slot-1", x: 10, y: 24, diameter: 5, bottom: 3, top: 5 },
+      { holeId: '["custom","slot-1","b"]', targetId: "slot-1", x: 12, y: 20, diameter: 3, bottom: 4, top: 5 },
+    ]);
+  });
+
   it.each([[0.6, false], [0.599, true]])("磁吸孔在隔墙为 %s mm 时的阻断结果为 %s", (wall, blocked) => {
     const plan = createBaseHoleConstructionPlan(params(), [
       slot(),

@@ -12,6 +12,10 @@ import type {
   BaseHolePresetKey,
   BaseHoleStructure,
 } from "@/types/tray";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
+import {
+  createMagnetHoleKey, getMagnetPatternForTarget, resolveMagnetPatternHoles,
+} from "./magnet-post-hole-layout";
 
 export const MAGNETIC_BASE_HOLE_MIN_SIDE_WALL = 0.6;
 
@@ -25,6 +29,7 @@ export interface BaseHoleProjectedSlot {
   readonly x: number;
   readonly y: number;
   readonly floorHeight: number;
+  readonly rotation?: number;
   readonly containsExpandedHole: (radius: number) => boolean;
 }
 
@@ -58,6 +63,39 @@ export interface MagnetPostHoleCutInstruction {
   readonly depth: number;
   readonly bottom: number;
   readonly top: number;
+}
+
+export interface ProjectedMagnetPostHole extends MagnetPostHoleCutInstruction {
+  readonly holeId: string;
+  readonly targetId: string;
+  readonly ownerId: string;
+}
+
+export function projectMagnetPostHoles(
+  layout: MagnetHoleLayout,
+  ownerId: string,
+  slots: readonly Pick<BaseHoleProjectedSlot, "id" | "x" | "y" | "rotation" | "floorHeight">[],
+): ProjectedMagnetPostHole[] {
+  return slots.flatMap((slot) => {
+    const radians = (slot.rotation ?? 0) * Math.PI / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return resolveMagnetPatternHoles(getMagnetPatternForTarget(layout, slot.id))
+      .map(({ id, diameter, depth, offsetX, offsetY }) => ({
+        kind: "magnet-post-hole",
+        holeId: createMagnetHoleKey(ownerId, slot.id, id),
+        targetId: slot.id,
+        ownerId,
+        slotId: slot.id,
+        x: slot.x + cos * offsetX - sin * offsetY,
+        y: slot.y + sin * offsetX + cos * offsetY,
+        floorHeight: slot.floorHeight,
+        diameter,
+        depth,
+        bottom: slot.floorHeight - depth,
+        top: slot.floorHeight,
+      }));
+  });
 }
 
 export type BaseHoleCutInstruction =
