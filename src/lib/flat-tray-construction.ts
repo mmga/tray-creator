@@ -13,8 +13,10 @@ import { calculateCustomTrayFootprint, type CustomTrayFootprint } from "./custom
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
-import { planTrayBodyProfiles } from "./tray-body-profiles";
+import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles";
 import { RENDER_CONFIG } from "./config";
+import { planStackableBoxBody } from "./stackable-box-construction";
+import { planFlatMagnetPostHoles } from "./flat-magnet-hole-plan";
 
 export interface FlatTrayGroove {
   shape: "circle" | "rectangle" | "ellipse";
@@ -45,6 +47,8 @@ export function planGridTrayConstruction(params: TrayParams) {
     ? (rows === 1 ? "y" : "x")
     : null;
   const removeIslands = shouldRemoveGridIslands(params);
+  const layout = params.baseHoleStructure === "magnet-post-hole" ? params.magnetPostHoles : undefined;
+  const openings: { id: string; groove: FlatTrayGroove }[] = [];
   const grooves: FlatTrayGroove[] = [];
   if (!params.basePlateOnly) {
     const positionX = box.enabled
@@ -54,7 +58,8 @@ export function planGridTrayConstruction(params: TrayParams) {
       ? -contentDepth / 2 + slot.slotHeight / 2
       : -depth / 2 + bevel + boundarySpacingY + slot.slotHeight / 2;
     const length = holeDepth + 0.02;
-    const bottom = baseThickness + holeDepth / 2 + (halfAxis ? 0.01 : 0) - length / 2;
+    const bottom = layout ? baseThickness
+      : baseThickness + holeDepth / 2 + (halfAxis ? 0.01 : 0) - length / 2;
     const placement = { bottom, length, rotation: 0, outerOffset: 0 };
     if (removeIslands) {
       grooves.push({ ...placement, shape: "rectangle", cx: 0, cy: 0,
@@ -62,13 +67,22 @@ export function planGridTrayConstruction(params: TrayParams) {
     }
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < columns; col++) {
-        if (removeIslands && row > 0 && row < rows - 1 && col > 0 && col < columns - 1) continue;
-        grooves.push({ ...placement, shape: slot.shape, width: slot.slotWidth, height: slot.slotHeight,
-          cx: positionX + col * pitchX, cy: positionY + row * pitchY });
+      const groove = { ...placement, shape: slot.shape, width: slot.slotWidth, height: slot.slotHeight,
+        cx: positionX + col * pitchX, cy: positionY + row * pitchY };
+      if (layout) openings.push({ id: `grid-${row}-${col}`, groove });
+      if (!removeIslands || row === 0 || row === rows - 1 || col === 0 || col === columns - 1) grooves.push(groove);
       }
     }
   }
-  return { width, depth, height, halfAxis, box, grooves, baseHoles: createGridBaseHoleConstructionPlan(params) };
+  if (layout && params.basePlateOnly) throw new Error("磁吸底板不能应用磁铁桩孔");
+  const baseHoles = layout ? planFlatMagnetPostHoles({
+    layout, owner: "grid", openings,
+    profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
+      : halfAxis ? planTrayBodyProfiles(...planHalfTraySections(
+        width, depth, baseThickness, holeDepth, params.cornerRadius, params.sideBevelWidth, halfAxis,
+      ).base) : planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth),
+  }) : createGridBaseHoleConstructionPlan(params);
+  return { width, depth, height, halfAxis, box, grooves, baseHoles };
 }
 
 function planCustomGroove(slot: FreeSlot, centerX: number, centerY: number, bottom: number, length: number): FlatTrayGroove {
@@ -134,8 +148,16 @@ export function planCustomTrayConstruction(
     footprint.hasSlots && isBottomHollowingEnabled(params)
     ? planRectangularHollowingBaseOutline(params, width, depth, height)
     : undefined;
+  const layout = params.baseHoleStructure === "magnet-post-hole" && !isBottomHollowingEnabled(params)
+    ? params.magnetPostHoles : undefined;
   return { width, depth, height, footprintStyle: footprint.footprintStyle, box,
     centerX, centerY, grooves,
-    baseHoles: createCustomBaseHoleConstructionPlan(params, { contouredState }),
+    baseHoles: layout ? planFlatMagnetPostHoles({
+      layout, owner: "custom",
+      openings: grooves.map((groove, index) => ({ id: params.slots[index].id, groove })),
+      profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
+        : planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth),
+      contoured: contouredState.status === "ready" ? contouredState.value : undefined,
+    }) : createCustomBaseHoleConstructionPlan(params, { contouredState }),
     bottomHollowing: planCustomBottomHollowing({ params, centerX, centerY, baseOutline }) };
 }
