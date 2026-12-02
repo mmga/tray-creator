@@ -85,6 +85,11 @@ function plan(params: CustomLayoutParams) {
 }
 
 describe("底部镂空参数语义", () => {
+  it.each([[3, false], [2.999, true]])("磁铁孔深 2 mm，底板 %s mm 时的底壁违规为 %s", (baseThickness, blocked) => {
+    const params = hollowingParams([circleSlot("a", 100, 100)], { magnetDepth: 2 });
+    expect(plan({ ...params, baseThickness }).violations.some(({ code }) => code === "bottom-wall")).toBe(blocked);
+  });
+
   it("缺键表示未初始化，空数组表示用户明确不要磁铁槽", () => {
     const config = createDefaultBottomHollowingParams();
     expect(resolveSlotMagnetPlacements(config, "slot-a")).toEqual([

@@ -33,6 +33,15 @@ function slot(overrides: Partial<BaseHoleProjectedSlot> = {}): BaseHoleProjected
 }
 
 describe("Base-hole Construction Plan", () => {
+  it.each([[0.6, false], [0.599, true]])("磁吸孔在隔墙为 %s mm 时的阻断结果为 %s", (wall, blocked) => {
+    const plan = createBaseHoleConstructionPlan(params(), [
+      slot(),
+      slot({ id: "slot-2", x: 10 + 25.2 + wall }),
+    ]);
+    expect(plan.instructions.map((hole) => hole.diameter)).toEqual([25.2, 25.2]);
+    expect(plan.blocked).toBe(blocked);
+  });
+
   it("为每个投影槽位生成不可变语义的磁吸孔切割指令", () => {
     const plan = createBaseHoleConstructionPlan(params(), [
       slot(),
