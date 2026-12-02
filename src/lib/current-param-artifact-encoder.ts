@@ -1,4 +1,5 @@
 import type { AppMode } from "@/types/custom-tray";
+import { containsMagnetHoleLayoutFields } from "@/lib/magnet-post-hole-layout";
 import type {
   ModeParamSnapshot,
   ParamsByMode,
@@ -26,6 +27,9 @@ function precisionReplacer(_key: string, value: unknown) {
 export function buildCurrentParamArtifact<M extends AppMode>(
   snapshot: ModeParamSnapshot<M>,
 ): CurrentParamArtifact<M> {
+  if (containsMagnetHoleLayoutFields(snapshot.params)) {
+    throw new Error("当前格式无法保存新版磁铁桩孔布局");
+  }
   return { version: CURRENT_PARAM_ARTIFACT_VERSION, mode: snapshot.mode, params: omitRetiredFields(snapshot.params) };
 }
 

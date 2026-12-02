@@ -15,6 +15,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+export function containsMagnetHoleLayoutFields(params: unknown): boolean {
+  if (!isRecord(params)) return false;
+  const hasLayout = (value: unknown) => isRecord(value) && value.magnetPostHoles !== undefined;
+  return hasLayout(params) || params.magnetPostHolesEnabled !== undefined ||
+    hasLayout(params.bottomHollowing) || (Array.isArray(params.trays) && params.trays.some(hasLayout));
+}
+
 function isSize(value: unknown, key: keyof typeof MAGNET_POST_HOLE_LIMITS): boolean {
   const { min, max } = MAGNET_POST_HOLE_LIMITS[key];
   return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;

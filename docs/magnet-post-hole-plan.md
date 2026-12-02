@@ -95,7 +95,7 @@
 - [x] 内部参数入口兼容读 version 1/2、编码 version 2。草稿内层复用公共产物类型，原索引和记录事务继续使用当前正式格式。
 - [x] 新版参数内部往返保留完整几何精度，底盘生成的活动桩孔变化参与缓存指纹。
 - [x] 在新版样式库存储模块实现 v1 → v2 迁移，验证空库、损坏、存储失败、版本冲突和确定性 ID。
-- [ ] 在功能未完整接通前不让正式入口保存含未被建模端消费的新数据；阶段可构建且旧流程可用。
+- [x] 正式 v1 参数和草稿共用编码守卫，不能保存新版布局；旧包装或裸参数混入新版布局时明确拒绝。内部 v2 往返和旧流程分别验证。
 
 主要文件：`src/types/tray.ts`、`src/types/custom-tray.ts`、`src/types/storage-stepped.ts`、拟新增 `src/types/magnet-post-hole.ts`，以及 `param-normalization.ts`、`storage-stepped-normalization.ts`、`base-converter-config.ts`、`simple-stepped-to-stepped.ts`、`current-param-artifact-encoder.ts`、`historical-param-artifact-reader.ts`、`local-drafts.ts`、`mode-param-snapshot.ts`、`magnet-patterns.ts`。
 

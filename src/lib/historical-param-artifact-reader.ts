@@ -10,6 +10,7 @@ import {
   type ParamsByMode,
 } from "@/lib/mode-param-snapshot";
 import { normalizeMagnetHoleCandidate, normalizeParamsForMode } from "@/lib/param-normalization";
+import { containsMagnetHoleLayoutFields } from "@/lib/magnet-post-hole-layout";
 import {
   createImportNormalizationRecorder,
   recordBehaviorChange,
@@ -201,6 +202,9 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
   }
 
   if (!hasWrappedParamFileShape(data)) {
+    if (containsMagnetHoleLayoutFields(data)) {
+      throw new ParamArtifactReadError("invalid-params", "新版磁铁桩孔布局需要版本 2 参数文件");
+    }
     return {
       rawParams: data,
       declaredMode: null,
@@ -226,6 +230,9 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
       "invalid-params",
       "参数文件缺少有效的 params",
     );
+  }
+  if (data.version === CURRENT_PARAM_ARTIFACT_VERSION && containsMagnetHoleLayoutFields(data.params)) {
+    throw new ParamArtifactReadError("invalid-params", "新版磁铁桩孔布局需要版本 2 参数文件");
   }
 
   const detectedModes = detectModesFromParamShape(data.params);

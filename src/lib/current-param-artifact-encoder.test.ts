@@ -30,6 +30,8 @@ it("内部入口兼容旧包装并按新版包装保留多孔坐标精度", () =
   expect(artifact.version).toBe(2);
   expect(readMagnetHoleParamArtifact(recovered, "grid").magnetPostHoles).toEqual(params.magnetPostHoles);
   expect(() => readDraftParamArtifact(recovered, "grid")).toThrow("不支持的版本号");
+  expect(() => buildCurrentParamArtifact(captureModeParamSnapshot("grid", params))).toThrow("无法保存新版");
+  expect(() => readDraftParamArtifact({ ...recovered, version: 1 }, "grid")).toThrow("需要版本 2");
 });
 
 describe("Current Param Artifact Encoder", () => {
