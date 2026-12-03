@@ -10,7 +10,7 @@ import { createCustomTrayModel } from "@/lib/custom-tray-model";
 import { constructCustomContouredFootprintOutcome, projectCustomContouredFootprintInput } from "@/lib/custom-contoured-footprint";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 
-const { cuboid } = primitives;
+const { cuboid, cylinder } = primitives;
 
 describe("jscad to three geometry", () => {
   it("相切底板的三维描边只沿真实边界，不显示顶面内部接缝", () => {
@@ -85,6 +85,34 @@ describe("jscad to three geometry", () => {
 
       expect(normal.length()).toBeCloseTo(1, 5);
     }
+  });
+
+  it("平滑弧形侧壁的光照，同时保留侧壁与端面的锐边", () => {
+    const geometry = jscadToThreeGeometry(cylinder({ radius: 25, height: 4, segments: 64 }));
+    const positions = geometry.getAttribute("position");
+    const normals = geometry.getAttribute("normal");
+    const expected = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    let sideVertices = 0;
+    let rimVertices = 0;
+    for (let i = 0; i < positions.count; i += 3) {
+      const z = positions.getZ(i);
+      const isCap = z === positions.getZ(i + 1) && z === positions.getZ(i + 2);
+      for (let vertex = i; vertex < i + 3; vertex++) {
+        const x = positions.getX(vertex), y = positions.getY(vertex);
+        if (isCap) {
+          expected.set(0, 0, Math.sign(z));
+          if (Math.hypot(x, y) > 24.9) rimVertices++;
+        } else {
+          expected.set(x, y, 0).normalize();
+          sideVertices++;
+        }
+        expect(normal.fromBufferAttribute(normals, vertex).distanceTo(expected)).toBeLessThan(1e-5);
+      }
+    }
+    expect(sideVertices).toBeGreaterThan(0);
+    expect(rimVertices).toBeGreaterThan(0);
+    geometry.dispose();
   });
 
   it("converts cad split parts from stepped fixture without null polygon vertices", { timeout: 30000 }, () => {

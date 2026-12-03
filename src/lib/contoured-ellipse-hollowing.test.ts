@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import stl from "@jscad/stl-serializer";
+import { exportSTEP } from "replicad";
 import fixture from "@/test/fixtures/contoured-ellipse-hollowing.json";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import { buildCustomContouredState } from "./custom-contoured-footprint";
@@ -45,6 +46,14 @@ it("近相切且零边距的椭圆保留实际槽形", () => {
 
 it("保持 60 mm 平滑半径导出样件的镂空实体", async () => {
   const state = buildCustomContouredState(params);
+  if (state.status !== "ready") throw new Error("轮廓构造失败");
+  const ring = state.value.bodies[0].outerOutline;
+  // 该样件的弧面沿一圈连续相接，旧轮廓最长弦约 2.76 mm。
+  const maxChordLength = Math.max(...ring.map((point, i) => {
+    const next = ring[(i + 1) % ring.length];
+    return Math.hypot(next.x - point.x, next.y - point.y);
+  }));
+  expect(maxChordLength).toBeLessThan(1.7);
   const shape = createCustomTrayModel(params, state);
   const binary = new Blob(stl.serialize({ binary: true }, shape));
   expect(await closeManualSplitStl(binary)).not.toBeNull();
@@ -52,6 +61,8 @@ it("保持 60 mm 平滑半径导出样件的镂空实体", async () => {
   const solid = realizeStepTray(prepareStepConstruction({ mode: "custom", params }));
   try {
     expect(validateStepSolid(solid, "四槽镂空样件").solidCount).toBe(1);
+    const step = exportSTEP([{ shape: solid, name: "tray_custom" }], { unit: "MM", modelUnit: "MM" });
+    expect((await step.text()).startsWith("ISO-10303-21;")).toBe(true);
   } finally {
     solid.delete();
   }
