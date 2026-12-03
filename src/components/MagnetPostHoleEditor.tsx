@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type PointerEvent } from "react";
+import { ChevronDown, Plus, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
@@ -57,6 +58,8 @@ export default function MagnetPostHoleEditor({
   const firstTarget = targets.find(({ id }) => initialIds.includes(id));
   const [targetIds, setTargetIds] = useState<readonly string[]>(initialIds);
   const [previewId, setPreviewId] = useState(firstTarget?.id ?? "");
+  const [panel, setPanel] = useState<"targets" | "styles" | "application" | null>(null);
+  const [mobileView, setMobileView] = useState<"canvas" | "parameters">("canvas");
   const [operation, setOperation] = useState<"replace" | "append">("replace");
   const [updateDefault, setUpdateDefault] = useState(false);
   const [confirmActivation, setConfirmActivation] = useState(false);
@@ -102,7 +105,28 @@ export default function MagnetPostHoleEditor({
     }
     setConfirmActivation(false);
   }
-  const activeHole = draft.holes.find(({ id }) => id === activeHoleId);
+  const activeHole = draft.holes.find(({ id }) => id === activeHoleId) ?? draft.holes[0];
+  const activeHoleIndex = activeHole ? draft.holes.indexOf(activeHole) + 1 : 0;
+  const chooseTargets = Boolean(apply && !singlePart && targets.length > 1);
+  const missingTarget = targets.length > 0 && selectedTargets.length === 0;
+  const needsTemplate = mixed && !patternExplicit;
+  const targetSummary = activeTarget && targets.length === 1
+    ? activeTarget.label
+    : selectedTargets.length === targets.length && targets.length > 0
+      ? `全部 ${targets.length} 个槽位`
+      : `已选 ${selectedTargets.length} 个槽位`;
+  const applyLabel = targets.length === 0 ? "应用" : singlePart
+    ? "应用到当前底盘" : missingTarget ? "应用孔位" : `应用到 ${selectedTargets.length} 个槽位`;
+  function togglePanel(next: NonNullable<typeof panel>) {
+    setPanel(current => current === next ? null : next);
+  }
+
+  function usePreviewPattern() {
+    if (!activeTarget) return;
+    setDraft(activeTarget.pattern);
+    setPatternExplicit(true);
+    setConfirmActivation(false);
+  }
   const padding = 8;
   const { width, height } = reference;
   const outline = reference.shape === "rectangle" ? null :
@@ -228,7 +252,7 @@ export default function MagnetPostHoleEditor({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-3xl"
+      <DialogContent className="flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] max-w-[66rem] flex-col overflow-hidden rounded-xl border-[#40382c] bg-[#16130f] md:h-[min(46rem,92dvh)]"
         onPointerDownOutside={(event) => event.preventDefault()}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -240,53 +264,102 @@ export default function MagnetPostHoleEditor({
         onCloseAutoFocus={(event) => {
           if (opener instanceof HTMLElement && opener.isConnected) { event.preventDefault(); opener.focus(); }
         }}>
-        <DialogTitle>磁铁桩孔设计</DialogTitle>
-        <DialogDescription>使用毫米坐标设计孔位。保存样式后可以在不同模式中复用。</DialogDescription>
-        <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_2fr]">
-          <section className="space-y-3">
-            {targets.length > 0 && <div className="space-y-2 rounded-md border p-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" onClick={() => changeTargetIds(targets.map(({ id }) => id))}>全部槽位</Button>
-                {selectedTargets.length > 0 && <span className="text-sm">选中 {selectedTargets.length} 个</span>}
-              </div>
-              <label className="block text-sm">应用目标
-                <select multiple className="mt-1 h-20 w-full rounded-md border bg-background px-2"
-                  value={[...targetIds]} onChange={(event) => changeTargetIds(Array.from(event.target.selectedOptions, ({ value }) => value))}>
-                  {targets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        <header className="shrink-0 border-b border-[#383024] px-4 pt-3 pb-2 pr-12 sm:px-5 sm:pr-12">
+          <DialogTitle className="text-lg tracking-normal">{apply ? "磁铁桩孔设计" : "磁铁桩孔样式库"}</DialogTitle>
+          <DialogDescription className="sr-only">拖动或输入毫米坐标来设计磁铁桩孔。</DialogDescription>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {apply && <span className="text-sm font-medium">{targetSummary}</span>}
+            {chooseTargets && <Button variant="outline" size="sm" aria-expanded={panel === "targets"}
+              onClick={() => togglePanel("targets")}>更改目标 <ChevronDown aria-hidden /></Button>}
+            <Button variant="outline" size="sm" aria-expanded={panel === "styles"}
+              onClick={() => togglePanel("styles")}>{apply ? "样式" : "已保存样式"} <ChevronDown aria-hidden /></Button>
+          </div>
+          <div className="mt-2 flex gap-1 md:hidden" role="group" aria-label="编辑视图">
+            <Button size="sm" variant={mobileView === "canvas" ? "secondary" : "ghost"}
+              aria-pressed={mobileView === "canvas"} onClick={() => setMobileView("canvas")}>画布</Button>
+            <Button size="sm" variant={mobileView === "parameters" ? "secondary" : "ghost"}
+              aria-pressed={mobileView === "parameters"} onClick={() => setMobileView("parameters")}>参数</Button>
+          </div>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+          {chooseTargets && panel === "targets" && <section aria-label="应用目标" className="mb-3 space-y-2 rounded-lg border border-[#40382c] bg-[#1d1913] p-3">
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => changeTargetIds(targets.map(({ id }) => id))}>全选</Button>
+              <Button size="sm" variant="ghost" onClick={() => changeTargetIds([])}>清除选择</Button>
+              {activeTarget?.row !== undefined && <Button size="sm" variant="outline"
+                onClick={() => changeTargetIds(targets.filter(target => target.row === activeTarget.row).map(({ id }) => id))}>整行</Button>}
+              {activeTarget?.column !== undefined && <Button size="sm" variant="outline"
+                onClick={() => changeTargetIds(targets.filter(target => target.column === activeTarget.column).map(({ id }) => id))}>整列</Button>}
+              {activeTarget?.groupId && <Button size="sm" variant="outline"
+                onClick={() => changeTargetIds(targets.filter(target => target.groupId === activeTarget.groupId).map(({ id }) => id))}>整个分组</Button>}
+            </div>
+            <div className="grid max-h-44 gap-1 overflow-y-auto sm:grid-cols-2">
+              {targets.map(({ id, label }) => {
+                const selected = targetIds.includes(id);
+                return <label key={id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-sm ${selected ? "border-[#514536] bg-[#29231a]" : "border-transparent hover:bg-[#252017]"}`}>
+                  <input type="checkbox" checked={selected}
+                    aria-label={label} className="size-4 shrink-0 accent-[#aa926d]"
+                    onChange={() => changeTargetIds(selected ? targetIds.filter(targetId => targetId !== id) : [...targetIds, id])} />
+                  <span>{label}</span>
+                  {id === previewId && <span className="ml-auto text-xs text-[#c3ae8e]">预览中</span>}
+                </label>;
+              })}
+            </div>
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => setPanel(null)}>完成选择</Button>
+            </div>
+          </section>}
+
+          {panel === "styles" && <section aria-label="样式管理" className="mb-3 rounded-lg border border-[#40382c] bg-[#1d1913] p-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-[9rem] flex-1 text-sm">样式库
+                <select className="mt-1 h-9 w-full rounded-md border bg-background px-2"
+                  value={selectedId} onChange={(event) => selectPattern(event.target.value)}>
+                  <option value="">选择样式</option>
+                  {library?.items.map(({ id, name: itemName }) => <option value={id} key={id}>{itemName}</option>)}
                 </select>
               </label>
-              <label className="block text-sm">预览槽位
-                <select className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={previewId}
+              {apply && <label className="min-w-[9rem] flex-1 text-sm">样式名称
+                <Input className="mt-1" value={name} onChange={(event) => setName(event.target.value)} />
+              </label>}
+              <Button variant="outline" disabled={!library || !selectedId || !name.trim() || !valid}
+                onClick={() => save("update")}>覆盖样式</Button>
+              {apply && <Button variant="outline" disabled={!library || !name.trim() || !valid}
+                onClick={() => save("new")}>另存为样式</Button>}
+              <Button variant="ghost" disabled={!library || !selectedId} onClick={() => save("remove")}>删除样式</Button>
+              <Button variant="ghost" onClick={reload}>重新读取</Button>
+            </div>
+          </section>}
+
+          <div className="grid h-full gap-3 md:auto-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+            <section aria-label="孔位画布" className={`${mobileView === "canvas" ? "flex" : "hidden md:flex"} min-w-0 flex-col gap-3 rounded-lg border border-[#383024] bg-[#1b1711] p-3`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" className="border-[#8a7049] bg-[#33291a] text-[#eed7a8]"
+                  onClick={addHole}><Plus aria-hidden />添加孔</Button>
+                <Button variant="ghost" size="icon" aria-label="撤销孔位编辑" title="撤销孔位编辑"
+                  disabled={!undoStack.length} onClick={undo}><Undo2 aria-hidden /></Button>
+                <span className="ml-auto text-xs text-[#c3ae8e]">{holes.length} 个孔 · mm</span>
+              </div>
+              {chooseTargets && selectedTargets.length > 1 && <label className="flex flex-wrap items-center gap-2 text-sm">预览槽位
+                <select className="min-h-9 max-w-full rounded-md border bg-background px-2" value={previewId}
                   onChange={(event) => {
                     const id = event.target.value;
                     setPreviewId(id);
-                    const next = targets.find((target) => target.id === id);
+                    const next = selectedTargets.find(target => target.id === id);
                     if (next && !patternExplicit) { setDraft(next.pattern); setSavedDraft(next.pattern); setUndoStack([]); }
+                    setConfirmActivation(false);
                   }}>
                   {selectedTargets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
-              </label>
-              {activeTarget && <div className="flex flex-wrap gap-2">
-                {activeTarget.row !== undefined && <Button variant="outline"
-                  onClick={() => changeTargetIds(targets.filter((target) => target.row === activeTarget.row).map(({ id }) => id))}>整行</Button>}
-                {activeTarget.column !== undefined && <Button variant="outline"
-                  onClick={() => changeTargetIds(targets.filter((target) => target.column === activeTarget.column).map(({ id }) => id))}>整列</Button>}
-                {activeTarget.groupId && <Button variant="outline"
-                  onClick={() => changeTargetIds(targets.filter((target) => target.groupId === activeTarget.groupId).map(({ id }) => id))}>整个分组</Button>}
-                <Button variant="outline" onClick={() => {
-                  setDraft(activeTarget.pattern); setPatternExplicit(true); setConfirmActivation(false);
-                }}>以预览槽位为样式</Button>
-              </div>}
-              {mixed && !patternExplicit && <p role="status">选中槽位孔位不同。请选择样式，或以预览槽位为样式。</p>}
-            </div>}
-            {!activeTarget && !targetReference && <label className="block text-sm">参考轮廓
-              <select className="mt-1 h-9 w-full rounded-md border bg-background px-2" value={referenceKey}
-                onChange={(event) => setReferenceKey(event.target.value as keyof typeof references)}>
-                <option value="circle">圆形</option><option value="ellipse">椭圆</option>
-                <option value="rectangle">矩形</option>
-              </select>
-            </label>}
-            <svg ref={svg} aria-label="孔位预览" role="img" className="h-44 w-full touch-none rounded-md border bg-background"
+              </label>}
+              {targets.length === 0 && !targetReference && <label className="flex flex-wrap items-center gap-2 text-sm">参考轮廓
+                <select className="min-h-9 rounded-md border bg-background px-2" value={referenceKey}
+                  onChange={(event) => setReferenceKey(event.target.value as keyof typeof references)}>
+                  <option value="circle">圆形</option><option value="ellipse">椭圆</option><option value="rectangle">矩形</option>
+                </select>
+              </label>}
+            <svg ref={svg} aria-label="孔位预览" role="img" className="h-0 min-h-[13rem] w-full flex-1 touch-none rounded-lg border border-[#3a3328] bg-[#0e0c09] md:min-h-[17rem]"
               viewBox={`${-width / 2 - padding} ${-height / 2 - padding} ${width + padding * 2} ${height + padding * 2}`}
               onPointerMove={moveDrag} onPointerUp={(event) => endDrag(event)} onPointerCancel={(event) => endDrag(event, true)}
               onLostPointerCapture={(event) => endDrag(event, true)}>
@@ -295,114 +368,118 @@ export default function MagnetPostHoleEditor({
                 : <rect x={-width / 2} y={-height / 2} width={width} height={height}
                   fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />}
               {holes.map((hole) => <circle key={hole.id} cx={hole.offsetX} cy={-hole.offsetY} r={Math.max(0, hole.diameter / 2)}
-                fill={hole.id === activeHoleId ? "#fbce74" : "#15110e"} stroke="#fbce74" strokeWidth={0.4}
+                fill={hole.id === activeHole?.id ? "#fbce74" : "#15110e"} stroke="#fbce74" strokeWidth={0.4}
                 className="cursor-grab" onPointerDown={(event) => startDrag(event, hole)} />)}
             </svg>
-            <label className="block text-sm">样式库
-              <select className="mt-1 h-9 w-full rounded-md border bg-background px-2"
-                value={selectedId} onChange={(event) => selectPattern(event.target.value)}>
-                <option value="">选择样式</option>
-                {library?.items.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-              </select>
-            </label>
-            {!library && <p role="alert">无法读取磁铁孔样式库</p>}
-            <Input aria-label="样式名称" placeholder="样式名称" value={name} onChange={(event) => setName(event.target.value)} />
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={!library || !name.trim() || !valid} onClick={() => save("new")}>另存</Button>
-              <Button variant="outline" disabled={!library || !selectedId || !name.trim() || !valid}
-                onClick={() => save("update")}>覆盖</Button>
-              <Button variant="outline" disabled={!library || !selectedId} onClick={() => save("remove")}>删除样式</Button>
-              <Button variant="ghost" onClick={reload}>重新读取</Button>
-            </div>
-          </section>
-          <section className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              {(["diameter", "depth"] as const).map((key) => {
-                const label = key === "diameter" ? "默认孔径" : "默认孔深";
-                return <label key={key} className="text-sm">{label}（mm）
-                  <DraftNumberInput aria-label={label} {...MAGNET_POST_HOLE_LIMITS[key]}
-                    value={draft[key]} onFocus={beginInput} onBlur={endInput} onValueChange={(value) => {
-                      if (!fieldStart.current) remember(draft);
-                      setDraft((old) => ({ ...old, [key]: value }));
-                    }} />
-                </label>;
-              })}
-            </div>
-            <ol className="space-y-2">
-              {draft.holes.map((hole, index) => <li key={hole.id} className="flex items-center gap-2">
-                {(["offsetX", "offsetY"] as const).map((key, axis) => {
-                  const label = `孔 ${index + 1} ${axis === 0 ? "X" : "Y"}`;
-                  return <label key={key} className="min-w-0 text-sm">{label}
-                    <DraftNumberInput aria-label={label} value={hole[key]} onFocus={() => {
-                      beginInput(); setActiveHoleId(hole.id);
-                    }} onBlur={endInput}
-                      step={0.1} onValueChange={(value) => updateHole(hole.id, { [key]: value })} />
+            </section>
+
+            <section aria-label="孔位参数" className={`${mobileView === "parameters" ? "block" : "hidden md:block"} min-w-0 space-y-4 rounded-lg border border-[#383024] bg-[#1b1711] p-3 md:overflow-y-auto`}>
+              <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="mb-2 text-sm font-semibold">默认规格</legend>
+                {(["diameter", "depth"] as const).map(key => {
+                  const label = key === "diameter" ? "默认孔径" : "默认孔深";
+                  return <label key={key} className="min-w-0 text-sm">{label}（mm）
+                    <DraftNumberInput aria-label={label} {...MAGNET_POST_HOLE_LIMITS[key]}
+                      value={draft[key]} onFocus={beginInput} onBlur={endInput} onValueChange={(value) => {
+                        if (!fieldStart.current) remember(draft);
+                        setDraft(old => ({ ...old, [key]: value }));
+                      }} />
                   </label>;
                 })}
-                <Button variant="ghost" aria-label={`选择孔 ${index + 1}`}
-                  onClick={() => setActiveHoleId(hole.id)}>规格</Button>
-                <Button variant="ghost" aria-label={`删除孔 ${index + 1}`}
+              </fieldset>
+
+              {holes.length > 0 && <div className="border-t border-[#383024] pt-3">
+                <ol aria-label="孔位列表" className="flex max-h-24 flex-wrap gap-1.5 overflow-auto">
+                  {holes.map((hole, index) => <li key={hole.id}>
+                    <Button variant="ghost" size="sm" aria-pressed={activeHole?.id === hole.id}
+                      className="aria-pressed:bg-[#32291c] aria-pressed:text-[#efd7aa]"
+                      onClick={() => setActiveHoleId(hole.id)}>孔 {index + 1}</Button>
+                  </li>)}
+                </ol>
+              </div>}
+              {activeHole && <fieldset className="grid grid-cols-2 gap-2">
+                <legend className="mb-2 text-sm font-semibold">孔 {activeHoleIndex} 的位置和规格</legend>
+                {(["offsetX", "offsetY"] as const).map((key, axis) => {
+                  const label = `孔 ${activeHoleIndex} ${axis === 0 ? "X" : "Y"}`;
+                  return <label key={key} className="min-w-0 text-sm">{axis === 0 ? "X" : "Y"}（mm）
+                    <DraftNumberInput aria-label={label} value={activeHole[key]} onFocus={beginInput} onBlur={endInput}
+                      step={0.1} onValueChange={value => updateHole(activeHole.id, { [key]: value })} />
+                  </label>;
+                })}
+                {(["diameter", "depth"] as const).map(key => {
+                  const label = key === "diameter" ? "单孔孔径" : "单孔孔深";
+                  return <div key={key} className="min-w-0 text-sm">
+                    <label className="flex items-center gap-1.5"><input type="checkbox" aria-label={`自定义${label}`}
+                      className="accent-[#aa926d]" checked={activeHole[key] !== undefined}
+                      onChange={(event) => updateHole(activeHole.id, { [key]: event.target.checked ? draft[key] : undefined })} />
+                      自定义{key === "diameter" ? "孔径" : "孔深"}</label>
+                    <DraftNumberInput aria-label={label} disabled={activeHole[key] === undefined}
+                      onFocus={beginInput} onBlur={endInput} {...MAGNET_POST_HOLE_LIMITS[key]} value={activeHole[key] ?? draft[key]}
+                      onValueChange={value => updateHole(activeHole.id, { [key]: value })} />
+                  </div>;
+                })}
+                <Button variant="ghost" size="sm" className="col-span-2 justify-self-end text-[#d8a190]"
                   onClick={() => {
                     remember(draft);
-                    setDraft((old) => ({ ...old, holes: old.holes.filter(({ id }) => id !== hole.id) }));
-                  }}>删除</Button>
-              </li>)}
-            </ol>
-            {activeHole && <fieldset className="grid grid-cols-2 gap-2">
-              <legend className="mb-1 text-sm">选中孔的规格</legend>
-              {(["diameter", "depth"] as const).map((key) => {
-                const label = key === "diameter" ? "单孔孔径" : "单孔孔深";
-                return <div key={key} className="space-y-1">
-                  <label className="text-sm"><input type="checkbox" className="mr-1"
-                    checked={activeHole[key] !== undefined} onChange={(event) => updateHole(activeHole.id, {
-                      [key]: event.target.checked ? draft[key] : undefined,
-                    })} />自定义{label}</label>
-                  <DraftNumberInput aria-label={label} disabled={activeHole[key] === undefined}
-                    onFocus={beginInput} onBlur={endInput}
-                    {...MAGNET_POST_HOLE_LIMITS[key]} value={activeHole[key] ?? draft[key]}
-                    onValueChange={(value) => updateHole(activeHole.id, { [key]: value })} />
-                </div>;
-              })}
-            </fieldset>}
-            <Button variant="outline" onClick={addHole}>添加孔</Button>
-          </section>
+                    setDraft(old => ({ ...old, holes: old.holes.filter(({ id }) => id !== activeHole.id) }));
+                  }}>删除孔 {activeHoleIndex}</Button>
+              </fieldset>}
+            </section>
+          </div>
         </div>
-        {!valid && <p role="alert">{overlaps ? "孔之间没有足够的隔墙" : "孔位或尺寸无效"}</p>}
-        {apply && targets.length > 0 && <fieldset className="flex flex-wrap gap-3">
-          <legend className="text-sm">应用方式</legend>
-          <label><input type="radio" checked={operation === "replace"} onChange={() => {
-            setOperation("replace"); setConfirmActivation(false);
-          }} /> 替换</label>
-          <label><input type="radio" checked={operation === "append"} onChange={() => {
-            setOperation("append"); setConfirmActivation(false);
-          }} /> 追加</label>
-          {!singlePart && operation === "replace" && <label><input type="checkbox" checked={updateDefault} onChange={(event) => {
-            setUpdateDefault(event.target.checked); setConfirmActivation(false);
-          }} /> 同时作为新增槽位默认</label>}
-        </fieldset>}
-        {assessment?.status === "confirm" && <label className="text-sm">
-          <input type="checkbox" checked={confirmActivation} onChange={(event) => setConfirmActivation(event.target.checked)} />
-          {" "}{singlePart ? "启用当前底盘的磁铁桩孔。" :
-            `启用整盘磁铁桩孔。未选中槽位将恢复 ${assessment.otherHoleCount ?? 0} 个孔。`}
-          {assessment.replacesMagneticBaseHoles && "现有磁吸孔将停止生成。"}
-        </label>}
-        {assessment?.status === "invalid" && <p role="alert">{assessment.message}</p>}
-        {message && <p role="status">{message}</p>}
-        {confirmClose && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border p-2">
-          <span>当前孔位有未保存的修改。</span>
-          <Button variant="outline" onClick={() => setConfirmClose(false)}>继续编辑</Button>
-          <Button variant="destructive" onClick={onClose}>放弃修改</Button>
-        </div>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" disabled={!undoStack.length} onClick={undo}>撤销孔位编辑</Button>
-          <Button variant="outline" onClick={requestClose}>返回</Button>
-          {apply && <Button disabled={!valid || (mixed && !patternExplicit) ||
-            assessment?.status === "invalid" || (assessment?.status === "confirm" && !confirmActivation)} onClick={() => {
-            const error = apply(draft, selection);
-            if (error) setMessage(error);
-            else onClose();
-          }}>应用</Button>}
-        </div>
+
+        <footer className="shrink-0 space-y-2 border-t border-[#41372a] bg-[#211a12] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+          {apply && targets.length > 0 && panel === "application" && <fieldset className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border border-[#4a3e2e] p-2 text-sm">
+            <legend className="px-1">应用方式</legend>
+            <label><input type="radio" checked={operation === "replace"} onChange={() => {
+              setOperation("replace"); setConfirmActivation(false);
+            }} /> 替换</label>
+            <label><input type="radio" checked={operation === "append"} onChange={() => {
+              setOperation("append"); setConfirmActivation(false);
+            }} /> 追加</label>
+            {!singlePart && operation === "replace" && <label><input type="checkbox" checked={updateDefault}
+              onChange={(event) => { setUpdateDefault(event.target.checked); setConfirmActivation(false); }} /> 同时作为新增槽位默认</label>}
+          </fieldset>}
+          {missingTarget && <p role="status" className="text-sm text-[#edc995]">请选择至少一个应用目标。</p>}
+          {needsTemplate && <div className="flex flex-wrap items-center gap-2 text-sm text-[#edc995]">
+            <p role="status">所选槽位的孔位不同。请选择样式，或使用当前预览孔位。</p>
+            <Button variant="outline" size="sm" onClick={usePreviewPattern}>以预览槽位为样式</Button>
+          </div>}
+          {assessment?.status === "confirm" && <label className="flex items-start gap-2 rounded-md bg-[#35291a] p-2 text-sm text-[#efd7aa]">
+            <input type="checkbox" className="mt-0.5 accent-[#b8963a]" checked={confirmActivation}
+              onChange={(event) => setConfirmActivation(event.target.checked)} />
+            <span>{singlePart ? "启用当前底盘的磁铁桩孔。" :
+              `启用整盘磁铁桩孔。未选中槽位将恢复 ${assessment.otherHoleCount ?? 0} 个孔。`}
+              {assessment.replacesMagneticBaseHoles && "现有磁吸孔将停止生成。"}</span>
+          </label>}
+          {!valid && <p role="alert" className="text-sm text-[#efa994]">{overlaps ? "孔之间没有足够的隔墙" : "孔位或尺寸无效"}</p>}
+          {assessment?.status === "invalid" && <p role="alert" className="text-sm text-[#efa994]">{assessment.message}</p>}
+          {!library && panel === "styles" && <p role="alert" className="text-sm text-[#efa994]">无法读取磁铁孔样式库</p>}
+          {message && <p role="status" className="text-sm text-[#edc995]">{message}</p>}
+          {confirmClose ? <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm">
+            <span className="mr-auto">当前孔位有未保存的修改。</span>
+            <Button variant="outline" onClick={() => setConfirmClose(false)}>继续编辑</Button>
+            <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+          </div> : <div className="flex flex-wrap items-end justify-end gap-2">
+            {apply && targets.length > 0 && <Button variant="ghost" size="sm" className="mr-auto self-center"
+              aria-expanded={panel === "application"} onClick={() => togglePanel("application")}>
+              {operation === "replace" ? "替换" : "追加"}{operation === "replace" && updateDefault && " · 设为新增默认"}
+              <ChevronDown aria-hidden />
+            </Button>}
+            {!apply && <label className="min-w-[8rem] flex-1 text-sm">样式名称
+              <Input className="mt-1" placeholder="输入名称以保存" value={name} onChange={(event) => setName(event.target.value)} />
+            </label>}
+            <Button variant="ghost" className="min-h-10" onClick={requestClose}>返回</Button>
+            {apply ? <Button className="min-h-11 bg-[#e4bd68] font-semibold text-[#21180b] hover:bg-[#f1cd80]"
+              disabled={!valid || missingTarget || needsTemplate || assessment?.status === "invalid" ||
+                (assessment?.status === "confirm" && !confirmActivation)} onClick={() => {
+                const error = apply(draft, selection);
+                if (error) setMessage(error);
+                else onClose();
+              }}>{applyLabel}</Button> : <Button className="min-h-11 bg-[#e4bd68] font-semibold text-[#21180b] hover:bg-[#f1cd80]"
+                disabled={!library || !name.trim() || !valid} onClick={() => save("new")}>保存样式</Button>}
+          </div>}
+        </footer>
       </DialogContent>
     </Dialog>
   );

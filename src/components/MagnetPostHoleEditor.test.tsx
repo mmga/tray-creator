@@ -12,13 +12,14 @@ it("独立样式库保存后可在模型编辑器读取，保存与应用互不�
   fireEvent.click(screen.getByLabelText("自定义单孔孔深"));
   fireEvent.change(screen.getByLabelText("单孔孔深"), { target: { value: "1.5" } });
   fireEvent.change(screen.getByLabelText("样式名称"), { target: { value: "偏心孔" } });
-  fireEvent.click(screen.getByRole("button", { name: "另存" }));
+  fireEvent.click(screen.getByRole("button", { name: "保存样式" }));
   expect(screen.getByRole("status")).toHaveTextContent("已保存样式");
   expect(screen.queryByRole("button", { name: "应用" })).toBeNull();
   const saved = readMagnetHolePatternLibrary(storage);
   first.unmount();
   const apply = vi.fn();
   render(<MagnetPostHoleEditor onClose={vi.fn()} apply={apply} />);
+  fireEvent.click(screen.getByRole("button", { name: /^样式$/ }));
   fireEvent.change(screen.getByLabelText("样式库"), { target: { value: saved.items[0].id } });
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "应用" }));
@@ -39,7 +40,7 @@ it("混合孔位要求指定样式，激活整盘前要求显式确认", () => {
       { id: "b", label: "第 2 行第 1 列", row: 1, column: 0, reference,
         pattern: { ...pattern, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] } },
     ]} />);
-  const applyButton = screen.getByRole("button", { name: "应用" });
+  const applyButton = screen.getByRole("button", { name: "应用到 2 个槽位" });
   expect(applyButton).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "以预览槽位为样式" }));
   expect(applyButton).toBeDisabled();
@@ -61,4 +62,35 @@ it("关闭未保存编辑稿需要确认，局部撤销不触发模型应用", (
   fireEvent.click(screen.getByRole("button", { name: "返回" }));
   expect(close).toHaveBeenCalledOnce();
   expect(apply).not.toHaveBeenCalled();
+});
+
+it("目标面板按需展开，清除选择会拦截应用并更新按钮", () => {
+  const reference = { shape: "circle" as const, width: 40, height: 40 };
+  const pattern = { diameter: 5, depth: 2, holes: [] };
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor apply={apply} onClose={vi.fn()} targets={[
+    { id: "a", label: "槽位 1", reference, pattern },
+    { id: "b", label: "槽位 2", reference, pattern },
+  ]} />);
+  expect(screen.queryByRole("checkbox", { name: "槽位 1" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "更改目标" }));
+  expect(screen.getByRole("checkbox", { name: "槽位 1" })).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "清除选择" }));
+  expect(screen.getByRole("button", { name: "应用孔位" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "槽位 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "完成选择" }));
+  fireEvent.click(screen.getByRole("button", { name: "应用到 1 个槽位" }));
+  expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["b"] }));
+});
+
+it("单底盘不显示批量目标和预览控件，校验错误直接出现在页脚", () => {
+  render(<MagnetPostHoleEditor singlePart apply={vi.fn()} onClose={vi.fn()}
+    preview={() => ({ status: "invalid", message: "底壁不足" })}
+    targets={[{ id: "base", label: "当前底盘",
+      reference: { shape: "circle", width: 40, height: 40 },
+      pattern: { diameter: 5, depth: 2, holes: [] } }]} />);
+  expect(screen.queryByRole("button", { name: "更改目标" })).toBeNull();
+  expect(screen.queryByLabelText("预览槽位")).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("底壁不足");
+  expect(screen.getByRole("button", { name: "应用到当前底盘" })).toBeDisabled();
 });
