@@ -1,3 +1,5 @@
+import fixture from "@/test/fixtures/contoured-ellipse-hollowing.json";
+import type { CustomLayoutParams } from "@/types/custom-tray";
 import { describe, expect, it, vi } from "vitest";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
@@ -18,6 +20,20 @@ import {
 } from "@/lib/custom-layout-service";
 
 describe("custom layout service", () => {
+  it("弧形贴合椭圆镂空导出要求 Worker 校验网格闭合", async () => {
+    const geometry = { id: "custom-geom" } as never;
+    const workerPort = {
+      generateCustom: vi.fn(),
+      exportSTL: vi.fn().mockResolvedValue({ blob: new Blob(), filename: "tray.stl" }),
+    };
+    await exportCustomModelFiles(
+      captureModeParamSnapshot("custom", fixture as CustomLayoutParams), geometry,
+      workerPort, { downloadBlob: vi.fn() },
+      { width: 235.4, depth: 100.6, minX: 0, minY: 0, maxX: 235.4, maxY: 100.6 },
+    );
+    expect(workerPort.exportSTL).toHaveBeenCalledWith(geometry, "tray_custom_235.4x100.6_4slots.stl", true);
+  });
+
   it("直边文件名忽略休眠固定尺寸，缺少尺寸上下文时从参数派生", () => {
     const params = { ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal" as const,
       traySizingMode: "fixed" as const, boundarySpacingIndependent: true, boundarySpacing: 2,

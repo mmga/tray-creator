@@ -374,7 +374,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       const rawData = stlSerializer.serialize({ binary: true }, req.geometry);
       const raw = new Blob(rawData as BlobPart[], { type: "application/sla" });
       const blob = req.verifyClosed ? await closeManualSplitStl(raw) : raw;
-      if (!blob) throw new Error(`零件 ${req.filename} 的 STL 网格未闭合，请在二维编辑中调整分割线后重试`);
+      if (!blob) throw new Error(`零件 ${req.filename} 的 STL 网格未闭合，请检查底座轮廓或分割线后重试`);
       self.postMessage({
         type: "EXPORT_SUCCESS",
         requestId,

@@ -17,9 +17,9 @@ import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
 import {
   generateOutlineGeom2,
-  insetGeom2,
   type OutlineCircle,
 } from "@/lib/outline-geometry";
+import { closeProfileContour } from "@/lib/profile-contour-closing";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import {
   clusterConnectivityCircles,
@@ -135,6 +135,7 @@ export type ContouredFootprintConstructionOutcome =
 
 interface ClusterConstruction {
   geometry: Geom2;
+  splitComponents?: boolean;
   usedSmoothingFallback: boolean;
 }
 
@@ -179,30 +180,15 @@ function buildProfileClusterFootprint(
     return geometry ? { geometry, usedSmoothingFallback: false } : null;
   }
 
-  const parts = buildParts(clampedSmoothing);
-  if (parts.length === 0) return null;
-  const expanded = parts.length === 1 ? parts[0] : union(...parts);
-  if (clampedSmoothing <= 0) {
-    return { geometry: expanded, usedSmoothingFallback: false };
+  if (clampedSmoothing > 0) {
+    const slots = cluster.map(({ id }) => slotsById.get(id)!);
+    const geometry = closeProfileContour(slots, boundarySpacing, clampedSmoothing);
+    if (!geometry) throw new Error("弧形贴合轮廓存在折返或无法保留槽边距");
+    return { geometry, splitComponents: true, usedSmoothingFallback: false };
   }
-
-  const smoothed = insetGeom2(
-    expanded,
-    clampedSmoothing,
-    RENDER_CONFIG.cylinderSegments,
-  );
-  if (smoothed) {
-    return { geometry: smoothed, usedSmoothingFallback: false };
-  }
-
-  const fallbackParts = buildParts(0);
-  if (fallbackParts.length === 0) return null;
-  return {
-    geometry: fallbackParts.length === 1
-      ? fallbackParts[0]
-      : union(...fallbackParts),
-    usedSmoothingFallback: true,
-  };
+  const parts = buildParts(0);
+  if (!parts.length) return null;
+  return { geometry: union(...parts), usedSmoothingFallback: false };
 }
 
 function buildCircularClusterFootprint(
@@ -502,7 +488,7 @@ function constructRequest(
         requestKey: request.key,
         slotIds,
         cause,
-        message: `槽群 ${slotIds.join(", ")} 的轮廓构造失败`,
+        message: `槽群 ${slotIds.join(", ")} 的轮廓构造失败${cause instanceof Error ? `：${cause.message}` : ""}`,
       };
     }
     if (!construction) {
@@ -524,16 +510,32 @@ function constructRequest(
         message: `槽群 ${slotIds.join(", ")} 生成了退化轮廓`,
       };
     }
-    bodies.push({
-      geometry: construction.geometry,
-      outlines,
-      outerOutline: outlines.reduce((largest, ring) =>
-        Math.abs(ringArea(ring)) > Math.abs(ringArea(largest)) ? ring : largest,
-      outlines[0]),
-      bounds: boundsFromGeometry(construction.geometry),
-      area: Math.abs(measureArea(construction.geometry)),
-      slotIds,
-    });
+    const outerRings = outlines.filter(ring => ringArea(ring) > 0)
+      .sort((a, b) => ringArea(a) - ringArea(b));
+    const components = construction.splitComponents && outerRings.length > 1
+      ? outerRings.map(outer => [outer, ...outlines.filter(ring => {
+        if (ringArea(ring) >= 0) return false;
+        const { x, y } = ring[0];
+        return outerRings.find(candidate => pointInRing(x, y, candidate)) === outer;
+      })])
+      : [outlines];
+    for (const rings of components) {
+      const geometry = components.length === 1 ? construction.geometry :
+        geom2.create(rings.flatMap(ring => ring.map<[[number, number], [number, number]]>(({ x, y }, i) => {
+          const next = ring[(i + 1) % ring.length];
+          return [[x, y], [next.x, next.y]];
+        })));
+      bodies.push({
+        geometry,
+        outlines: rings,
+        outerOutline: rings.reduce((largest, ring) =>
+          Math.abs(ringArea(ring)) > Math.abs(ringArea(largest)) ? ring : largest, rings[0]),
+        bounds: boundsFromGeometry(geometry),
+        area: Math.abs(measureArea(geometry)),
+        slotIds: components.length === 1 ? slotIds : cluster.filter(({ cx, cy }) =>
+          rings.filter(ring => pointInRing(cx, cy, ring)).length % 2 === 1).map(({ id }) => id),
+      });
+    }
     if (construction.usedSmoothingFallback) {
       diagnostics.push({
         code: "smoothing-fallback",

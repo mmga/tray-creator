@@ -28,11 +28,11 @@ function readVertex(input: DataView, offset: number): Vertex {
 }
 
 function interiorRatio(point: Vertex, from: Vertex, to: Vertex) {
-  const vector = to.map((coordinate, i) => coordinate - from[i]);
-  const lengthSquared = vector.reduce((sum, coordinate) => sum + coordinate * coordinate, 0);
-  const t = vector.reduce((sum, coordinate, i) => sum + coordinate * (point[i] - from[i]), 0) / lengthSquared;
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  const x = point[0] - from[0], y = point[1] - from[1], z = point[2] - from[2];
+  const t = (dx * x + dy * y + dz * z) / (dx * dx + dy * dy + dz * dz);
   if (t <= 0 || t >= 1) return null;
-  const error = Math.hypot(...vector.map((coordinate, i) => from[i] + t * coordinate - point[i]));
+  const error = Math.hypot(t * dx - x, t * dy - y, t * dz - z);
   return error <= JOIN_TOLERANCE ? t : null;
 }
 
@@ -50,7 +50,7 @@ export async function closeManualSplitStl(blob: Blob): Promise<Blob | null> {
   if (faces.some((face) => face.some((vertex) => !vertex.every(Number.isFinite)))) return null;
   const open = openEdges(faces);
   // shortcut: 大量开放边时停止配对，后续可用空间索引支持更大的修复范围。
-  if (!open || open.length > 2048) return null;
+  if (!open || open.length > 4096) return null;
   if (!open.length) return blob;
 
   const vertices = [...new Map(open.flatMap(({ from, to }) => [[from.join(","), from], [to.join(","), to]])).values()];

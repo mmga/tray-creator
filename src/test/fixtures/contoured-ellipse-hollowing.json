@@ -1,0 +1,138 @@
+{
+  "footprintStyle": "contoured",
+  "polygonCornerStyle": "manual",
+  "traySizingMode": "auto",
+  "trayWidth": 260,
+  "trayDepth": 260,
+  "slots": [
+    {
+      "id": "slot-1",
+      "x": 48.6,
+      "y": 125,
+      "shape": "ellipse",
+      "width": 90,
+      "height": 52,
+      "rotation": 270,
+      "outerOffset": 0.3,
+      "profileExponent": 2.1,
+      "slotDefinitionId": "ellipse-90x52"
+    },
+    {
+      "id": "slot-2",
+      "x": 106.2,
+      "y": 125,
+      "shape": "ellipse",
+      "width": 90,
+      "height": 52,
+      "rotation": 270,
+      "outerOffset": 0.3,
+      "profileExponent": 2.1,
+      "slotDefinitionId": "ellipse-90x52"
+    },
+    {
+      "id": "slot-3",
+      "x": 163.8,
+      "y": 125,
+      "shape": "ellipse",
+      "width": 90,
+      "height": 52,
+      "rotation": 270,
+      "outerOffset": 0.3,
+      "profileExponent": 2.1,
+      "slotDefinitionId": "ellipse-90x52"
+    },
+    {
+      "id": "slot-4",
+      "x": 221.4,
+      "y": 125,
+      "shape": "ellipse",
+      "width": 90,
+      "height": 52,
+      "rotation": 270,
+      "outerOffset": 0.3,
+      "profileExponent": 2.1,
+      "slotDefinitionId": "ellipse-90x52"
+    }
+  ],
+  "spacing": 5,
+  "boundarySpacing": 5,
+  "boundarySpacingIndependent": false,
+  "baseThickness": 2.2,
+  "holeDepth": 4,
+  "cornerRadius": 4,
+  "sideBevelWidth": 0,
+  "smoothingRadius": 60,
+  "disconnectDistance": 0,
+  "magnetPostHoleDiameter": 5,
+  "magnetPostHoleDepth": 2,
+  "baseHoleSize": "40",
+  "smallBaseHoleSize": "25",
+  "baseHoleStructure": "none",
+  "stackableBox": {
+    "enabled": false,
+    "outerWidth": 100,
+    "outerDepth": 100,
+    "outerHeight": 50,
+    "minimumWallClearance": 2,
+    "xyFitClearance": 0.4,
+    "lidThickness": 2.4
+  },
+  "bottomHollowing": {
+    "enabled": true,
+    "rimWidth": 5,
+    "ribWidth": 5,
+    "magnetWallThickness": 2,
+    "magnetDiameter": 5.4,
+    "magnetDepth": 1.2,
+    "magnetsBySlotId": {
+      "slot-1": [
+        {
+          "id": "hole-1",
+          "offsetX": -15,
+          "offsetY": 0
+        },
+        {
+          "id": "hole-2",
+          "offsetX": 15,
+          "offsetY": 0
+        }
+      ],
+      "slot-2": [
+        {
+          "id": "hole-1",
+          "offsetX": -15,
+          "offsetY": 0
+        },
+        {
+          "id": "hole-2",
+          "offsetX": 15,
+          "offsetY": 0
+        }
+      ],
+      "slot-3": [
+        {
+          "id": "hole-1",
+          "offsetX": -15,
+          "offsetY": 0
+        },
+        {
+          "id": "hole-2",
+          "offsetX": 15,
+          "offsetY": 0
+        }
+      ],
+      "slot-4": [
+        {
+          "id": "hole-1",
+          "offsetX": -15,
+          "offsetY": 0
+        },
+        {
+          "id": "hole-2",
+          "offsetX": 15,
+          "offsetY": 0
+        }
+      ]
+    }
+  }
+}

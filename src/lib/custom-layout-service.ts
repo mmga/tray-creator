@@ -118,7 +118,12 @@ export async function exportCustomModelFiles(
   await exportModelArtifactBundle(
     snapshot,
     async () => {
-      const stlResult = await workerPort.exportSTL(geometry, stlFilename);
+      const verifyClosed = resolveCustomFootprintStyle(snapshot.params) === "contoured" &&
+        snapshot.params.bottomHollowing?.enabled === true &&
+        snapshot.params.slots.some(slot => slot.shape === "ellipse");
+      const stlResult = verifyClosed
+        ? await workerPort.exportSTL(geometry, stlFilename, true)
+        : await workerPort.exportSTL(geometry, stlFilename);
       return {
         files: [stlResult],
         companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),
