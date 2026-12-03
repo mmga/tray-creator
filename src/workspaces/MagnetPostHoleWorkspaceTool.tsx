@@ -34,7 +34,7 @@ export function MagnetHoleLibraryTool() {
   </>;
 }
 
-export function MagnetHoleTargetTool({ session, targets, selectedIds, endEditing, apply, preview, label, blocked }: {
+export function MagnetHoleTargetTool({ session, targets, selectedIds, endEditing, apply, preview, label, blocked, singlePart }: {
   session: MagnetHoleEditSession;
   targets: NonNullable<MagnetPostHoleEditorProps["targets"]>;
   selectedIds?: readonly string[];
@@ -43,6 +43,7 @@ export function MagnetHoleTargetTool({ session, targets, selectedIds, endEditing
   preview: NonNullable<MagnetPostHoleEditorProps["preview"]>;
   label?: string;
   blocked?: string;
+  singlePart?: boolean;
 }) {
   const [opened, setOpened] = useState<MagnetHoleEditSession | null>(null);
   return <div className="space-y-2">
@@ -50,7 +51,7 @@ export function MagnetHoleTargetTool({ session, targets, selectedIds, endEditing
       endEditing?.(); setOpened(session);
     }}>{label ?? "设计磁铁桩孔"}</Button>
     {blocked && <p className="text-xs text-muted-foreground">{blocked}</p>}
-    {opened?.epoch === session.epoch && <Editor targets={targets}
+    {opened?.epoch === session.epoch && <Editor targets={targets} singlePart={singlePart}
       preselectedTargetIds={selectedIds} onClose={() => setOpened(null)} preview={preview}
       apply={(pattern, selection) => apply(opened, { ...selection, pattern })}
     />}

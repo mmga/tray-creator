@@ -1,6 +1,6 @@
 # 跨模式磁铁桩孔设计：开发计划
 
-日期：2026-12-03。状态：实施中。依据：[开发方案](magnet-post-hole-design.md)。
+日期：2026-12-03。状态：P5 已接通，P6 验收中。依据：[开发方案](magnet-post-hole-design.md)。
 
 上一轮镂空样式编辑器已保存在独立提交 `885e61c`。它仍是当前自定义镂空功能的入口。
 
@@ -150,7 +150,7 @@
 - [x] 阶梯分件补强取同槽最大有效深度，检查与定位结构及其他零件的正体积交叠，整件建模独立于分件干涉。
 - [x] 收纳按单阶托盘保存和应用，支持当前选区或当前托盘。探针验证差异孔深及相邻托盘不受影响，接口厚度保持 6 mm。
 - [x] 网格尺寸、槽位复制/镜像/删除、阶梯编辑与收纳托盘替换维护孔位覆盖。保留相同槽位 ID 的布局，删除不存在目标并让新目标继承默认。
-- [ ] 镂空、阶梯与收纳托盘已接通内部编辑入口。正式参数、草稿及伴随 STL 的新版写出随 P5 一并启用。
+- [x] 镂空、阶梯与收纳托盘已接通编辑入口。正式参数、草稿及伴随 STL 的新版写出随 P5 一并启用。
 
 主要文件：`custom-bottom-hollowing.ts`、`custom-bottom-hollowing-actions.ts`、`custom-layout-actions.ts`、`CanvasHollowingLayer.tsx`、`stepped-cad-feature-graph.ts`、`stepped-cad-split-partition-plan.ts`、`stepped-cad-realization.ts`、`stepped-layout-slot-actions.ts`、`stepped-layout-group-actions.ts`、`storage-stepped-base-hole.ts`、`storage-stepped-layout.ts`、`storage-stepped-layout-import.ts` 及各模式 Hook。
 
@@ -165,8 +165,8 @@
 - [x] 定义转换、普通圆/方、简版底盘的目标键及安装面。不同子结构的目标覆盖分别保留。
 - [x] 使用实际底盘实体的孔口、底壁和侧壁探针检查空腔、斜面及六边贯穿孔。
 - [x] 各分支生成主体后统一执行孔指令，旧六边孔尺寸继续由原构造规则生成。
-- [ ] 新增独立启用状态、摘要和子页面入口；默认关闭，不改变旧底盘结果。
-- [ ] 补齐显式字段规范化、几何指纹、Worker、预览、STL、草稿和导入导出。
+- [x] 新增独立启用状态、摘要和子页面入口；默认关闭，不改变旧底盘结果。
+- [x] 补齐显式字段规范化、几何指纹、Worker、预览、STL、草稿和导入导出。
 - [x] 实测默认 1.2 mm 空心顶板和六边贯穿冲突被拒绝，合法转换底盘生成两枚不同深度的偏心孔。
 
 主要文件：[底盘参数与归一化](../src/lib/base-converter-config.ts)、[模型](../src/lib/base-converter-model.ts)、[服务](../src/lib/base-converter-model-service.ts)、[Hook](../src/hooks/useBaseConverter.ts)、[缓存指纹](../src/lib/mode-param-snapshot.ts)、[工作区](../src/workspaces/base-converter/useBaseConverterWorkspace.tsx)。

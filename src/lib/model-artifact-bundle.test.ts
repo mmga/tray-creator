@@ -81,7 +81,6 @@ describe("Model Artifact Bundle", () => {
     await exportModelArtifactBundle(snapshot, async () => ({
       files: [{ blob: new Blob(["STEP"]), filename: "tray.step" }],
       companionParamFilename: "tray.json",
-      preserveParamPrecision: true,
     }), { downloadBlob: downloaded });
     expect(JSON.parse(await downloaded.mock.calls[1][0].text()).params.slotDiameter).toBe(width);
   });

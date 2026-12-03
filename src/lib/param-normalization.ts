@@ -395,32 +395,24 @@ export function normalizeParamsForMode<M extends AppMode>(
   return adapter.normalize(params, recorder);
 }
 
-/** 供新文件与建模路径接通前的内部验证使用。 */
+/** 恢复共享孔位并补齐仍在使用的旧孔位。 */
 export function normalizeMagnetHoleCandidate<M extends AppMode>(
   mode: M,
   source: ParamsByMode[M],
   recorder?: ImportNormalizationRecorder,
+  migrateLegacyHoles = true,
 ): ParamsByMode[M] {
   const candidate = normalizeParamsForMode(mode, structuredClone(source), recorder);
   const attach = (raw: BaseHoleParams, normalized: BaseHoleParams, path: string) => {
-    normalized.magnetPostHoles = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, path) ??
-      migrateLegacyMagnetPostHoles(normalized);
+    const layout = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, path);
+    if (layout) normalized.magnetPostHoles = layout;
+    else if (migrateLegacyHoles && normalized.baseHoleStructure === "magnet-post-hole") {
+      normalized.magnetPostHoles = migrateLegacyMagnetPostHoles(normalized);
+    }
   };
   switch (mode) {
-    case "base-converter": {
-      const raw = source as BaseConverterParams;
-      const next = candidate as BaseConverterParams;
-      if (raw.magnetPostHoles !== undefined) {
-        next.magnetPostHoles = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, "magnetPostHoles");
-      }
-      if (raw.magnetPostHolesEnabled !== undefined) {
-        if (typeof raw.magnetPostHolesEnabled !== "boolean") {
-          throw new Error("magnetPostHolesEnabled: 必须为布尔值");
-        }
-        next.magnetPostHolesEnabled = raw.magnetPostHolesEnabled;
-      }
+    case "base-converter":
       break;
-    }
     case "storage-stepped": {
       const raw = source as StorageSteppedParams;
       for (const tray of (candidate as StorageSteppedParams).trays) {
@@ -432,7 +424,7 @@ export function normalizeMagnetHoleCandidate<M extends AppMode>(
       const raw = source as CustomLayoutParams;
       const next = candidate as CustomLayoutParams;
       attach(raw, next, "magnetPostHoles");
-      if (next.bottomHollowing) {
+      if (next.bottomHollowing && (raw.bottomHollowing?.magnetPostHoles !== undefined || (migrateLegacyHoles && raw.bottomHollowing?.enabled))) {
         const layout = migrateImportedHollowingMagnetHoles(raw.bottomHollowing, next.bottomHollowing);
         if (layout) next.bottomHollowing.magnetPostHoles = layout;
       }

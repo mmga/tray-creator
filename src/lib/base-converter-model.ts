@@ -114,7 +114,7 @@ export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
   }
   const normalized = normalizeBaseConverterParams(params);
   const body = createBaseConverterBodyWithoutMagnetHoles(normalized);
-  const layout = params.magnetPostHolesEnabled ? params.magnetPostHoles : undefined;
+  const layout = normalized.magnetPostHolesEnabled ? normalized.magnetPostHoles : undefined;
   if (!layout) return body;
   const target = getBaseConverterMagnetTarget(normalized);
   const edges = geom2.toSides(target.profile).map(([[ax, ay], [bx, by]]) =>

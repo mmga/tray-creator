@@ -175,6 +175,21 @@ describe("local drafts", () => {
     vi.useRealTimers();
   });
 
+  it("底盘草稿保留已关闭的孔位和完整坐标精度", () => {
+    const magnetPostHoles = {
+      schemaVersion: 1 as const,
+      defaultPattern: { diameter: 4, depth: 2, holes: [] },
+      overridesByTargetId: {
+        conversion: { diameter: 4, depth: 2, holes: [{ id: "left", offsetX: -4.00001, offsetY: 0 }] },
+      },
+    };
+    const params = { ...BASE_CONVERTER_DEFAULTS, magnetPostHolesEnabled: false, magnetPostHoles };
+    const draft = createDraft("底盘孔位", "base-converter", params);
+    expect(getDraft("base-converter", draft.item.id)?.paramFile).toMatchObject({
+      version: 2, mode: "base-converter", params: { magnetPostHolesEnabled: false, magnetPostHoles },
+    });
+  });
+
   it("creates, lists, and reads stepped drafts with derived summary fields", () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("test-uuid");
     const record = createDraft("   ", "stepped", createSteppedParams());
@@ -195,7 +210,7 @@ describe("local drafts", () => {
       storageVersion: 1,
       item: record.item,
       paramFile: {
-        version: 1,
+        version: 2,
         mode: "stepped",
         params: expect.objectContaining({
           enableSplitAssembly: false,

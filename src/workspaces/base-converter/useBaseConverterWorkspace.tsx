@@ -8,7 +8,7 @@ import type { useBaseConverter } from "@/hooks/useBaseConverter";
 import { downloadParamFile } from "@/lib/param-download";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import { validateBaseConverterParams } from "@/lib/base-converter-config";
+import { normalizeBaseConverterParams, validateBaseConverterParams } from "@/lib/base-converter-config";
 import {
   modelExportAvailability,
   modelGenerationAvailability,
@@ -20,6 +20,13 @@ import {
   type WorkspaceDraftActions,
 } from "@/workspaces/shared";
 import type { ModeWorkspace } from "@/workspaces/types";
+import { useToast } from "@/hooks/useToast";
+import { MagnetHoleTargetTool } from "@/workspaces/MagnetPostHoleWorkspaceTool";
+import { getBaseConverterMagnetTarget } from "@/lib/base-converter-model";
+import {
+  getBaseConverterMagnetHoleLayout, prepareBaseConverterMagnetHoleApplication,
+} from "@/lib/base-converter-magnet-hole-application";
+import { getMagnetPatternForTarget } from "@/lib/magnet-post-hole-layout";
 
 const BaseConverterPanel = dynamic(
   () => import("@/components/BaseConverterPanel"),
@@ -91,6 +98,36 @@ function BaseConverterActionArea({
   return <PanelActionSection adapter={adapter} />;
 }
 
+function BaseConverterMagnetHoleTool({ model }: { model: ReturnType<typeof useBaseConverter> }) {
+  const { toast } = useToast();
+  const params = normalizeBaseConverterParams(model.params);
+  const validationError = validateBaseConverterParams(params);
+  const target = validationError ? null : getBaseConverterMagnetTarget(params);
+  const pattern = target && getMagnetPatternForTarget(getBaseConverterMagnetHoleLayout(params), target.id);
+
+  return <section className="space-y-2 rounded-sm border p-3">
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={params.magnetPostHolesEnabled === true}
+        disabled={!params.magnetPostHolesEnabled && !pattern?.holes.length}
+        onChange={(event) => {
+          model.cancelContinuousEdit();
+          const error = model.setMagnetPostHolesEnabled(event.target.checked);
+          if (error) toast("error", error);
+        }} />
+      启用磁铁桩孔
+    </label>
+    {target && pattern && <>
+      <p className="text-xs text-muted-foreground">当前底盘已设计 {pattern.holes.length} 个孔</p>
+    <MagnetHoleTargetTool key={target.id} singlePart
+      targets={[{ id: target.id, label: "当前底盘", pattern, reference: target }]}
+      session={model.magnetHoleSession} endEditing={model.cancelContinuousEdit}
+      apply={model.applyMagnetPostHoles}
+      preview={(request) => prepareBaseConverterMagnetHoleApplication(params, request)}
+      />
+    </>}
+  </section>;
+}
+
 interface UseBaseConverterWorkspaceOptions {
   model: ReturnType<typeof useBaseConverter>;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -140,7 +177,7 @@ export function useBaseConverterWorkspace({
     />
   ), [draftActions, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, onRequestParamImport, onRequestReset]);
 
-  const panel = useMemo(() => (
+  const panel = (
     <BaseConverterPanel
       params={model.viewParams}
       updateParam={model.updateParam}
@@ -152,25 +189,12 @@ export function useBaseConverterWorkspace({
       undo={model.undo}
       canUndo={model.canUndo}
       actions={actions}
+      magnetPostHoleTool={<BaseConverterMagnetHoleTool model={model} />}
       isGenerating={model.isGenerating}
       isPreviewStale={model.isPreviewStale}
       volume={model.volume}
     />
-  ), [
-    actions,
-    model.beginContinuousEdit,
-    model.canUndo,
-    model.cancelContinuousEdit,
-    model.commitContinuousEdit,
-    model.isGenerating,
-    model.isPreviewStale,
-    model.previewParam,
-    model.undo,
-    model.updateParam,
-    model.updateParams,
-    model.viewParams,
-    model.volume,
-  ]);
+  );
 
   return {
     mode: "base-converter",

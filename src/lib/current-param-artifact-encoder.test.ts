@@ -3,16 +3,15 @@ import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import {
   buildCurrentParamArtifact,
-  buildMagnetHoleParamArtifact,
   createCurrentParamArtifactBlob,
   serializeCurrentParamArtifact,
 } from "@/lib/current-param-artifact-encoder";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import { readDraftParamArtifact, readMagnetHoleParamArtifact } from "@/lib/historical-param-artifact-reader";
+import { prepareParamFileObject, readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 
-it("内部入口兼容旧包装并按新版包装保留多孔坐标精度", () => {
-  const legacy = { version: 1, mode: "grid", params: DEFAULT_TRAY_PARAMS };
-  const migrated = readMagnetHoleParamArtifact(legacy, "grid");
+it("正式入口兼容旧包装并按新版包装保留多孔坐标精度", () => {
+  const legacy = { version: 1, mode: "grid", params: { ...DEFAULT_TRAY_PARAMS, baseHoleStructure: "magnet-post-hole" } };
+  const migrated = readDraftParamArtifact(legacy, "grid");
   expect(migrated.magnetPostHoles?.defaultPattern.holes).toEqual([{ id: "center", offsetX: 0, offsetY: 0 }]);
   const params = {
     ...migrated,
@@ -25,12 +24,12 @@ it("内部入口兼容旧包装并按新版包装保留多孔坐标精度", () =
       overridesByTargetId: {},
     },
   };
-  const artifact = buildMagnetHoleParamArtifact(captureModeParamSnapshot("grid", params));
-  const recovered = JSON.parse(JSON.stringify(artifact));
-  expect(artifact.version).toBe(2);
-  expect(readMagnetHoleParamArtifact(recovered, "grid").magnetPostHoles).toEqual(params.magnetPostHoles);
-  expect(() => readDraftParamArtifact(recovered, "grid")).toThrow("不支持的版本号");
-  expect(() => buildCurrentParamArtifact(captureModeParamSnapshot("grid", params))).toThrow("无法保存新版");
+  const recovered = JSON.parse(serializeCurrentParamArtifact(captureModeParamSnapshot("grid", params)));
+  expect(recovered.version).toBe(2);
+  expect(readDraftParamArtifact(recovered, "grid").magnetPostHoles).toEqual(params.magnetPostHoles);
+  expect(prepareParamFileObject(recovered)).toMatchObject({
+    status: "ready", candidate: { snapshot: { params: { magnetPostHoles: params.magnetPostHoles } } },
+  });
   expect(() => readDraftParamArtifact({ ...recovered, version: 1 }, "grid")).toThrow("需要版本 2");
 });
 
@@ -42,7 +41,7 @@ describe("Current Param Artifact Encoder", () => {
     );
 
     expect(buildCurrentParamArtifact(snapshot)).toEqual({
-      version: 1,
+      version: 2,
       mode: "stepped",
       params: STEPPED_LAYOUT_DEFAULTS,
     });
@@ -61,16 +60,16 @@ describe("Current Param Artifact Encoder", () => {
     );
   });
 
-  it("序列化当前格式并保留三位小数精度", async () => {
+  it("序列化当前格式并保留原始几何精度", async () => {
     const params = structuredClone(STEPPED_LAYOUT_DEFAULTS);
     params.trayWidth = 12.34567;
     const snapshot = captureModeParamSnapshot("stepped", params);
 
     const serialized = serializeCurrentParamArtifact(snapshot);
     expect(JSON.parse(serialized)).toMatchObject({
-      version: 1,
+      version: 2,
       mode: "stepped",
-      params: { trayWidth: 12.346 },
+      params: { trayWidth: 12.34567 },
     });
 
     const blob = createCurrentParamArtifactBlob(snapshot);
@@ -109,7 +108,7 @@ describe("Current Param Artifact Encoder", () => {
     const serialized = serializeCurrentParamArtifact(snapshot);
 
     expect(JSON.parse(serialized)).toMatchObject({
-      version: 1,
+      version: 2,
       mode: "grid",
       params: {
         stackableBox: {

@@ -93,7 +93,7 @@ describe("param-io", () => {
     });
   });
 
-  it("builds and serializes grid param files with rounded numbers", () => {
+  it("生成网格参数文件并保留原始精度", () => {
     const params: TrayParams = {
       ...DEFAULT_TRAY_PARAMS,
       holeDiameter: 28.51234,
@@ -101,7 +101,7 @@ describe("param-io", () => {
     };
 
     expect(buildParamFile("grid", params)).toEqual({
-      version: 1,
+      version: 2,
       mode: "grid",
       params,
     });
@@ -109,16 +109,16 @@ describe("param-io", () => {
     const serialized = serializeParamFile("grid", params);
     const parsed = JSON.parse(serialized);
 
-    expect(parsed.version).toBe(1);
+    expect(parsed.version).toBe(2);
     expect(parsed.mode).toBe("grid");
-    expect(parsed.params.holeDiameter).toBe(28.512);
-    expect(parsed.params.spacing).toBe(5.679);
+    expect(parsed.params.holeDiameter).toBe(28.51234);
+    expect(parsed.params.spacing).toBe(5.67891);
   });
 
   it("新导出的阶梯文件只使用统一 Mode", () => {
     const file = buildParamFile("stepped", STEPPED_LAYOUT_DEFAULTS);
     expect(file).toMatchObject({
-      version: 1,
+      version: 2,
       mode: "stepped",
     });
     expect(parseParamFileObject(file, "stepped")).toMatchObject(
@@ -437,7 +437,7 @@ describe("param-io", () => {
 
     expect(blob.type).toBe("application/json");
     expect(JSON.parse(text)).toMatchObject({
-      version: 1,
+      version: 2,
       mode: "grid",
       params,
     });
@@ -881,7 +881,7 @@ describe("param-io", () => {
   it("rejects invalid versions and mismatched modes", () => {
     expect(() =>
       parseParamFileObject(
-        { version: 2, mode: "grid", params: DEFAULT_TRAY_PARAMS },
+        { version: 99, mode: "grid", params: DEFAULT_TRAY_PARAMS },
         "grid",
       ),
     ).toThrow("不支持的版本号");
@@ -909,7 +909,7 @@ describe("param-io", () => {
       "invalid-content",
     );
     expect(readError(() => prepareParamFileObject({
-      version: 2,
+      version: 99,
       mode: "grid",
       params: DEFAULT_TRAY_PARAMS,
     })).code).toBe("unsupported-version");

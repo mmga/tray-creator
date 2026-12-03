@@ -33,7 +33,6 @@ export async function exportStepFiles(snapshot: FlatTraySnapshot, scope: StepSco
       })),
       companionParamFilename: enabled ? filename("body").replace(/\.step$/i, ".json")
         : `${name}${scope === "parts" ? "_parts" : ""}.json`,
-      preserveParamPrecision: true,
     };
   }, browserDownloadPort);
 }

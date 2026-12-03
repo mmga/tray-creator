@@ -254,6 +254,9 @@ const {
       saveSnapshot: vi.fn(),
     },
     baseConverterModelMock: {
+      magnetHoleSession: { epoch: 0, revision: 0 },
+      applyMagnetPostHoles: vi.fn(),
+      setMagnetPostHolesEnabled: vi.fn(),
       params: baseConverterParams,
       viewParams: baseConverterParams,
       updateParam: vi.fn(),

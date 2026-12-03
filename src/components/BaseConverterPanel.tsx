@@ -72,6 +72,7 @@ interface BaseConverterPanelProps {
   undo: () => void;
   canUndo: boolean;
   actions: ReactNode;
+  magnetPostHoleTool?: ReactNode;
   isGenerating: boolean;
   isPreviewStale: boolean;
   volume: number;
@@ -181,6 +182,7 @@ export default function BaseConverterPanel({
   undo,
   canUndo,
   actions,
+  magnetPostHoleTool,
   isGenerating,
   isPreviewStale,
   volume,
@@ -401,6 +403,8 @@ export default function BaseConverterPanel({
             {validationError}；仍可编辑、保存草稿和查看 2D。
           </div>
         )}
+
+        {magnetPostHoleTool}
 
         {params.generationKind !== "conversion" && (<>
           {params.generationKind === "plain" && (

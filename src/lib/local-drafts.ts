@@ -195,7 +195,7 @@ function getDraftInternal<M extends DraftMode>(
       storedMode === "stepped-cad" || storedMode === "simple-stepped"
         ? "stepped"
         : storedMode;
-    if (canonicalStoredMode !== mode || parsed.paramFile.version !== 1) {
+    if (canonicalStoredMode !== mode) {
       return null;
     }
 
@@ -204,7 +204,7 @@ function getDraftInternal<M extends DraftMode>(
       return null;
     }
     const normalizedParams = readDraftParamArtifact(
-      { version: 1, mode: storedMode, params: rawParams },
+      { version: parsed.paramFile.version, mode: storedMode, params: rawParams },
       mode,
     );
     const params = captureModeParamSnapshot(mode, normalizedParams).params;

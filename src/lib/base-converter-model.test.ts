@@ -14,9 +14,34 @@ import {
   createConversionGeometrySnapshot,
 } from "@/lib/base-converter-config";
 import { createBaseConverterModel } from "@/lib/base-converter-model";
+import { prepareBaseConverterMagnetHoleApplication } from "@/lib/base-converter-magnet-hole-application";
 import { getBaseConverterSTLFilename } from "@/lib/base-converter-model-service";
 
 describe("base converter model", () => {
+  it("先确认启用，再应用底盘孔位，并隔离其他底盘结构", () => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3 };
+    const request = {
+      targetIds: ["conversion"],
+      operation: "replace" as const,
+      updateDefault: true,
+      pattern: { diameter: 4, depth: 2, holes: [{ id: "left", offsetX: -4.00001, offsetY: 0 }] },
+    };
+    expect(prepareBaseConverterMagnetHoleApplication(params, request)).toMatchObject({ status: "confirm" });
+    const result = prepareBaseConverterMagnetHoleApplication(params, { ...request, confirmActivation: true });
+    expect(result).toMatchObject({
+      status: "ready", candidate: {
+        magnetPostHolesEnabled: true,
+        magnetPostHoles: { defaultPattern: { holes: [] }, overridesByTargetId: { conversion: request.pattern } },
+      },
+    });
+    if (result.status !== "ready") throw new Error("底盘孔位应用失败");
+    const plain = { ...result.candidate, generationKind: "plain" as const };
+    expect(measurements.measureVolume(createBaseConverterModel(plain))).toBe(
+      measurements.measureVolume(createBaseConverterModel({ ...plain, magnetPostHolesEnabled: false })),
+    );
+    expect(prepareBaseConverterMagnetHoleApplication(plain, request)).toMatchObject({ status: "invalid" });
+  });
+
   it("转换凹槽支持偏心磁铁孔，空心顶板与六边贯穿孔按实际材料拒绝", () => {
     const layout = {
       schemaVersion: 1 as const,

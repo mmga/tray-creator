@@ -875,6 +875,7 @@ it("保留网格、阶梯、底盘生成及各阶收纳托盘的共享布局", (
   })).toMatchObject({ magnetPostHoles: layout, magnetPostHolesEnabled: true });
   const storage = createDefaultStorageSteppedParams();
   storage.trays[0] = { ...storage.trays[0], magnetPostHoles: layout };
+  storage.trays[1] = { ...storage.trays[1], baseHoleStructure: "magnet-post-hole" };
   const candidate = normalizeMagnetHoleCandidate("storage-stepped", storage);
   expect(candidate.trays[0].magnetPostHoles).toEqual(layout);
   expect(candidate.trays[1].magnetPostHoles?.defaultPattern.holes[0].offsetX).toBe(0);
@@ -882,6 +883,7 @@ it("保留网格、阶梯、底盘生成及各阶收纳托盘的共享布局", (
 
 it("历史简易阶梯转换后仍可迁移其已保存的孔径和孔深", () => {
   const legacy = structuredClone(historicalStepped);
+  legacy.params.baseHoleStructure = "magnet-post-hole";
   legacy.params.magnetPostHoleDiameter = 7;
   legacy.params.magnetPostHoleDepth = 1.5;
   const stepped = readDraftParamArtifact(legacy, "stepped");

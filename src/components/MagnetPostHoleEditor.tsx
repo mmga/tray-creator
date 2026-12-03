@@ -25,6 +25,7 @@ export interface MagnetHoleReference {
 
 export interface MagnetPostHoleEditorProps {
   initialPattern?: MagnetPatternSnapshot;
+  singlePart?: boolean;
   targetReference?: MagnetHoleReference;
   targets?: readonly { id: string; label: string; pattern: MagnetPatternSnapshot; reference: MagnetHoleReference;
     row?: number; column?: number; groupId?: string }[];
@@ -50,7 +51,7 @@ function patternCoordinates(pattern: MagnetPatternSnapshot) {
 
 /** 编辑稿和样式库独立于模型。模式只通过应用回调接收已确认的样式。 */
 export default function MagnetPostHoleEditor({
-  initialPattern, targetReference, targets = [], preselectedTargetIds, onClose, apply, preview,
+  initialPattern, singlePart, targetReference, targets = [], preselectedTargetIds, onClose, apply, preview,
 }: MagnetPostHoleEditorProps) {
   const initialIds = preselectedTargetIds?.length ? preselectedTargetIds : targets.map(({ id }) => id);
   const firstTarget = targets.find(({ id }) => initialIds.includes(id));
@@ -375,13 +376,14 @@ export default function MagnetPostHoleEditor({
           <label><input type="radio" checked={operation === "append"} onChange={() => {
             setOperation("append"); setConfirmActivation(false);
           }} /> 追加</label>
-          {operation === "replace" && <label><input type="checkbox" checked={updateDefault} onChange={(event) => {
+          {!singlePart && operation === "replace" && <label><input type="checkbox" checked={updateDefault} onChange={(event) => {
             setUpdateDefault(event.target.checked); setConfirmActivation(false);
           }} /> 同时作为新增槽位默认</label>}
         </fieldset>}
         {assessment?.status === "confirm" && <label className="text-sm">
           <input type="checkbox" checked={confirmActivation} onChange={(event) => setConfirmActivation(event.target.checked)} />
-          {" "}启用整盘磁铁桩孔。未选中槽位将恢复 {assessment.otherHoleCount ?? 0} 个孔。
+          {" "}{singlePart ? "启用当前底盘的磁铁桩孔。" :
+            `启用整盘磁铁桩孔。未选中槽位将恢复 ${assessment.otherHoleCount ?? 0} 个孔。`}
           {assessment.replacesMagneticBaseHoles && "现有磁吸孔将停止生成。"}
         </label>}
         {assessment?.status === "invalid" && <p role="alert">{assessment.message}</p>}

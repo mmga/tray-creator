@@ -1,3 +1,4 @@
+import { resolveImportedMagnetHoleLayout } from "@/lib/magnet-post-hole-migration";
 import { DEFAULT_ELLIPSE_PROFILE_EXPONENT } from "@/lib/slot-definitions";
 import { OLD_WORLD_RECTANGULAR_PRESETS } from "@/lib/grid-config";
 import { validatePushFitHexHolePlacement } from "@/lib/push-fit-hex-hole";
@@ -334,7 +335,14 @@ export function normalizeBaseConverterParams(
     ?? findSquareBaseStandard(params.squareBaseSnapshot?.standardId)
     ?? DEFAULT_SQUARE_BASE;
 
+  const magnetPostHoles = resolveImportedMagnetHoleLayout(params.magnetPostHoles, "magnetPostHoles");
+  if (params.magnetPostHolesEnabled !== undefined && typeof params.magnetPostHolesEnabled !== "boolean") {
+    throw new Error("magnetPostHolesEnabled: 必须为布尔值");
+  }
+
   return {
+    ...(magnetPostHoles !== undefined && { magnetPostHoles }),
+    ...(params.magnetPostHolesEnabled !== undefined && { magnetPostHolesEnabled: params.magnetPostHolesEnabled }),
     generationKind: normalizeGenerationKind(params.generationKind),
     plainBaseShape: normalizePlainBaseShape(params.plainBaseShape),
     roundBaseStandardId: roundBaseStandard.standardId,

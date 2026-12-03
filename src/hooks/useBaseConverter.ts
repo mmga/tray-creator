@@ -21,7 +21,17 @@ import {
   type ModeParamSnapshot,
 } from "@/lib/mode-param-snapshot";
 
+import {
+  getBaseConverterMagnetHoleError, prepareBaseConverterMagnetHoleApplication,
+} from "@/lib/base-converter-magnet-hole-application";
+import {
+  isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession,
+} from "@/lib/flat-magnet-hole-application";
+
 interface UseBaseConverterReturn {
+  magnetHoleSession: MagnetHoleEditSession;
+  applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
+  setMagnetPostHolesEnabled: (enabled: boolean) => string | undefined;
   params: BaseConverterParams;
   viewParams: BaseConverterParams;
   updateParam: <K extends keyof BaseConverterParams>(
@@ -80,6 +90,26 @@ export function useBaseConverter(): UseBaseConverterReturn {
       ),
   });
 
+  const { applyChange, getParams, sessionEpoch, transactionRevision } = model;
+  const applyMagnetPostHoles = useCallback((session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
+    if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
+      return "底盘参数已变更，请重新打开孔位编辑器";
+    }
+    const result = prepareBaseConverterMagnetHoleApplication(getParams(), request);
+    if (result.status === "invalid") return result.message;
+    if (result.status === "confirm") return "请确认启用磁铁桩孔";
+    if (applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
+  }, [applyChange, getParams, sessionEpoch, transactionRevision]);
+
+  const setMagnetPostHolesEnabled = useCallback((enabled: boolean) => {
+    const candidate = { ...getParams(), magnetPostHolesEnabled: enabled };
+    if (enabled) {
+      const error = getBaseConverterMagnetHoleError(candidate);
+      if (error) return error;
+    }
+    if (applyChange(() => candidate).status === "rejected") return "请先结束当前编辑";
+  }, [applyChange, getParams]);
+
   const updateParam = useCallback(
     <K extends keyof BaseConverterParams>(
       key: K,
@@ -133,6 +163,9 @@ export function useBaseConverter(): UseBaseConverterReturn {
   );
 
   return {
+    magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
+    applyMagnetPostHoles,
+    setMagnetPostHolesEnabled,
     params: model.params,
     viewParams: model.viewParams,
     updateParam,

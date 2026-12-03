@@ -1,7 +1,7 @@
 import type { AppMode } from "@/types/custom-tray";
 import {
   CURRENT_PARAM_ARTIFACT_VERSION,
-  MAGNET_HOLE_PARAM_ARTIFACT_VERSION,
+  LEGACY_PARAM_ARTIFACT_VERSION,
   type CurrentParamArtifact,
 } from "@/lib/current-param-artifact-encoder";
 import {
@@ -9,7 +9,7 @@ import {
   type ModeParamSnapshot,
   type ParamsByMode,
 } from "@/lib/mode-param-snapshot";
-import { normalizeMagnetHoleCandidate, normalizeParamsForMode } from "@/lib/param-normalization";
+import { normalizeMagnetHoleCandidate } from "@/lib/param-normalization";
 import { containsMagnetHoleLayoutFields } from "@/lib/magnet-post-hole-layout";
 import {
   createImportNormalizationRecorder,
@@ -90,6 +90,7 @@ export class ParamArtifactReadError extends Error {
 }
 
 interface DecodedParamArtifact {
+  version?: number;
   rawParams: Record<string, unknown>;
   declaredMode: HistoricalMode | null;
   detectedModes: AppMode[];
@@ -196,7 +197,7 @@ function applyHistoricalSteppedCapabilityDefault(
   };
 }
 
-function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): DecodedParamArtifact {
+function decodeParamArtifact(data: unknown): DecodedParamArtifact {
   if (!isRecord(data)) {
     throw new ParamArtifactReadError("invalid-content", "文件内容无效");
   }
@@ -213,7 +214,7 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
   }
 
   if (data.version !== CURRENT_PARAM_ARTIFACT_VERSION &&
-      !(allowMagnetHoleLayout && data.version === MAGNET_HOLE_PARAM_ARTIFACT_VERSION)) {
+      data.version !== LEGACY_PARAM_ARTIFACT_VERSION) {
     throw new ParamArtifactReadError(
       "unsupported-version",
       `不支持的版本号: ${String(data.version)}`,
@@ -231,7 +232,7 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
       "参数文件缺少有效的 params",
     );
   }
-  if (data.version === CURRENT_PARAM_ARTIFACT_VERSION && containsMagnetHoleLayoutFields(data.params)) {
+  if (data.version === LEGACY_PARAM_ARTIFACT_VERSION && containsMagnetHoleLayoutFields(data.params)) {
     throw new ParamArtifactReadError("invalid-params", "新版磁铁桩孔布局需要版本 2 参数文件");
   }
 
@@ -249,6 +250,7 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
   }
 
   return {
+    version: data.version,
     rawParams: data.params,
     declaredMode: data.mode as HistoricalMode,
     detectedModes,
@@ -258,15 +260,15 @@ function decodeParamArtifact(data: unknown, allowMagnetHoleLayout = false): Deco
 function normalizeForMode<M extends AppMode>(
   mode: M,
   rawParams: Record<string, unknown>,
-  recorder?: ImportNormalizationRecorder,
-  includeMagnetHoleLayout = false,
+  recorder: ImportNormalizationRecorder | undefined,
+  migrateLegacyHoles: boolean,
 ): ParamsByMode[M] {
   try {
-    const normalize = includeMagnetHoleLayout ? normalizeMagnetHoleCandidate : normalizeParamsForMode;
-    return normalize(
+    return normalizeMagnetHoleCandidate(
       mode,
       cloneParamValue<M>(rawParams),
       recorder,
+      migrateLegacyHoles,
     );
   } catch (error) {
     if (error instanceof ParamArtifactReadError) {
@@ -315,6 +317,7 @@ function createImportCandidateForMode<M extends AppMode>(
   declaredMode: HistoricalMode | null,
   modeResolution: ImportNormalizationReport["modeResolution"],
   fileName: string,
+  migrateLegacyHoles: boolean,
 ): ImportCandidateForMode<M> {
   const { recorder, adjustments, retiredFields } =
     createImportNormalizationRecorder();
@@ -343,6 +346,7 @@ function createImportCandidateForMode<M extends AppMode>(
       declaredMode,
     ),
     recorder,
+    migrateLegacyHoles,
   );
 
   return {
@@ -363,6 +367,7 @@ function createImportCandidate(
   declaredMode: HistoricalMode | null,
   modeResolution: ImportNormalizationReport["modeResolution"],
   fileName: string,
+  migrateLegacyHoles: boolean,
 ): ImportCandidate {
   switch (targetMode) {
     case "grid":
@@ -372,6 +377,7 @@ function createImportCandidate(
         declaredMode,
         modeResolution,
         fileName,
+        migrateLegacyHoles,
       );
     case "custom":
       return createImportCandidateForMode(
@@ -380,6 +386,7 @@ function createImportCandidate(
         declaredMode,
         modeResolution,
         fileName,
+        migrateLegacyHoles,
       );
     case "base-converter":
       return createImportCandidateForMode(
@@ -388,6 +395,7 @@ function createImportCandidate(
         declaredMode,
         modeResolution,
         fileName,
+        migrateLegacyHoles,
       );
     case "stepped":
       return createImportCandidateForMode(
@@ -396,6 +404,7 @@ function createImportCandidate(
         declaredMode,
         modeResolution,
         fileName,
+        migrateLegacyHoles,
       );
     case "storage-stepped":
       return createImportCandidateForMode(
@@ -404,6 +413,7 @@ function createImportCandidate(
         declaredMode,
         modeResolution,
         fileName,
+        migrateLegacyHoles,
       );
   }
 }
@@ -461,6 +471,7 @@ export function prepareParamFileObject(
       decoded.declaredMode,
       { kind, targetMode, message },
       fileName,
+      decoded.version !== CURRENT_PARAM_ARTIFACT_VERSION,
     ),
   };
 }
@@ -469,23 +480,7 @@ export function readDraftParamArtifact<M extends AppMode>(
   data: unknown,
   expectedMode: M,
 ): ParamsByMode[M] {
-  return readParamArtifactForMode(data, expectedMode, false);
-}
-
-/** 内部读回验证入口，可从旧包装迁移并读回新包装。 */
-export function readMagnetHoleParamArtifact<M extends AppMode>(
-  data: unknown,
-  expectedMode: M,
-): ParamsByMode[M] {
-  return readParamArtifactForMode(data, expectedMode, true);
-}
-
-function readParamArtifactForMode<M extends AppMode>(
-  data: unknown,
-  expectedMode: M,
-  includeMagnetHoleLayout: boolean,
-): ParamsByMode[M] {
-  const decoded = decodeParamArtifact(data, includeMagnetHoleLayout);
+  const decoded = decodeParamArtifact(data);
 
   if (
     decoded.declaredMode &&
@@ -514,6 +509,6 @@ function readParamArtifactForMode<M extends AppMode>(
       decoded.declaredMode,
     ),
     undefined,
-    includeMagnetHoleLayout,
+    decoded.version !== CURRENT_PARAM_ARTIFACT_VERSION,
   );
 }

@@ -104,7 +104,7 @@ function isSameRisk(left: ReplacementRisk, right: ReplacementRisk): boolean {
 /** 页面唯一的 Mode 生命周期与 Editing Session 替换入口。 */
 export function useModeEditor(
   initialMode: AppMode = "grid",
-  { internalMagnetHoleTools = false } = {},
+  { internalMagnetHoleTools = true } = {},
 ): ModeEditor {
   const { toast } = useToast();
   const [mode, setMode] = useState<AppMode>(initialMode);
