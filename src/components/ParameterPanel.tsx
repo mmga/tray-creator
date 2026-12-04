@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Layout, SlidersHorizontal, Wrench } from "lucide-react";
 import { BaseHoleConfig } from "@/components/BaseHoleConfig";
+import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import { PanelShell } from "@/components/PanelShell";
@@ -40,9 +41,11 @@ import {
 import {
   calculateBoxHeightProjection,
   calculateBoxUsableOpening,
+  getStackableBoxSectionSummary,
   resolveStackableBoxParams,
 } from "@/lib/stackable-box";
 import type { BaseHoleFitViolation } from "@/lib/base-hole-construction-plan";
+import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
 import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import { useToast } from "@/hooks/useToast";
@@ -60,6 +63,8 @@ interface ParameterPanelProps {
   lidVolume?: number;
   baseHoleFitViolations?: readonly BaseHoleFitViolation[];
   baseHolePlan?: BaseHoleConstructionPlan;
+  /** 会话替换信号；变化时参数目录清理临时展开。 */
+  sessionEpoch?: number;
 }
 
 export default function ParameterPanel({
@@ -75,6 +80,7 @@ export default function ParameterPanel({
   baseHoleFitViolations = [],
   baseHolePlan: authoritativeBaseHolePlan,
   magnetPostHoleTool,
+  sessionEpoch,
 }: ParameterPanelProps) {
   const { toast } = useToast();
   const slotGeometry = getGridSlotGeometry(params);
@@ -153,6 +159,64 @@ export default function ParameterPanel({
     () => authoritativeBaseHolePlan ?? createGridBaseHoleConstructionPlan(params),
     [authoritativeBaseHolePlan, params],
   );
+  const magnetPostHoleCount = baseHolePlan.instructions
+    .filter(({ kind }) => kind === "magnet-post-hole").length;
+  const manufacturingSummary =
+    `底厚 ${params.baseThickness} mm · 孔深 ${params.holeDepth} mm`;
+  const sections: ParameterSectionEntry[] = [
+    {
+      id: "box",
+      label: "堆叠盒体",
+      summary: getStackableBoxSectionSummary(box),
+      status: box.enabled ? "enabled" : "disabled",
+      collapsible: true,
+    },
+    {
+      id: "layout",
+      label: "布局",
+      summary: `${params.columns}×${params.rows} / ${isRectangularSlot
+        ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm`
+        : `⌀${params.holeDiameter}mm`} / ${spacingSummary}`,
+      collapsible: true,
+    },
+    {
+      id: "structure-mode",
+      label: "结构模式",
+      summary: structureModeLabel,
+      collapsible: true,
+    },
+    {
+      id: "manufacturing",
+      label: "制造结构",
+      summary: manufacturingSummary,
+      collapsible: true,
+    },
+    {
+      id: "base-holes",
+      label: "底板孔位",
+      summary: getBaseHoleSectionSummary({
+        baseHoleStructure: params.baseHoleStructure,
+        resolvedBaseHoleSizes: baseHolePlan.resolvedMagneticPresets,
+        magnetPostHoleCount,
+        magnetPostHoleDiameter: params.magnetPostHoleDiameter,
+        magnetPostHoleDepth: params.magnetPostHoleDepth,
+      }),
+      collapsible: true,
+    },
+  ];
+  const issue: ParameterIssueLink | null = !boxValidation.valid
+    ? {
+        message: boxValidation.blockingReasons[0]?.message ?? "堆叠盒体参数无效",
+        severity: "error",
+        sectionId: "box",
+      }
+    : baseHoleFitViolations[0]
+      ? {
+          message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
+          severity: "error",
+          sectionId: "base-holes",
+        }
+      : null;
 
   const handlePresetChange = (value: string) => {
     replaceParams(selectGridSlotDefinition(params, value));
@@ -184,6 +248,7 @@ export default function ParameterPanel({
     <PanelShell
       summary={<TrayResultSummary result={result} />}
       actions={actions}
+      sidebar={{ mode: "grid", sections, issue, sessionKey: sessionEpoch }}
     >
     <div className="flex flex-col gap-4 animate-fade-in">
       {/* 堆叠盒体结构 */}
@@ -196,11 +261,13 @@ export default function ParameterPanel({
         lidClearHeight={boxHeight.lidClearHeight}
         stackClearHeight={boxHeight.stackClearHeight}
         onExpandToFit={handleExpandBoxToFit}
+        sectionId="box"
       />
 
       {/* 布局参数 — 移动端默认展开 */}
       <div className="iron-panel rounded-sm p-4">
         <SectionHeader icon={Layout} title="布局" collapsible defaultOpen={true}
+          sectionId="layout"
           summary={`${params.columns}×${params.rows} / ${structureModeLabel} / ${isRectangularSlot ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm` : `⌀${params.holeDiameter}mm`} / ${spacingSummary} / ${boundarySummary}`}>
           <div className="space-y-4">
             {/* 底座预设 */}
@@ -342,8 +409,8 @@ export default function ParameterPanel({
 
       {/* 高级设置 — 结构模式互斥选择 */}
       <div className="iron-panel rounded-sm p-4">
-        <SectionHeader icon={SlidersHorizontal} title="高级设置" collapsible defaultOpen={false}
-          summary={`结构模式：${structureModeLabel}`}>
+        <SectionHeader icon={SlidersHorizontal} title="结构模式" collapsible defaultOpen={false}
+          sectionId="structure-mode" summary={structureModeLabel}>
           <div className="space-y-2">
             <Label className="text-sm text-muted-foreground">结构模式</Label>
             <div className={`grid ${isRectangularSlot ? "grid-cols-2" : "grid-cols-3"} gap-1 rounded-sm border border-[#2e2a24] bg-[#1c1a16] p-1`}>
@@ -379,7 +446,7 @@ export default function ParameterPanel({
       {/* 结构参数 — 移动端默认折叠 */}
       <div className="iron-panel rounded-sm p-4">
         <SectionHeader icon={Wrench} title="制造结构" collapsible defaultOpen={false}
-          summary={`底厚${params.baseThickness}mm / 孔深${params.holeDepth}mm / 圆角${params.cornerRadius}mm / 斜面${params.sideBevelWidth}mm`}>
+          sectionId="manufacturing" summary={manufacturingSummary}>
           <div className="space-y-4">
 
             <ParamSlider
@@ -425,7 +492,7 @@ export default function ParameterPanel({
       {/* 底板孔位 — 移动端默认折叠 */}
       <BaseHoleConfig<TrayParams>
         magnetPostHoleTool={magnetPostHoleTool}
-        magnetPostHoleCount={baseHolePlan.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
+        magnetPostHoleCount={magnetPostHoleCount}
         baseHoleStructure={params.baseHoleStructure}
         magnetPostHoleDiameter={params.magnetPostHoleDiameter}
         magnetPostHoleDepth={params.magnetPostHoleDepth}
@@ -436,6 +503,7 @@ export default function ParameterPanel({
         updateParam={updateParam}
         collapsible
         defaultOpen={false}
+        sectionId="base-holes"
       />
 
     </div>

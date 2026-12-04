@@ -167,6 +167,7 @@ export function useGridWorkspace({
         lidVolume={model.lidVolume}
         baseHoleFitViolations={model.baseHoleFitViolations}
         baseHolePlan={model.baseHolePlan}
+        sessionEpoch={model.magnetHoleSession?.epoch}
       />
     ),
     [

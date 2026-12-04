@@ -18,6 +18,18 @@ import { STEPPED_LAYOUT_DEFAULTS, STEPPED_LIMITS } from "@/lib/stepped-config";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize";
 
+async function openParameterDirectory() {
+  fireEvent.pointerDown(
+    within(screen.getByTestId("panel-summary")).getByRole("button", { name: "参数目录" }),
+    { button: 0, ctrlKey: false },
+  );
+  return screen.findAllByRole("menuitem");
+}
+
+function directoryLabels(items: HTMLElement[]) {
+  return items.map((item) => item.getAttribute("aria-label"));
+}
+
 function expandResultSummary() {
   fireEvent.click(
     within(screen.getByTestId("panel-summary")).getByRole("button", {
@@ -386,6 +398,27 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       "boundarySpacing",
       DEFAULT_TRAY_PARAMS.boundarySpacing + PARAM_CONFIG.boundarySpacing.step,
     );
+  });
+
+  it("参数目录列出网格分组并把高级设置改名为结构模式", async () => {
+    render(
+      <ParameterPanel
+        params={DEFAULT_TRAY_PARAMS}
+        updateParam={vi.fn()}
+        isGenerating={false}
+        volume={0}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "结构模式" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "高级设置" })).toBeNull();
+    expect(directoryLabels(await openParameterDirectory())).toEqual([
+      "堆叠盒体 · 普通托盘",
+      "布局 · 2×5 / ⌀32mm / 槽距5mm",
+      "结构模式 · 完整圆槽",
+      "制造结构 · 底厚 3 mm · 孔深 3 mm",
+      "底板孔位 · 磁吸孔 标准磁片",
+    ]);
   });
 
   it("renders the action area injected by the workspace", () => {
@@ -829,6 +862,45 @@ describe("CustomPanel", { timeout: 15000 }, () => {
         profileExponent: ELLIPSE_PRESETS[0].profileExponent,
       },
     );
+  });
+
+  it("参数目录按表单顺序列出当前分组", async () => {
+    render(
+      <CustomPanel
+        params={CUSTOM_LAYOUT_DEFAULTS}
+        effectiveDimensions={{ width: 120, depth: 140 }}
+        updateParam={vi.fn()}
+        onAddSlot={vi.fn()}
+        isGenerating={false}
+        volume={0}
+      />,
+    );
+
+    expect(directoryLabels(await openParameterDirectory())).toEqual([
+      "堆叠盒体 · 普通托盘",
+      "布局编辑 · 已有 0 个凹槽",
+      "托盘尺寸 · 自动适配凹槽布局",
+      "制造结构 · 底厚 3 mm · 孔深 3 mm · 贴合轮廓",
+      "底板孔位 · 磁吸孔 标准磁片",
+    ]);
+  });
+
+  it("非矩形轮廓时目录移除堆叠盒体", async () => {
+    render(
+      <CustomPanel
+        params={{ ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal" }}
+        effectiveDimensions={{ width: 120, depth: 140 }}
+        updateParam={vi.fn()}
+        onAddSlot={vi.fn()}
+        isGenerating={false}
+        volume={0}
+      />,
+    );
+
+    const labels = directoryLabels(await openParameterDirectory());
+    expect(labels).toHaveLength(4);
+    expect(labels.some((label) => label?.startsWith("堆叠盒体"))).toBe(false);
+    expect(labels[1]).toBe("托盘尺寸 · 直边包络，随凹槽外缘自动变化");
   });
 
   it("places the custom circle diameter row after presets in one line", () => {
@@ -1438,6 +1510,53 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
       "group-2",
     );
     expect(onAddGroup).toHaveBeenCalledTimes(1);
+  });
+
+  it("参数目录同时覆盖全局设置与当前组", async () => {
+    render(
+      <SteppedLayoutPanel
+        params={createSteppedParams()}
+        effectiveDimensions={{ width: 120, depth: 140 }}
+        isPreviewStale={false}
+        updateParam={vi.fn()}
+        setParams={vi.fn()}
+        onAddSlot={vi.fn()}
+        isGenerating={false}
+        volume={0}
+        selectedSlotIds={["slot-1"]}
+        onAddGroup={vi.fn()}
+        onRemoveGroup={vi.fn()}
+        onUpdateGroupHeight={vi.fn()}
+        onUpdateGroupSmoothingOverride={vi.fn()}
+        onUpdateGroupSmoothingRadius={vi.fn()}
+        onUpdateGroupDisconnectOverride={vi.fn()}
+        onUpdateGroupDisconnectDistance={vi.fn()}
+        onSetActiveGroup={vi.fn()}
+        onMoveSelectedSlotsToGroup={vi.fn()}
+        onReorderGroups={vi.fn()}
+        previewGroupId={null}
+        onPreviewGroupChange={vi.fn()}
+        bridgeWarning={null}
+        optimizationProposals={[]}
+        isOptimizingLayout={false}
+        onGenerateOptimizationProposals={vi.fn()}
+        onApplyOptimizationProposal={vi.fn()}
+        onClearOptimizationProposals={vi.fn()}
+      />,
+    );
+
+    const labels = directoryLabels(await openParameterDirectory());
+    expect(labels.map((label) => label?.split(" · ")[0])).toEqual([
+      "添加凹槽",
+      "选中凹槽",
+      "分组管理",
+      "当前组设置",
+      "全局阶梯结构",
+      "分件与装配",
+      "底板孔位",
+    ]);
+    expect(labels[3]).toBe("当前组设置 · 组 1 · 底面 10 mm");
+    expect(labels[5]).toBe("分件与装配 · 关闭");
   });
 
   it("adds slots from presets and updates stepped structure controls", () => {
