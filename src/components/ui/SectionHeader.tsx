@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useParameterAnchor, useParameterSidebar } from "@/components/ParameterSidebar";
 
 interface SectionHeaderProps {
     icon: LucideIcon;
@@ -13,6 +14,10 @@ interface SectionHeaderProps {
     defaultOpen?: boolean;
     /** 折叠时显示的摘要文本 */
     summary?: string;
+    /** 参数目录中的稳定组 ID；提供后由目录接管开合与定位。 */
+    sectionId?: string;
+    /** 由外围卡片登记锚点时关闭标题自身登记，例如带功能开关的镂空卡片。 */
+    registerAnchor?: boolean;
     /** 子内容（折叠区域） */
     children?: ReactNode;
 }
@@ -24,25 +29,47 @@ export function SectionHeader({
     collapsible = false,
     defaultOpen = true,
     summary,
+    sectionId,
+    registerAnchor = true,
     children,
 }: SectionHeaderProps) {
-    const [isOpen, setIsOpen] = useState(() => {
+    const sidebar = useParameterSidebar();
+    const [localOpen, setLocalOpen] = useState(() => {
         if (!collapsible) return true;
         return defaultOpen;
     });
 
     const canCollapse = collapsible;
+    const controlled = Boolean(sidebar && sectionId);
+    const isOpen = canCollapse
+        ? controlled
+            ? sidebar!.isOpen(sectionId!, defaultOpen)
+            : localOpen
+        : true;
+    const anchorRef = useParameterAnchor(registerAnchor ? sectionId : undefined);
+    const headingId = sectionId ? `parameter-section-${sectionId}-heading` : undefined;
+    const contentId = sectionId ? `parameter-section-${sectionId}-content` : undefined;
+
+    const handleToggle = () => {
+        if (controlled) {
+            sidebar!.toggle(sectionId!, defaultOpen);
+            return;
+        }
+        setLocalOpen((previous) => !previous);
+    };
 
     return (
-        <div>
+        <div data-parameter-section={sectionId}>
             {/* 标题行 */}
             <div
                 className="relative pb-3 mb-1"
             >
                 {canCollapse ? (
                     <button
+                        ref={anchorRef}
+                        id={headingId}
                         type="button"
-                        onClick={() => setIsOpen(prev => !prev)}
+                        onClick={handleToggle}
                         aria-expanded={isOpen}
                         className="flex w-full select-none items-center gap-2.5 text-left active:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
                     >
@@ -62,7 +89,12 @@ export function SectionHeader({
                         <div className="flex items-center justify-center w-6 h-6 border border-primary/40 bg-[#1c1a16]">
                             <Icon aria-hidden="true" className="w-3.5 h-3.5 text-primary" />
                         </div>
-                        <h3 className="text-xs font-bold text-primary/90 tracking-[0.2em] uppercase parchment-glow flex-1">
+                        <h3
+                            ref={anchorRef}
+                            id={headingId}
+                            tabIndex={sectionId ? -1 : undefined}
+                            className="text-xs font-bold text-primary/90 tracking-[0.2em] uppercase parchment-glow flex-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
+                        >
                             {title}
                         </h3>
                     </div>
@@ -80,6 +112,10 @@ export function SectionHeader({
             {/* 可折叠内容区 */}
             {children != null && (
                 <div
+                    id={contentId}
+                    role={sectionId ? "group" : undefined}
+                    aria-labelledby={sectionId ? headingId : undefined}
+                    data-parameter-section-content={canCollapse ? "" : undefined}
                     aria-hidden={canCollapse && !isOpen ? "true" : undefined}
                     inert={canCollapse && !isOpen ? true : undefined}
                     className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${canCollapse && !isOpen ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}

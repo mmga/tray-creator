@@ -19,6 +19,7 @@ import type {
 } from "@/types/tray";
 import { AlertTriangle, Circle } from "lucide-react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import type { ReactNode } from "react";
 
@@ -49,6 +50,8 @@ interface BaseHoleConfigProps<TParams extends BaseHoleParams> {
   defaultOpen?: boolean;
   /** 被模式专属结构接管时说明休眠原因；不隐藏配置，只提示不生效。 */
   dormantReason?: string | null;
+  /** 参数目录中的稳定组 ID。 */
+  sectionId?: string;
 }
 
 const STRUCTURE_OPTIONS = [
@@ -77,6 +80,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   dormantReason = null,
   magnetPostHoleTool,
   magnetPostHoleCount,
+  sectionId,
 }: BaseHoleConfigProps<TParams>) {
   const continuousParam = <K extends keyof TParams>(key: K) => previewParam
     ? {
@@ -86,18 +90,17 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
         onContinuousChangeCancel: onCancelContinuousEdit,
       }
     : {};
-  const presets = resolvedBaseHoleSizes.map(getBaseHolePreset);
   const requiredThickness = getRequiredBaseHoleSupportingThickness({
     baseHoleStructure,
     magnetPostHoleDepth,
   });
-  const summary = baseHoleStructure === "magnetic-base-hole"
-    ? `磁吸孔 ${presets.length > 1 ? "混合规格" : presets[0]?.label ?? "自动匹配"}`
-    : baseHoleStructure === "magnet-post-hole"
-      ? magnetPostHoleTool !== undefined
-        ? `磁铁桩孔 · ${magnetPostHoleCount ?? 0} 个`
-        : `磁铁桩孔 ⌀${magnetPostHoleDiameter}mm × ${magnetPostHoleDepth}mm`
-      : "无底板孔位";
+  const summary = getBaseHoleSectionSummary({
+    baseHoleStructure,
+    resolvedBaseHoleSizes,
+    magnetPostHoleCount,
+    magnetPostHoleDiameter,
+    magnetPostHoleDepth,
+  });
 
   return (
     <div className="iron-panel rounded-sm p-4">
@@ -107,6 +110,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
         collapsible={collapsible}
         defaultOpen={defaultOpen}
         summary={summary}
+        sectionId={sectionId}
       >
         <div className="space-y-4">
           {dormantReason && (

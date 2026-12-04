@@ -452,3 +452,11 @@ export function validateBoxBaseGeometry(
 export function calculateBottomGuideInset(params: StackableBoxParams): number {
   return STACKABLE_BOX_SPECS.guideChamferHeight + params.xyFitClearance;
 }
+
+/** 堆叠盒体摘要：折叠标题与参数目录共用。 */
+export function getStackableBoxSectionSummary(box: StackableBoxParams): string {
+  return box.enabled
+    ? `${box.outerWidth}×${box.outerDepth}×${box.outerHeight}mm`
+    : "普通托盘";
+}
+

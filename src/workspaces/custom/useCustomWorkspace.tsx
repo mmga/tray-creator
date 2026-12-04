@@ -202,6 +202,7 @@ export function useCustomWorkspace({
         onBeginContinuousEdit={model.beginContinuousEdit}
         onCommitContinuousEdit={model.commitContinuousEdit}
         onCancelContinuousEdit={model.cancelContinuousEdit}
+        sessionEpoch={model.magnetHoleSession?.epoch}
       />
     ),
     [actions, cancelContinuousEdit, internalMagnetHoleTools, interactionState.selectedSlotIds, model, openPatterns, persistedParams],

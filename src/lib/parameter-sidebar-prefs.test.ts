@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  parameterSidebarStorageKey,
+  readParameterSidebarPreferences,
+  writeParameterSidebarPreferences,
+} from "@/lib/parameter-sidebar-prefs";
+
+describe("parameter-sidebar-prefs", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("往返读写并按模式隔离", () => {
+    writeParameterSidebarPreferences("custom", { manufacturing: false });
+    writeParameterSidebarPreferences("grid", { manufacturing: true });
+
+    expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({
+      manufacturing: false,
+    });
+    expect(readParameterSidebarPreferences("grid", ["manufacturing"])).toEqual({
+      manufacturing: true,
+    });
+    expect(parameterSidebarStorageKey("custom")).toBe(
+      "tray-creator:parameter-sidebar:custom:v1",
+    );
+  });
+
+  it("只接受已登记的可折叠组和布尔值", () => {
+    window.localStorage.setItem(
+      parameterSidebarStorageKey("custom"),
+      JSON.stringify({ manufacturing: true, unknown: true, layout: "yes" }),
+    );
+
+    expect(readParameterSidebarPreferences("custom", ["manufacturing", "layout"])).toEqual({
+      manufacturing: true,
+    });
+  });
+
+  it("非法 JSON 和不可用存储回退到空偏好", () => {
+    window.localStorage.setItem(parameterSidebarStorageKey("custom"), "{");
+    expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({});
+
+    window.localStorage.setItem(parameterSidebarStorageKey("custom"), "[]");
+    expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({});
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({});
+  });
+
+  it("写入失败不抛出，继续使用内存状态", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    expect(() =>
+      writeParameterSidebarPreferences("custom", { manufacturing: true }),
+    ).not.toThrow();
+  });
+});

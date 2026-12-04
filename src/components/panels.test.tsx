@@ -20,7 +20,9 @@ import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize"
 
 function expandResultSummary() {
   fireEvent.click(
-    within(screen.getByTestId("panel-summary")).getByRole("button"),
+    within(screen.getByTestId("panel-summary")).getByRole("button", {
+      name: /可锻造|正在锻造|超出常规尺寸|预览待更新/,
+    }),
   );
 }
 

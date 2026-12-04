@@ -1,5 +1,7 @@
+import { getBaseHolePreset } from "@/lib/config";
 import type {
   BaseHoleParams,
+  BaseHolePresetKey,
   BaseHoleStructure,
   SmallBaseHolePresetKey,
 } from "@/types/tray";
@@ -101,3 +103,30 @@ export function normalizeBaseHoleParams(
     smallBaseHoleSize: value.smallBaseHoleSize === "25" ? "25" : "20",
   };
 }
+
+/** 底板孔位摘要：折叠标题与参数目录共用。 */
+export function getBaseHoleSectionSummary({
+  baseHoleStructure,
+  resolvedBaseHoleSizes,
+  magnetPostHoleCount,
+  magnetPostHoleDiameter,
+  magnetPostHoleDepth,
+}: {
+  baseHoleStructure: BaseHoleStructure;
+  resolvedBaseHoleSizes: readonly BaseHolePresetKey[];
+  magnetPostHoleCount?: number;
+  magnetPostHoleDiameter: number;
+  magnetPostHoleDepth: number;
+}): string {
+  const presets = resolvedBaseHoleSizes.map(getBaseHolePreset);
+  if (baseHoleStructure === "magnetic-base-hole") {
+    return `磁吸孔 ${presets.length > 1 ? "混合规格" : presets[0]?.label ?? "自动匹配"}`;
+  }
+  if (baseHoleStructure === "magnet-post-hole") {
+    return magnetPostHoleCount !== undefined
+      ? `磁铁桩孔 · ${magnetPostHoleCount} 个`
+      : `磁铁桩孔 ⌀${magnetPostHoleDiameter}mm × ${magnetPostHoleDepth}mm`;
+  }
+  return "无底板孔位";
+}
+

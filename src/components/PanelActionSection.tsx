@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useParameterSidebar } from "@/components/ParameterSidebar";
 import { useToast } from "@/hooks/useToast";
 import { useStepExport } from "@/hooks/useStepExport";
 import type { FlatTraySnapshot } from "@/lib/manual-split-plan";
@@ -24,6 +25,8 @@ function isDisabled(availability: Availability) {
 export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftActionAreaAdapter; stepSnapshot?: FlatTraySnapshot }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const sidebar = useParameterSidebar();
+  const issue = sidebar?.issue ?? null;
   const { state } = adapter;
   const step = useStepExport(stepSnapshot, "whole", state.generate.state === "blocked" ? state.generate.reason : null);
   const blockedMessages = [
@@ -60,7 +63,26 @@ export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftAc
     <div className="relative flex flex-col gap-2">
       {state.stale ? <div className="rounded-sm border border-[#5a4a2a] bg-[#2a2518]/95 px-3 py-1.5 text-[11px] text-[#d7b95d]">当前预览已过期，请重新锻造。</div> : null}
       {step.phase ? <div className="flex items-center justify-between gap-2 text-xs"><span role="status">STEP · {step.phase}</span><Button size="sm" variant="ghost" onClick={step.cancel}>取消 STEP 导出</Button></div> : null}
-      {blockedMessages.length > 0 ? (
+      {issue ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`flex items-start gap-2 rounded-sm border px-3 py-1.5 text-[11px] ${
+            issue.severity === "error"
+              ? "border-[#633737] bg-[#281717]/95 text-[#e0a0a0]"
+              : "border-[#7c5a1c] bg-[#2a2115]/95 text-[#f0d8b8]"
+          }`}
+        >
+          <span className="min-w-0 flex-1">{issue.message}</span>
+          <button
+            type="button"
+            onClick={() => sidebar?.navigate(issue.sectionId)}
+            className="shrink-0 underline decoration-dotted underline-offset-2 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
+          >
+            查看参数
+          </button>
+        </div>
+      ) : blockedMessages.length > 0 ? (
         <div
           role="status"
           aria-live="polite"

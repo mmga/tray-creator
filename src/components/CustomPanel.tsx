@@ -33,6 +33,7 @@ import { ParamSlider } from "@/components/ui/ParamSlider";
 import { PanelShell } from "@/components/PanelShell";
 import { TrayResultSummary } from "@/components/TrayResultSummary";
 import { StackableBoxConfig } from "@/components/StackableBoxConfig";
+import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
 import { projectCustomTrayResult } from "@/lib/tray-result-projection";
 import {
   validateCustomBox,
@@ -52,10 +53,12 @@ import type {
 } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import { useToast } from "@/hooks/useToast";
+import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
 import type {
   BottomHollowingStructureParam,
 } from "@/lib/custom-bottom-hollowing-actions";
-import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
+import { getBottomHollowingSectionSummary, type CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
+import { getStackableBoxSectionSummary } from "@/lib/stackable-box";
 
 // ── Props ──────────────────────────────
 
@@ -96,6 +99,8 @@ interface CustomPanelProps {
   onBeginContinuousEdit?: () => boolean | void;
   onCommitContinuousEdit?: () => void;
   onCancelContinuousEdit?: () => void;
+  /** 会话替换信号；变化时参数目录清理临时展开。 */
+  sessionEpoch?: number;
 }
 
 function getEllipseSlotConfig(preset: EllipsePreset): EllipseSlotConfig {
@@ -132,6 +137,7 @@ export default function CustomPanel({
   onBeginContinuousEdit,
   onCommitContinuousEdit,
   onCancelContinuousEdit,
+  sessionEpoch,
 }: CustomPanelProps) {
   const { toast } = useToast();
   const result = projectCustomTrayResult(params, effectiveDimensions, {
@@ -189,8 +195,103 @@ export default function CustomPanel({
       { applyTolerance: false },
     );
   };
+
+  const hollowingEnabled = Boolean(params.bottomHollowing?.enabled);
+  const showBottomHollowing = Boolean(
+    bottomHollowingLayout && onSetBottomHollowingEnabled &&
+    onUpdateBottomHollowingParam && onOpenMagnetPatterns,
+  );
+  const magnetPostHoleCount = authoritativeBaseHolePlan?.instructions
+    .filter(({ kind }) => kind === "magnet-post-hole").length;
+  const baseHoleSummary = getBaseHoleSectionSummary({
+    baseHoleStructure: params.baseHoleStructure,
+    resolvedBaseHoleSizes,
+    magnetPostHoleCount,
+    magnetPostHoleDiameter: params.magnetPostHoleDiameter,
+    magnetPostHoleDepth: params.magnetPostHoleDepth,
+  });
+  const traySizeSummary = !isRectangularFootprint
+    ? `${footprintLabel}，随凹槽外缘自动变化`
+    : isFixedTraySize
+      ? "固定外尺寸"
+      : "自动适配凹槽布局";
+  const manufacturingSummary =
+    `底厚 ${params.baseThickness} mm · 孔深 ${params.holeDepth} mm · ${footprintLabel}`;
+
+  const sections: ParameterSectionEntry[] = [
+    ...(isRectangularFootprint
+      ? [{
+          id: "box",
+          label: "堆叠盒体",
+          summary: getStackableBoxSectionSummary(box),
+          status: box.enabled ? "enabled" as const : "disabled" as const,
+          collapsible: true,
+        }]
+      : []),
+    {
+      id: "layout",
+      label: "布局编辑",
+      summary: `已有 ${params.slots.length} 个凹槽`,
+      collapsible: true,
+    },
+    {
+      id: "tray-size",
+      label: "托盘尺寸",
+      summary: traySizeSummary,
+      collapsible: true,
+    },
+    {
+      id: "manufacturing",
+      label: "制造结构",
+      summary: manufacturingSummary,
+      collapsible: true,
+    },
+    ...(showBottomHollowing && bottomHollowingLayout
+      ? [{
+          id: "bottom-hollowing",
+          label: "镂空结构",
+          summary: getBottomHollowingSectionSummary(bottomHollowingLayout, hollowingEnabled),
+          status: hollowingEnabled ? "enabled" as const : "disabled" as const,
+          collapsible: true,
+        }]
+      : []),
+    {
+      id: "base-holes",
+      label: "底板孔位",
+      summary: hollowingEnabled ? `${baseHoleSummary} · 镂空启用时休眠` : baseHoleSummary,
+      status: hollowingEnabled ? "dormant" as const : undefined,
+      collapsible: true,
+    },
+  ];
+
+  const hollowingViolation = bottomHollowingLayout?.blocked
+    ? bottomHollowingLayout.violations[0]
+    : undefined;
+  const issue: ParameterIssueLink | null = !boxValidation.valid
+    ? {
+        message: boxValidation.blockingReasons[0]?.message ?? "堆叠盒体参数无效",
+        severity: "error",
+        sectionId: "box",
+      }
+    : hollowingViolation
+      ? {
+          message: hollowingViolation.message,
+          severity: "error",
+          sectionId: "bottom-hollowing",
+        }
+      : !hollowingEnabled && baseHoleFitViolations[0]
+        ? {
+            message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
+            severity: "error",
+            sectionId: "base-holes",
+          }
+        : null;
   return (
-    <PanelShell summary={<TrayResultSummary result={result} />} actions={actions}>
+    <PanelShell
+      summary={<TrayResultSummary result={result} />}
+      actions={actions}
+      sidebar={{ mode: "custom", sections, issue, sessionKey: sessionEpoch }}
+    >
     <div className="flex flex-col gap-4 animate-fade-in">
       {/* 堆叠盒体结构（仅矩形外轮廓） */}
       {isRectangularFootprint ? (
@@ -203,13 +304,14 @@ export default function CustomPanel({
           lidClearHeight={boxHeight.lidClearHeight}
           stackClearHeight={boxHeight.stackClearHeight}
           onExpandToFit={onExpandBoxToFit}
+          sectionId="box"
         />
       ) : null}
 
       {/* 布局编辑 */}
       <div className="iron-panel rounded-sm p-3">
         <SectionHeader icon={BoxSelect} title="布局编辑" collapsible defaultOpen={true}
-          summary={`已有 ${params.slots.length} 个凹槽`}>
+          sectionId="layout" summary={`已有 ${params.slots.length} 个凹槽`}>
           <div className="space-y-2">
             <div className="text-[10px] text-muted-foreground/70 font-bold tracking-wider uppercase mb-0.5">圆形</div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -286,13 +388,8 @@ export default function CustomPanel({
           title="托盘尺寸"
           collapsible
           defaultOpen={true}
-          summary={
-            !isRectangularFootprint
-              ? `${footprintLabel}，随凹槽外缘自动变化`
-              : isFixedTraySize
-                ? "固定外尺寸"
-                : "自动适配凹槽布局"
-          }
+          sectionId="tray-size"
+          summary={traySizeSummary}
         >
           <div className="space-y-4">
             {isRectangularFootprint && (
@@ -351,7 +448,7 @@ export default function CustomPanel({
       {/* 结构参数 — 移动端默认折叠 */}
       <div className="iron-panel rounded-sm p-4">
         <SectionHeader icon={Wrench} title="制造结构" collapsible defaultOpen={false}
-          summary={`槽距${params.spacing}mm / 边距${(params.boundarySpacingIndependent ? params.boundarySpacing : params.spacing)}mm / ${isRectangularFootprint ? `斜面${params.sideBevelWidth}mm` : footprintLabel}`}>
+          sectionId="manufacturing" summary={manufacturingSummary}>
           <div className="space-y-4">
             <div className="space-y-2 p-3 rounded bg-[#1c1a16] border border-[#2e2a24]">
               <div className="space-y-0.5">
@@ -518,13 +615,14 @@ export default function CustomPanel({
           onCommitContinuousEdit={onCommitContinuousEdit}
           onCancelContinuousEdit={onCancelContinuousEdit}
           onContinuousStructureChange={onUpdateBottomHollowingParamLive}
+          sectionId="bottom-hollowing"
         />
       ) : null}
 
       {/* 底板孔位 — 镂空开启时休眠 */}
       <div><BaseHoleConfig<CustomLayoutParams>
         magnetPostHoleTool={magnetPostHoleTool}
-        magnetPostHoleCount={authoritativeBaseHolePlan?.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
+        magnetPostHoleCount={magnetPostHoleCount}
         baseHoleStructure={params.baseHoleStructure}
         magnetPostHoleDiameter={params.magnetPostHoleDiameter}
         magnetPostHoleDepth={params.magnetPostHoleDepth}
@@ -536,6 +634,7 @@ export default function CustomPanel({
         updateParam={updateParam}
         collapsible
         defaultOpen={false}
+        sectionId="base-holes"
         dormantReason={params.bottomHollowing?.enabled
           ? "镂空模式使用上方编排的磁铁槽，旧底板孔位配置已休眠并保留"
           : null}

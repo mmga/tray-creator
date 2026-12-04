@@ -1149,3 +1149,14 @@ export function createBottomHollowingConfigWithSlot(
 export function createDefaultBottomHollowingConfig(): CustomBottomHollowingParams {
   return createDefaultBottomHollowingParams();
 }
+
+/** 镂空结构摘要：折叠标题与参数目录共用。 */
+export function getBottomHollowingSectionSummary(
+  layout: CustomBottomHollowingLayout,
+  enabled: boolean,
+): string {
+  return enabled
+    ? `已启用 · 孔 ${layout.magnetCount} 个 · 圈 ${layout.config.rimWidth} / 筋 ${layout.config.ribWidth}`
+    : "关闭";
+}
+

@@ -8,6 +8,7 @@ import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import {
   STACKABLE_BOX_LIMITS,
   STACKABLE_BOX_SPECS,
+  getStackableBoxSectionSummary,
   type BoxValidationResult,
 } from "@/lib/stackable-box";
 import type { StackableBoxParams } from "@/types/tray";
@@ -24,6 +25,8 @@ interface StackableBoxConfigProps {
   /** 堆叠安全净高 (mm)。 */
   stackClearHeight: number;
   onExpandToFit?: () => void;
+  /** 参数目录中的稳定组 ID。 */
+  sectionId?: string;
 }
 
 function NumberField({
@@ -61,6 +64,7 @@ export function StackableBoxConfig({
   lidClearHeight,
   stackClearHeight,
   onExpandToFit,
+  sectionId,
 }: StackableBoxConfigProps) {
   const limits = STACKABLE_BOX_LIMITS;
   const setField = <K extends keyof StackableBoxParams>(
@@ -77,9 +81,8 @@ export function StackableBoxConfig({
         title="堆叠盒体"
         collapsible
         defaultOpen={false}
-        summary={box.enabled
-          ? `${box.outerWidth}×${box.outerDepth}×${box.outerHeight}mm`
-          : "普通托盘"}
+        sectionId={sectionId}
+        summary={getStackableBoxSectionSummary(box)}
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded border border-[#2e2a24] bg-[#1c1a16] p-3">

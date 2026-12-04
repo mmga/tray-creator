@@ -9,6 +9,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import {
   CUSTOM_BOTTOM_HOLLOWING_LIMITS,
 } from "@/lib/custom-config";
+import { getBottomHollowingSectionSummary } from "@/lib/custom-bottom-hollowing";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import {
@@ -17,6 +18,7 @@ import {
   type HollowingViolation,
 } from "@/lib/custom-bottom-hollowing";
 import type { BottomHollowingStructureParam } from "@/lib/custom-bottom-hollowing-actions";
+import { useParameterAnchor, useParameterSidebar } from "@/components/ParameterSidebar";
 import type { ReactNode } from "react";
 
 interface BottomHollowingConfigProps {
@@ -38,6 +40,8 @@ interface BottomHollowingConfigProps {
     key: Exclude<BottomHollowingStructureParam, "enabled">,
     value: number,
   ) => void;
+  /** 参数目录中的稳定组 ID；锚点落在这张含开关的卡片上。 */
+  sectionId?: string;
 }
 
 function getStructureParamConfig(
@@ -70,9 +74,12 @@ export function BottomHollowingConfig({
   onCommitContinuousEdit,
   onCancelContinuousEdit,
   onContinuousStructureChange,
+  sectionId,
 }: BottomHollowingConfigProps) {
   const config = layout.config;
   const enabled = config.enabled;
+  const anchorRef = useParameterAnchor(sectionId);
+  const sidebar = useParameterSidebar();
   const selection = params.slots.filter(({ id }) => selectedSlotIds?.includes(id));
   const magnetCount = config.magnetPostHoles
     ? layout.holes.filter(({ slotId }) => selectedSlotIds?.includes(slotId)).length
@@ -92,13 +99,10 @@ export function BottomHollowingConfig({
         }
       : {};
 
-  const summary = enabled
-    ? `圈 ${config.rimWidth} / 筋 ${config.ribWidth} / ${config.magnetPostHoles
-      ? `孔 ${layout.magnetCount} 个` : `孔 ⌀${config.magnetDiameter}×${config.magnetDepth}`}`
-    : "关闭时保留编排，沿用原底板孔位";
+  const summary = getBottomHollowingSectionSummary(layout, enabled);
 
   return (
-    <div className="iron-panel rounded-sm p-4">
+    <div ref={anchorRef} className="iron-panel rounded-sm p-4" tabIndex={sectionId ? -1 : undefined}>
       <div className="mb-2 flex items-center justify-between gap-3 rounded-sm border border-[#2e2a24] bg-[#1c1a16] p-3">
         <div className="space-y-0.5">
           <Label htmlFor="custom-bottom-hollowing" className="text-sm cursor-pointer text-[#f0d8b8]">
@@ -114,7 +118,11 @@ export function BottomHollowingConfig({
           id="custom-bottom-hollowing"
           aria-label="启用底部镂空"
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onCheckedChange={(next) => {
+            // 用户显式开启时沿用原自动展开行为，本次访问可继续编辑配置。
+            if (next && sectionId) sidebar?.expandForVisit(sectionId);
+            onEnabledChange(next);
+          }}
           className="data-[state=checked]:bg-[#8cb880]"
         />
       </div>
@@ -127,6 +135,8 @@ export function BottomHollowingConfig({
         collapsible
         defaultOpen={enabled}
         summary={summary}
+        sectionId={sectionId}
+        registerAnchor={false}
       >
         <div className="space-y-3">
           {enabled && (
