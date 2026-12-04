@@ -102,6 +102,20 @@ export function getParameterSidebarPreferencesSnapshot(
   return cachedPreferences;
 }
 
+/** 读取原始 JSON 中的全部布尔偏好，用于写入时保留当前不可见的组。 */
+function readAllPreferences(raw: string | null): ParameterSidebarPreferences {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(([, value]) => typeof value === "boolean"),
+    ) as ParameterSidebarPreferences;
+  } catch {
+    return {};
+  }
+}
+
 export function subscribeParameterSidebarPreferences(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -116,13 +130,19 @@ export function commitParameterSidebarPreference(
   id: string,
   open: boolean,
 ): void {
-  const current = getParameterSidebarPreferencesSnapshot(mode, collapsibleKey);
-  const merged = { ...current, [id]: open };
+  // 与原始记录合并，避免当前不可见的组在写入其他组时丢失偏好。
+  const raw = readRaw(mode);
   const entryId = preferenceEntryId(mode, collapsibleKey);
+  const memory = failedWrites.get(entryId);
+  const current = {
+    ...readAllPreferences(raw),
+    ...(memory && memory.raw === raw ? memory.values : {}),
+  };
+  const merged = { ...current, [id]: open };
   if (writeParameterSidebarPreferences(mode, merged)) {
     failedWrites.delete(entryId);
   } else {
-    failedWrites.set(entryId, { raw: readRaw(mode), values: merged });
+    failedWrites.set(entryId, { raw, values: merged });
   }
   for (const listener of listeners) listener();
 }

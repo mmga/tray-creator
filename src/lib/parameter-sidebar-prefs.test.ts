@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  commitParameterSidebarPreference,
   parameterSidebarStorageKey,
   readParameterSidebarPreferences,
   writeParameterSidebarPreferences,
@@ -24,6 +25,23 @@ describe("parameter-sidebar-prefs", () => {
     expect(parameterSidebarStorageKey("custom")).toBe(
       "tray-creator:parameter-sidebar:custom:v1",
     );
+  });
+
+  it("写入单个组时保留当前不可见的组偏好", () => {
+    window.localStorage.setItem(
+      parameterSidebarStorageKey("custom"),
+      JSON.stringify({ box: false, manufacturing: true }),
+    );
+
+    commitParameterSidebarPreference("custom", "manufacturing", "manufacturing", false);
+
+    expect(JSON.parse(window.localStorage.getItem(parameterSidebarStorageKey("custom"))!)).toEqual({
+      box: false,
+      manufacturing: false,
+    });
+    expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({
+      manufacturing: false,
+    });
   });
 
   it("只接受已登记的可折叠组和布尔值", () => {
