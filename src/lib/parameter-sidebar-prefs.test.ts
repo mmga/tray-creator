@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   commitParameterSidebarPreference,
+  getParameterSidebarPreferencesSnapshot,
   parameterSidebarStorageKey,
   readParameterSidebarPreferences,
   writeParameterSidebarPreferences,
@@ -33,7 +34,7 @@ describe("parameter-sidebar-prefs", () => {
       JSON.stringify({ box: false, manufacturing: true }),
     );
 
-    commitParameterSidebarPreference("custom", "manufacturing", "manufacturing", false);
+    commitParameterSidebarPreference("custom", "manufacturing", false);
 
     expect(JSON.parse(window.localStorage.getItem(parameterSidebarStorageKey("custom"))!)).toEqual({
       box: false,
@@ -68,12 +69,19 @@ describe("parameter-sidebar-prefs", () => {
     expect(readParameterSidebarPreferences("custom", ["manufacturing"])).toEqual({});
   });
 
-  it("写入失败不抛出，继续使用内存状态", () => {
+  it("写入失败时的内存偏好可连续更新，并在可见组变化时保留", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    expect(() =>
-      writeParameterSidebarPreferences("custom", { manufacturing: true }),
-    ).not.toThrow();
+    commitParameterSidebarPreference("custom", "manufacturing", true);
+    expect(getParameterSidebarPreferencesSnapshot("custom", "box|manufacturing")).toEqual({ manufacturing: true });
+
+    commitParameterSidebarPreference("custom", "box", true);
+    expect(getParameterSidebarPreferencesSnapshot("custom", "box|manufacturing")).toEqual({ box: true, manufacturing: true });
+    expect(getParameterSidebarPreferencesSnapshot("custom", "manufacturing")).toEqual({ manufacturing: true });
+
+    commitParameterSidebarPreference("custom", "manufacturing", false);
+    expect(getParameterSidebarPreferencesSnapshot("custom", "box|manufacturing")).toEqual({ box: true, manufacturing: false });
+    expect(getParameterSidebarPreferencesSnapshot("grid", "manufacturing")).toEqual({});
   });
 });

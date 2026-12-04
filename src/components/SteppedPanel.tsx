@@ -544,17 +544,17 @@ function SteppedPanelBody({
             collapsible: true,
         },
     ];
-    const issue: ParameterIssueLink | null = bridgeWarning
+    const issue: ParameterIssueLink | null = baseHoleFitViolations[0]
         ? {
-            message: `${bridgeWarning.groupName} 当前参数可能会将 ${bridgeWarning.separatedClusterCount} 个槽群连接为 ${bridgeWarning.mergedClusterCount} 个整体。`,
-            severity: "warning",
-            sectionId: "structure",
+            message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
+            severity: "error",
+            sectionId: "base-holes",
         }
-        : baseHoleFitViolations[0]
+        : bridgeWarning
             ? {
-                message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
-                severity: "error",
-                sectionId: "base-holes",
+                message: `${bridgeWarning.groupName} 当前参数可能会将 ${bridgeWarning.separatedClusterCount} 个槽群连接为 ${bridgeWarning.mergedClusterCount} 个整体。`,
+                severity: "warning",
+                sectionId: "structure",
             }
             : null;
 

@@ -67,6 +67,7 @@ export function writeParameterSidebarPreferences(
 let cachedMode: string | null = null;
 let cachedKey = "\u0000";
 let cachedRaw: string | null = null;
+let cachedMemory: ParameterSidebarPreferences | undefined;
 let cachedPreferences: ParameterSidebarPreferences = EMPTY_PARAMETER_SIDEBAR_PREFERENCES;
 const listeners = new Set<() => void>();
 // 写入失败时保留内存偏好；原始存储未变化前以内存为准。
@@ -75,30 +76,25 @@ const failedWrites = new Map<
   { raw: string | null; values: ParameterSidebarPreferences }
 >();
 
-function preferenceEntryId(mode: string, collapsibleKey: string): string {
-  return `${mode}\u0000${collapsibleKey}`;
-}
-
 export function getParameterSidebarPreferencesSnapshot(
   mode: string,
   collapsibleKey: string,
 ): ParameterSidebarPreferences {
   if (typeof window === "undefined") return EMPTY_PARAMETER_SIDEBAR_PREFERENCES;
   const raw = readRaw(mode);
-  const memory = failedWrites.get(preferenceEntryId(mode, collapsibleKey));
-  const effectiveRaw = memory && memory.raw === raw ? `memory:${raw ?? ""}` : raw;
-  if (mode === cachedMode && collapsibleKey === cachedKey && effectiveRaw === cachedRaw) {
+  const failedWrite = failedWrites.get(mode);
+  const memory = failedWrite?.raw === raw ? failedWrite.values : undefined;
+  if (mode === cachedMode && collapsibleKey === cachedKey && raw === cachedRaw && memory === cachedMemory) {
     return cachedPreferences;
   }
   cachedMode = mode;
   cachedKey = collapsibleKey;
-  cachedRaw = effectiveRaw;
-  cachedPreferences = memory && memory.raw === raw
-    ? memory.values
-    : parseParameterSidebarPreferences(
-        raw,
-        collapsibleKey ? collapsibleKey.split("|") : [],
-      );
+  cachedRaw = raw;
+  cachedMemory = memory;
+  const ids = collapsibleKey ? collapsibleKey.split("|") : [];
+  cachedPreferences = memory
+    ? Object.fromEntries(ids.filter((id) => Object.hasOwn(memory, id)).map((id) => [id, memory[id]]))
+    : parseParameterSidebarPreferences(raw, ids);
   return cachedPreferences;
 }
 
@@ -126,23 +122,21 @@ export function subscribeParameterSidebarPreferences(listener: () => void): () =
 /** 按当前快照合并单个组的展开偏好，只写入用户手动选择。 */
 export function commitParameterSidebarPreference(
   mode: string,
-  collapsibleKey: string,
   id: string,
   open: boolean,
 ): void {
   // 与原始记录合并，避免当前不可见的组在写入其他组时丢失偏好。
   const raw = readRaw(mode);
-  const entryId = preferenceEntryId(mode, collapsibleKey);
-  const memory = failedWrites.get(entryId);
+  const memory = failedWrites.get(mode);
   const current = {
     ...readAllPreferences(raw),
     ...(memory && memory.raw === raw ? memory.values : {}),
   };
   const merged = { ...current, [id]: open };
   if (writeParameterSidebarPreferences(mode, merged)) {
-    failedWrites.delete(entryId);
+    failedWrites.delete(mode);
   } else {
-    failedWrites.set(entryId, { raw, values: merged });
+    failedWrites.set(mode, { raw, values: merged });
   }
   for (const listener of listeners) listener();
 }

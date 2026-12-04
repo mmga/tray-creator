@@ -159,7 +159,7 @@ export default function CustomPanel({
   const isContouredFootprint = result.footprintStyle === "contoured";
   const isPolygonalFootprint = result.footprintStyle === "polygonal";
   const isRectangularFootprint = result.footprintStyle === "rectangular";
-  const footprintLabel = isPolygonalFootprint ? "直边包络" : "贴合轮廓";
+  const footprintLabel = isRectangularFootprint ? "矩形包络" : isPolygonalFootprint ? "直边包络" : "弧形贴合";
   const isFixedTraySize = isRectangularFootprint && params.traySizingMode === "fixed";
   const [customCircleDiameter, setCustomCircleDiameter] = useState(10);
   const baseHolePlan = useMemo(

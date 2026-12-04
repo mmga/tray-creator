@@ -568,7 +568,7 @@ export function getBaseShapeSectionSummary(
     "generationKind" | "plainBaseShape" | "roundBaseSnapshot" | "squareBaseSnapshot"
   >,
 ): string {
-  return params.generationKind !== "conversion" && params.plainBaseShape === "square"
+  return params.generationKind === "plain" && params.plainBaseShape === "square"
     ? `${params.squareBaseSnapshot.name} / 高 ${params.squareBaseSnapshot.height}mm`
     : `${params.roundBaseSnapshot.name} / 高 ${params.roundBaseSnapshot.height}mm`;
 }

@@ -34,11 +34,12 @@ import type {
 
 interface ParameterSidebarContextValue {
   issue: ParameterIssueLink | null;
+  isNavigationTarget: (id: string) => boolean;
   isOpen: (id: string, defaultOpen: boolean) => boolean;
   toggle: (id: string, defaultOpen: boolean) => void;
   expandForVisit: (id: string) => void;
   navigate: (id: string) => void;
-  focusSection: (id: string, fallbackId?: string) => void;
+  focusSection: (id: string, fallbackId?: string) => boolean;
   registerAnchor: (id: string, node: HTMLElement | null) => void;
 }
 
@@ -85,7 +86,6 @@ export function ParameterSidebarProvider({
   const [request, setRequest] = useState<{
     id: string;
     fallbackId?: string;
-    nonce: number;
     session: number | string | undefined;
   } | null>(null);
   const anchors = useRef(new Map<string, HTMLElement>());
@@ -117,17 +117,19 @@ export function ParameterSidebarProvider({
   const toggle = useCallback(
     (id: string, defaultOpen: boolean) => {
       const next = !(overrides[id] ?? preferences[id] ?? defaultOpen);
+      setRequest(null);
       updateOverrides((values) => {
         const copy = { ...values };
         delete copy[id];
         return copy;
       });
-      commitParameterSidebarPreference(mode, collapsibleKey, id, next);
+      commitParameterSidebarPreference(mode, id, next);
     },
-    [collapsibleKey, mode, overrides, preferences, updateOverrides],
+    [mode, overrides, preferences, updateOverrides],
   );
 
   const expandForVisit = useCallback((id: string) => {
+    setRequest(null);
     updateOverrides((values) => ({ ...values, [id]: true }));
   }, [updateOverrides]);
 
@@ -136,42 +138,18 @@ export function ParameterSidebarProvider({
     else anchors.current.delete(id);
   }, []);
 
-  const reveal = useCallback(
-    (node: HTMLElement) => {
-      const region = scrollRegionRef.current;
-      const scrollToTarget = () => {
-        if (!region) return;
-        const offset = node.getBoundingClientRect().top - region.getBoundingClientRect().top;
-        region.scrollTop = Math.max(0, region.scrollTop + offset - 8);
-      };
-      scrollToTarget();
-      node.focus({ preventScroll: true });
-      // 分组展开有过渡动画：立即定位后，等布局稳定再校正一次。
-      // 目标可能在折叠区外（标题）或包含标题（带开关的卡片），都要找到所属内容区。
-      const sectionRoot = node.closest<HTMLElement>("[data-parameter-section]") ??
-        node.querySelector<HTMLElement>("[data-parameter-section]");
-      const content = node.closest<HTMLElement>("[data-parameter-section-content]") ??
-        sectionRoot?.querySelector<HTMLElement>("[data-parameter-section-content]");
-      if (!content) return;
-      const onTransitionEnd = (event: TransitionEvent) => {
-        if (event.target !== content) return;
-        content.removeEventListener("transitionend", onTransitionEnd);
-        if (region) scrollToTarget();
-      };
-      content.addEventListener("transitionend", onTransitionEnd);
-      window.setTimeout(() => content.removeEventListener("transitionend", onTransitionEnd), 500);
-    },
-    [scrollRegionRef],
-  );
+  const getAnchor = useCallback((id: string, fallbackId?: string) => {
+    return anchors.current.get(id) ?? (fallbackId ? anchors.current.get(fallbackId) : undefined);
+  }, []);
 
-  // 目标失效时退到仍可见的父组，不猜测位置。
+  // 菜单关闭时只处理焦点，滚动由导航提交负责。
   const focusSection = useCallback(
     (id: string, fallbackId?: string) => {
-      const node = anchors.current.get(id) ??
-        (fallbackId ? anchors.current.get(fallbackId) : undefined);
-      if (node) reveal(node);
+      const node = getAnchor(id, fallbackId);
+      node?.focus({ preventScroll: true });
+      return node === document.activeElement;
     },
-    [reveal],
+    [getAnchor],
   );
 
   const navigate = useCallback(
@@ -183,28 +161,33 @@ export function ParameterSidebarProvider({
         next[id] = true;
         return next;
       });
-      setRequest((current) => ({
+      setRequest({
         id,
         fallbackId: entry?.parentSectionId,
-        nonce: (current?.nonce ?? 0) + 1,
         session: sessionKey,
-      }));
+      });
     },
     [sections, sessionKey, updateOverrides],
   );
 
   useLayoutEffect(() => {
     if (!activeRequest) return;
-    const node = anchors.current.get(activeRequest.id) ??
-      (activeRequest.fallbackId ? anchors.current.get(activeRequest.fallbackId) : undefined);
-    if (!node) return;
-    setRequest(null);
-    reveal(node);
-  }, [activeRequest, reveal]);
+    const node = getAnchor(activeRequest.id, activeRequest.fallbackId);
+    const region = scrollRegionRef.current;
+    if (node && region) {
+      const offset = node.getBoundingClientRect().top - region.getBoundingClientRect().top;
+      region.scrollTop = Math.max(0, region.scrollTop + offset - 8);
+      node.focus({ preventScroll: true });
+    }
+  }, [activeRequest, getAnchor, scrollRegionRef]);
 
   return (
     <ParameterSidebarContext.Provider
-      value={{ issue, isOpen, toggle, expandForVisit, navigate, focusSection, registerAnchor }}
+      value={{
+        issue,
+        isNavigationTarget: (id) => activeRequest?.id === id || activeRequest?.fallbackId === id,
+        isOpen, toggle, expandForVisit, navigate, focusSection, registerAnchor,
+      }}
     >
       {children}
     </ParameterSidebarContext.Provider>
@@ -319,8 +302,7 @@ export function ParameterDirectory({ sections }: { sections: readonly ParameterS
           const target = pendingSelection.current;
           if (!target) return;
           pendingSelection.current = null;
-          event.preventDefault();
-          sidebar.focusSection(target.id, target.fallbackId);
+          if (sidebar.focusSection(target.id, target.fallbackId)) event.preventDefault();
         }}
       >
         <DropdownMenuLabel>参数目录</DropdownMenuLabel>

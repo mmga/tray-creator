@@ -49,6 +49,8 @@ export function SectionHeader({
     const anchorRef = useParameterAnchor(registerAnchor ? sectionId : undefined);
     const headingId = sectionId ? `parameter-section-${sectionId}-heading` : undefined;
     const contentId = sectionId ? `parameter-section-${sectionId}-content` : undefined;
+    // 跳转时先提交最终展开布局，避免动画结束后再次抢占滚动。
+    const isNavigating = sectionId ? sidebar?.isNavigationTarget(sectionId) : false;
 
     const handleToggle = () => {
         if (controlled) {
@@ -118,7 +120,7 @@ export function SectionHeader({
                     data-parameter-section-content={canCollapse ? "" : undefined}
                     aria-hidden={canCollapse && !isOpen ? "true" : undefined}
                     inert={canCollapse && !isOpen ? true : undefined}
-                    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-in-out ${canCollapse && !isOpen ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}
+                    className={`grid ${isNavigating ? 'transition-none' : 'transition-[grid-template-rows,opacity] duration-200 ease-in-out'} ${canCollapse && !isOpen ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}
                 >
                     <div className="min-h-0 overflow-hidden">{children}</div>
                 </div>

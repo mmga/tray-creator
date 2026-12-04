@@ -197,32 +197,34 @@ export function StorageSteppedPanel({
     : null;
 
   const summary = (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <div className="text-[10px] uppercase tracking-[0.2em] text-primary/70">
-            阶梯收纳展示台
-          </div>
-          <div className="mt-0.5 flex items-center gap-2">
-            <span className="font-mono text-[10px] text-muted-foreground">
-              接口 v{model.params.interfaceVersion}
-            </span>
-            <span className="rounded-sm border border-[#2e2a24] bg-[#1c1a16] px-1.5 py-0.5 text-[9px] text-muted-foreground">
-              {STORAGE_STEPPED_HEIGHT_SPECS[model.params.heightSpecId].label} {stageHeights(plan.firstStepHeight, plan.stepRise)}
-            </span>
-          </div>
+    <div className="flex items-center justify-between gap-2">
+      <div>
+        <div className="text-[10px] uppercase tracking-[0.2em] text-primary/70">
+          阶梯收纳展示台
         </div>
-        {model.validation.isValid ? (
-          <span className="rounded-sm border border-[#4a6741] bg-[#22301f] px-2 py-0.5 text-[10px] text-[#a6d49a]">
-            校验通过
+        <div className="mt-0.5 flex items-center gap-2">
+          <span className="font-mono text-[10px] text-muted-foreground">
+            接口 v{model.params.interfaceVersion}
           </span>
-        ) : (
-          <span className="rounded-sm border border-[#713737] bg-[#2a1616] px-2 py-0.5 text-[10px] text-[#e28b82]">
-            {errors.length} 项错误
+          <span className="rounded-sm border border-[#2e2a24] bg-[#1c1a16] px-1.5 py-0.5 text-[9px] text-muted-foreground">
+            {STORAGE_STEPPED_HEIGHT_SPECS[model.params.heightSpecId].label} {stageHeights(plan.firstStepHeight, plan.stepRise)}
           </span>
-        )}
+        </div>
       </div>
+      {model.validation.isValid ? (
+        <span className="rounded-sm border border-[#4a6741] bg-[#22301f] px-2 py-0.5 text-[10px] text-[#a6d49a]">
+          校验通过
+        </span>
+      ) : (
+        <span className="rounded-sm border border-[#713737] bg-[#2a1616] px-2 py-0.5 text-[10px] text-[#e28b82]">
+          {errors.length} 项错误
+        </span>
+      )}
+    </div>
+  );
 
+  const summaryDetails = (
+    <div className="space-y-2">
       <div className="grid grid-cols-3 gap-1.5">
         <Metric
           label="主体"
@@ -241,11 +243,6 @@ export function StorageSteppedPanel({
       <p className="text-[9px] leading-3 text-muted-foreground/70">
         体积为实心 CAD 材料体积，不等同于切片填充后的耗材用量。
       </p>
-      {model.isPreviewStale ? (
-        <div className="rounded-sm border border-[#5a4a2a] bg-[#2a2518]/95 px-2 py-1 text-[10px] text-[#d7b95d]">
-          预览待更新：修改参数后请重新锻造。
-        </div>
-      ) : null}
     </div>
   );
 
@@ -805,6 +802,7 @@ export function StorageSteppedPanel({
       {importDialog}
       <PanelShell
         summary={summary}
+        summaryDetails={summaryDetails}
         actions={actions}
         sidebar={{ mode: "storage-stepped", sections, issue, sessionKey: sessionEpoch }}
       >

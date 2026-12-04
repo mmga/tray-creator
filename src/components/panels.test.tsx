@@ -17,6 +17,12 @@ import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
 import { STEPPED_LAYOUT_DEFAULTS, STEPPED_LIMITS } from "@/lib/stepped-config";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize";
+import { useParameterSidebar } from "@/components/ParameterSidebar";
+
+function ActiveParameterIssue() {
+  const issue = useParameterSidebar()?.issue;
+  return <output data-testid="active-parameter-issue" data-section={issue?.sectionId}>{issue?.message}</output>;
+}
 
 async function openParameterDirectory() {
   fireEvent.pointerDown(
@@ -880,7 +886,7 @@ describe("CustomPanel", { timeout: 15000 }, () => {
       "堆叠盒体 · 普通托盘",
       "布局编辑 · 已有 0 个凹槽",
       "托盘尺寸 · 自动适配凹槽布局",
-      "制造结构 · 底厚 3 mm · 孔深 3 mm · 贴合轮廓",
+      "制造结构 · 底厚 3 mm · 孔深 3 mm · 矩形包络",
       "底板孔位 · 磁吸孔 标准磁片",
     ]);
   });
@@ -2385,7 +2391,7 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
     expect(screen.getByRole("button", { name: "优化中..." })).toBeDisabled();
   });
 
-  it("renders bridge warnings", () => {
+  it("保留槽群合并警告，同时优先定位阻止锻造的底孔错误", () => {
     render(
       <SteppedLayoutPanel
         params={createSteppedParams()}
@@ -2409,6 +2415,8 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
         onReorderGroups={vi.fn()}
         previewGroupId={null}
         onPreviewGroupChange={vi.fn()}
+        actions={<ActiveParameterIssue />}
+        baseHoleFitViolations={[{ kind: "magnetic-base-hole-fit", slotIds: ["slot-1"], message: "磁吸孔侧壁不足" }]}
         bridgeWarning={{
           groupId: "group-1",
           groupName: "组 1",
@@ -2425,11 +2433,12 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
     );
 
     expect(
-      screen.getByText("组 1 当前参数可能会将 3 个槽群连接为 1 个整体。"),
+      within(screen.getByTestId("panel-scroll-region")).getByText("组 1 当前参数可能会将 3 个槽群连接为 1 个整体。"),
     ).toBeInTheDocument();
     expect(
       screen.getByText("可以尝试增大“槽群断连距离”、减小“平滑半径”，或调整槽位位置。"),
     ).toBeInTheDocument();
-
+    expect(screen.getByTestId("active-parameter-issue")).toHaveAttribute("data-section", "base-holes");
+    expect(screen.getByTestId("active-parameter-issue")).toHaveTextContent("底板孔位不适配：磁吸孔侧壁不足");
   });
 });

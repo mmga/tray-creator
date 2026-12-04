@@ -15,6 +15,8 @@ export interface PanelShellSidebar {
 
 interface PanelShellProps {
   summary: ReactNode;
+  /** 桌面固定显示，窄屏随参数滚动的附加读数。 */
+  summaryDetails?: ReactNode;
   children: ReactNode;
   actions: ReactNode;
   /** 可选参数目录；未接入的面板继续使用原有三个区域。 */
@@ -22,7 +24,7 @@ interface PanelShellProps {
 }
 
 /** 左侧工作区统一骨架：结果固定、参数滚动、主操作固定。 */
-export function PanelShell({ summary, children, actions, sidebar }: PanelShellProps) {
+export function PanelShell({ summary, summaryDetails, children, actions, sidebar }: PanelShellProps) {
   const scrollRegionRef = useRef<HTMLDivElement>(null);
   const layout = (
     <div data-testid="panel-shell" className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] bg-[#0e0d0b]">
@@ -31,8 +33,10 @@ export function PanelShell({ summary, children, actions, sidebar }: PanelShellPr
           <div className="min-w-0 flex-1">{summary}</div>
           {sidebar ? <ParameterDirectory sections={sidebar.sections} /> : null}
         </div>
+        {summaryDetails && <div className="mt-2 hidden md:block">{summaryDetails}</div>}
       </div>
       <div ref={scrollRegionRef} data-testid="panel-scroll-region" className="min-h-0 overflow-y-auto overscroll-contain px-4 py-3 [scrollbar-gutter:stable]">
+        {summaryDetails && <div className="mb-3 md:hidden">{summaryDetails}</div>}
         {children}
       </div>
       <div data-testid="panel-action-bar" className="relative z-20 border-t border-[#3d372e] bg-[#11100d]/98 px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_24px_rgba(0,0,0,0.35)] backdrop-blur-sm">

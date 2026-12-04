@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StorageSteppedPanel } from "@/components/StorageSteppedPanel";
 import type { UseStorageSteppedReturn } from "@/hooks/useStorageStepped";
@@ -88,11 +88,13 @@ describe("StorageSteppedPanel", () => {
 
   it("显示主体、托盘、仓净高与理论容积摘要", () => {
     renderPanel(createModel());
-    expect(screen.getAllByText(/阶梯收纳展示台/).length).toBeGreaterThan(0);
-    expect(screen.getByText("240×240×110")).toBeInTheDocument();
-    expect(screen.getByText("235.4×75.4×6")).toBeInTheDocument();
-    expect(screen.getAllByText("21.6 / 61.6 / 101.6").length).toBeGreaterThan(0);
-    expect(screen.getByText("3.087 L")).toBeInTheDocument();
+    const summary = within(screen.getByTestId("panel-summary"));
+    expect(summary.getByText("阶梯收纳展示台")).toBeInTheDocument();
+    expect(summary.getByText("240×240×110")).toBeInTheDocument();
+    expect(summary.getByText("235.4×75.4×6")).toBeInTheDocument();
+    expect(summary.getByText("21.6 / 61.6 / 101.6")).toBeInTheDocument();
+    expect(summary.getByText("3.087 L")).toBeInTheDocument();
+    expect(within(screen.getByTestId("panel-scroll-region")).getByText("3.087 L")).toBeInTheDocument();
     expect(screen.getByTestId("actions")).toBeInTheDocument();
     expect(screen.getByText("校验通过")).toBeInTheDocument();
   });

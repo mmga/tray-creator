@@ -71,6 +71,16 @@ describe("BaseConverterPanel", () => {
     expect(screen.queryByRole("menuitem", { name: /结构参数/ })).toBeNull();
   });
 
+  it("简版参数摘要使用圆形规格，即使普通底盘保留的是方形", async () => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, generationKind: "push-fit" as const, plainBaseShape: "square" as const };
+    renderPanel(params);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+
+    expect(await screen.findByRole("menuitem", {
+      name: `简版底盘参数 · ${params.roundBaseSnapshot.name} / 高 ${params.roundBaseSnapshot.height}mm`,
+    })).toBeInTheDocument();
+  });
+
   it("shows adjustable clearance, all structure controls, and incompatible targets remain selectable", () => {
     const source = SOURCE_BASE_STANDARDS.find((item) => item.id === "source-50x100")!;
     const target = TARGET_BASE_STANDARDS.find((item) => item.id === "target-ellipse-70x105")!;

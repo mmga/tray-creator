@@ -57,6 +57,21 @@ describe("PanelShell 参数目录", () => {
     expect(screen.getByText("制造内容")).toBeInTheDocument();
   });
 
+  it("定位后手动收起分组时，不把滚动位置拉回原目标", async () => {
+    renderPanel();
+    await openDirectory();
+    fireEvent.click(screen.getByRole("menuitem", { name: /布局编辑/ }));
+
+    const heading = screen.getByRole("button", { name: "布局编辑" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    fireEvent.click(heading);
+    const region = screen.getByTestId("panel-scroll-region");
+    region.scrollTop = 200;
+    fireEvent.transitionEnd(screen.getByText("布局内容").closest("[data-parameter-section-content]")!);
+
+    expect(region.scrollTop).toBe(200);
+  });
+
   it("手动收起按模式记忆，目录临时展开不覆盖手动偏好", async () => {
     const first = renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "制造结构" }));
