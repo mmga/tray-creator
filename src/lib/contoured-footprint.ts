@@ -36,6 +36,7 @@ const { circle } = primitives;
 const { rotateZ, translate } = transforms;
 const DEG_TO_RAD = Math.PI / 180;
 const CIRCLE_CONTAINMENT_SAMPLES = 32;
+const CONTOURED_PROFILE_SEGMENTS = 128;
 
 export interface ContouredFootprintSlot {
   id: string;
@@ -148,7 +149,7 @@ function createOffsetProfileShape(
     slot.profile.height,
     slot.shape,
     offset,
-    RENDER_CONFIG.cylinderSegments,
+    CONTOURED_PROFILE_SEGMENTS,
     slot.profile.profileExponent,
   ).map((point): [number, number] => [point.x, point.y]);
   return geom2.fromPoints(points);
@@ -219,7 +220,7 @@ function buildCircularClusterFootprint(
         [item.cx, item.cy],
         circle({
           radius: item.rOuter,
-          segments: RENDER_CONFIG.cylinderSegments,
+          segments: CONTOURED_PROFILE_SEGMENTS,
         }),
       ) as Geom2,
       usedSmoothingFallback: false,
@@ -240,7 +241,7 @@ function buildCircularClusterFootprint(
       [item.cx, item.cy],
       circle({
         radius: item.rOuter,
-        segments: RENDER_CONFIG.cylinderSegments,
+        segments: CONTOURED_PROFILE_SEGMENTS,
       }),
     ) as Geom2,
   );

@@ -5,6 +5,22 @@ import { generateOutlineGeom2, type OutlineCircle } from "@/lib/outline-geometry
 const { geom2 } = geometries;
 
 describe("outline geometry", () => {
+  it.each([0, 30])("纯圆槽在 %i mm 平滑半径下细分外侧圆弧", smoothingRadius => {
+    const radius = 40;
+    const geometry = generateOutlineGeom2([
+      { cx: 0, cy: 0, rOuter: radius },
+      { cx: 70, cy: 0, rOuter: radius },
+    ], smoothingRadius);
+    expect(geometry).not.toBeNull();
+    const outline = geom2.toOutlines(geometry!)[0];
+    const errors = outline.flatMap(([x, y], i) => {
+      const [nextX, nextY] = outline[(i + 1) % outline.length];
+      if (x >= -20 || nextX >= -20) return [];
+      return [Math.abs(radius - Math.hypot((x + nextX) / 2, (y + nextY) / 2))];
+    });
+    expect(errors.length).toBeGreaterThan(20);
+    expect(Math.max(...errors)).toBeLessThan(0.026);
+  });
 
   it("falls back to the unsmoothed union when inset collapses", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});

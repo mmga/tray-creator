@@ -25,14 +25,13 @@ const MORPH_TANGENCY_INNER_TOLERANCE = 0.01;
 // toOutlines 会按坐标字符串精确匹配并误判为开放几何。
 const OUTLINE_CLOSURE_TOLERANCE = 0.01;
 
-// 多边形逼近圆弧的最大弦距容差 (mm)
-// 0.1mm 低于常见 FDM 打印公差，同时避免布尔运算后生成不可见的极薄顶面条带。
-const ARC_TOLERANCE = 0.1;
+// 膨胀圆的目标弦距容差，受最大分段数限制。
+const ARC_TOLERANCE = 0.025;
 
 /**
  * 根据最大膨胀半径和弦距容差，计算 JSCAD circle 所需的自适应 segments 数。
  * 公式：n = ceil(π / acos(1 - tolerance / R))
- * 保证每段弧的 sagitta ≤ ARC_TOLERANCE。
+ * 在分段上限内使每段弧的弦距 ≤ ARC_TOLERANCE。
  */
 function computeAdaptiveSegments(
   circles: OutlineCircle[],
@@ -54,7 +53,8 @@ function computeAdaptiveSegments(
   if (ratio >= 1) return MIN_SEGMENTS;
 
   const n = Math.ceil(Math.PI / Math.acos(1 - ratio));
-  return Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, n));
+  // 四轴方向都保留采样点，避免分段数改变圆的外接尺寸。
+  return Math.min(MAX_SEGMENTS, Math.max(MIN_SEGMENTS, Math.ceil(n / 4) * 4));
 }
 
 function computeTangencyEpsilon(
@@ -534,7 +534,7 @@ export function generateOutlineGeom2(
   }
 
   // 3. 纯数学内缩（替代 JSCAD offset(-delta)）
-  const inset = insetPolygon(largest, totalSmoothing, segments);
+  const inset = insetPolygon(largest, totalSmoothing, Math.max(segments, Math.ceil(adaptiveSegs / 2)));
   if (!inset) {
     // 退化情况：smoothingRadius 太大导致完全缩没了，回退到不平滑的 union
     console.warn(

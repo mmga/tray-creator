@@ -7,6 +7,7 @@ import { sampleSlotProfilePoints } from "./slot-profile-geometry";
 import type { ContouredFootprintSlot } from "./contoured-footprint";
 
 const SCALE = 10_000;
+const FINE_ARC_TOLERANCE = 0.003;
 const ARC_TOLERANCE = 0.01;
 const OUTWARD_ALLOWANCE = 0.03;
 
@@ -57,7 +58,8 @@ export function closeProfileContour(slots: readonly ContouredFootprintSlot[], ma
       : [recorded];
   });
   const protectedArea = merge(profiles(ARC_TOLERANCE / 4));
-  for (const tolerance of [ARC_TOLERANCE, ARC_TOLERANCE / 2]) {
+  // 优先构造细分轮廓，遇到贴合退化时沿用原精度的校验路径。
+  for (const tolerance of [FINE_ARC_TOLERANCE, ARC_TOLERANCE, ARC_TOLERANCE / 2]) {
     const base = merge(profiles(tolerance));
     const expanded = merge(buffer(base, radius, tolerance));
     const inset = buffer(expanded, -Math.max(0, radius - OUTWARD_ALLOWANCE), tolerance);
