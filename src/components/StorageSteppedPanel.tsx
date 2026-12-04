@@ -37,10 +37,12 @@ import { useToast } from "@/hooks/useToast";
 import type { UseStorageSteppedReturn } from "@/hooks/useStorageStepped";
 import {
   getStorageSteppedDepthPreset,
+  storageSteppedTrayPartId,
   STORAGE_STEPPED_DEPTH_PRESETS,
   STORAGE_STEPPED_HEIGHT_SPECS,
   STORAGE_STEPPED_LIMITS,
 } from "@/lib/storage-stepped-config";
+import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
 import {
   STORAGE_STEPPED_TRAY_PRESETS,
   STORAGE_STEPPED_CUSTOM_PRESET_ID,
@@ -65,6 +67,8 @@ interface StorageSteppedPanelProps {
   model: UseStorageSteppedReturn;
   selectedSlotIds: string[];
   actions: ReactNode;
+  /** 会话替换信号；变化时参数目录清理临时展开。 */
+  sessionEpoch?: number;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -101,6 +105,7 @@ export function StorageSteppedPanel({
   model,
   selectedSlotIds,
   actions,
+  sessionEpoch,
 }: StorageSteppedPanelProps) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -128,6 +133,68 @@ export function StorageSteppedPanel({
 
   const clearSteps = plan.steps.map((step) => step.clearHeight.toFixed(1)).join(" / ");
   const capacityLiters = plan.theoreticalCapacity / 1_000_000;
+  const interfaceIssue = model.validation.issues.find((entry) =>
+    entry.path.startsWith("interface"),
+  );
+  const currentTrayPartId = storageSteppedTrayPartId(currentTray.stepIndex);
+  const traySteps = new Map(
+    model.params.trays.map((tray) => [
+      storageSteppedTrayPartId(tray.stepIndex),
+      tray.stepIndex,
+    ]),
+  );
+  const sections: ParameterSectionEntry[] = [
+    {
+      id: "body",
+      label: "主体规格",
+      summary: `${STORAGE_STEPPED_HEIGHT_SPECS[model.params.heightSpecId].label} · ${depthPreset ? `${depthPreset.id} mm 深度预设` : "自定义深度"}`,
+    },
+    {
+      id: "current-tray",
+      label: "当前托盘",
+      summary: `第 ${currentTray.stepIndex + 1} 阶 · ${preset?.label ?? "自定义布局"} · ${currentTray.slots.length} 槽`,
+    },
+    {
+      id: "slot-rules",
+      label: "槽位规则",
+      summary: `间距 ${model.params.slotSpacing} mm · 边距 ${model.params.slotBoundarySpacing} mm`,
+    },
+    {
+      id: "interface",
+      label: "接口打样参数",
+      summary: `${interfaceIssue ? "偏离打样默认值" : "打样默认值"} · 装配间隙 ${model.params.interface.assemblyClearance} mm`,
+      status: interfaceIssue ? "warning" : undefined,
+      collapsible: true,
+    },
+    {
+      id: "validation",
+      label: "校验",
+      summary: errors.length === 0 && warnings.length === 0
+        ? "通过"
+        : `${errors.length} 项错误 · ${warnings.length} 项警告`,
+      status: errors.length > 0 ? "error" : warnings.length > 0 ? "warning" : undefined,
+    },
+  ];
+  const primaryIssue = errors[0] ?? warnings[0];
+  const issueSectionId = primaryIssue
+    ? primaryIssue.path.startsWith("interface")
+      ? "interface"
+      : primaryIssue.path.startsWith("slotSpacing") ||
+          primaryIssue.path.startsWith("slotBoundarySpacing")
+        ? "slot-rules"
+        : primaryIssue.partId === currentTrayPartId
+          ? "current-tray"
+          : "validation"
+    : null;
+  const issue: ParameterIssueLink | null = primaryIssue && issueSectionId
+    ? {
+        message: primaryIssue.partId === "params" || primaryIssue.partId === currentTrayPartId
+          ? primaryIssue.message
+          : `第 ${(traySteps.get(primaryIssue.partId) ?? 0) + 1} 阶：${primaryIssue.message}`,
+        severity: primaryIssue.severity,
+        sectionId: issueSectionId,
+      }
+    : null;
 
   const summary = (
     <div className="space-y-2">
@@ -346,9 +413,9 @@ export function StorageSteppedPanel({
     </Dialog>
   ) : null;
 
-  const sections = (
+  const sectionsBody = (
     <div className="space-y-3">
-      <SectionHeader icon={Ruler} title="主体规格">
+      <SectionHeader icon={Ruler} title="主体规格" sectionId="body">
         <div className="space-y-2">
           <div className="space-y-1">
             <Label htmlFor="storage-depth-preset">深度预设（从前到后）</Label>
@@ -408,7 +475,7 @@ export function StorageSteppedPanel({
         </div>
       </SectionHeader>
 
-      <SectionHeader icon={Layers} title="当前托盘">
+      <SectionHeader icon={Layers} title="当前托盘" sectionId="current-tray">
         <div className="space-y-2">
           <div className="flex gap-1.5">
             <Button type="button" size="sm" variant="outline" disabled={!model.canUndo} onClick={model.undo}>
@@ -642,7 +709,7 @@ export function StorageSteppedPanel({
         </div>
       </SectionHeader>
 
-      <SectionHeader icon={Wrench} title="槽位规则">
+      <SectionHeader icon={Wrench} title="槽位规则" sectionId="slot-rules">
         <div className="space-y-2">
           <ParamSlider
             label="槽位间距"
@@ -669,6 +736,7 @@ export function StorageSteppedPanel({
         title="接口打样参数"
         collapsible
         defaultOpen={false}
+        sectionId="interface"
         summary="改动后需重新验证装配"
       >
         <div className="space-y-2">
@@ -694,7 +762,7 @@ export function StorageSteppedPanel({
         </div>
       </SectionHeader>
 
-      <SectionHeader icon={AlertTriangle} title="校验">
+      <SectionHeader icon={AlertTriangle} title="校验" sectionId="validation">
         {errors.length === 0 && warnings.length === 0 ? (
           <p className="text-[10px] leading-4 text-muted-foreground">
             当前参数与三个托盘配置均通过校验。
@@ -735,8 +803,12 @@ export function StorageSteppedPanel({
   return (
     <>
       {importDialog}
-      <PanelShell summary={summary} actions={actions}>
-        {sections}
+      <PanelShell
+        summary={summary}
+        actions={actions}
+        sidebar={{ mode: "storage-stepped", sections, issue, sessionKey: sessionEpoch }}
+      >
+        {sectionsBody}
       </PanelShell>
     </>
   );

@@ -157,6 +157,7 @@ export function useStorageSteppedWorkspace({
         model={model}
         selectedSlotIds={selectedSlotIds}
         actions={actions}
+        sessionEpoch={model.magnetHoleSession?.epoch}
       />
     ),
     [actions, internalMagnetHoleTools, model, selectedSlotIds],

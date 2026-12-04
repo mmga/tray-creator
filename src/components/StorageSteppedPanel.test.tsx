@@ -71,6 +71,21 @@ function renderPanel(model: UseStorageSteppedReturn) {
 }
 
 describe("StorageSteppedPanel", () => {
+  it("参数目录列出主体、当前托盘、槽位规则、接口与校验", async () => {
+    renderPanel(createModel());
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+
+    const labels = (await screen.findAllByRole("menuitem"))
+      .map((item) => item.getAttribute("aria-label")?.split(" · ")[0]);
+    expect(labels).toEqual([
+      "主体规格",
+      "当前托盘",
+      "槽位规则",
+      "接口打样参数",
+      "校验",
+    ]);
+  });
+
   it("显示主体、托盘、仓净高与理论容积摘要", () => {
     renderPanel(createModel());
     expect(screen.getAllByText(/阶梯收纳展示台/).length).toBeGreaterThan(0);
