@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { Square } from "lucide-react";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import { SQUARE_BASE_STANDARDS } from "@/lib/base-converter-config";
+import { SQUARE_BASE_STANDARDS, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
 import { ROUND_BASE_SHELL_THICKNESS } from "@/lib/round-base-profile";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,8 @@ interface SquareBaseConfigProps {
   updateParams: (
     mutate: (params: BaseConverterParams) => BaseConverterParams,
   ) => void;
+  /** 参数目录中的稳定组 ID。 */
+  sectionId?: string;
 }
 
 function SquareBaseNumberField({
@@ -52,6 +54,7 @@ function SquareBaseNumberField({
 export function SquareBaseConfig({
   params,
   updateParams,
+  sectionId,
 }: SquareBaseConfigProps) {
   const snapshot = params.squareBaseSnapshot;
   const selectStandard = (standardId: string) => {
@@ -80,7 +83,8 @@ export function SquareBaseConfig({
         title="普通底盘参数"
         collapsible
         defaultOpen
-        summary={`${snapshot.name} / 高 ${snapshot.height}mm`}
+        summary={getBaseShapeSectionSummary(params)}
+        sectionId={sectionId}
       >
         <div className="space-y-4">
           <div className="rounded-sm border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">

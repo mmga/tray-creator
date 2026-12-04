@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { CircleDot, Hexagon } from "lucide-react";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import { ROUND_BASE_STANDARDS } from "@/lib/base-converter-config";
+import { ROUND_BASE_STANDARDS, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
 import { ROUND_BASE_SHELL_THICKNESS } from "@/lib/round-base-profile";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,8 @@ interface RoundBaseConfigProps {
   updateParams: (
     mutate: (params: BaseConverterParams) => BaseConverterParams,
   ) => void;
+  /** 参数目录中的稳定组 ID。 */
+  sectionId?: string;
 }
 
 function RoundBaseNumberField({
@@ -49,7 +51,7 @@ function RoundBaseNumberField({
   );
 }
 
-export function RoundBaseConfig({ params, updateParams }: RoundBaseConfigProps) {
+export function RoundBaseConfig({ params, updateParams, sectionId }: RoundBaseConfigProps) {
   const selectStandard = (standardId: string) => {
     const standard = ROUND_BASE_STANDARDS.find(
       (entry) => entry.standardId === standardId,
@@ -83,7 +85,8 @@ export function RoundBaseConfig({ params, updateParams }: RoundBaseConfigProps) 
         title={params.generationKind === "push-fit" ? "简版底盘参数" : "普通底盘参数"}
         collapsible
         defaultOpen
-        summary={`${params.roundBaseSnapshot.name} / 高 ${params.roundBaseSnapshot.height}mm`}
+        summary={getBaseShapeSectionSummary(params)}
+        sectionId={sectionId}
       >
         <div className="space-y-4">
           <div className="rounded-sm border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">

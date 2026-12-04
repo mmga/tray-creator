@@ -560,3 +560,15 @@ export function validateBaseConverterParams(
   }
   return null;
 }
+
+/** 普通/简版底盘参数组的共享摘要：目录与折叠标题使用同一文本。 */
+export function getBaseShapeSectionSummary(
+  params: Pick<
+    BaseConverterParams,
+    "generationKind" | "plainBaseShape" | "roundBaseSnapshot" | "squareBaseSnapshot"
+  >,
+): string {
+  return params.generationKind !== "conversion" && params.plainBaseShape === "square"
+    ? `${params.squareBaseSnapshot.name} / 高 ${params.squareBaseSnapshot.height}mm`
+    : `${params.roundBaseSnapshot.name} / 高 ${params.roundBaseSnapshot.height}mm`;
+}

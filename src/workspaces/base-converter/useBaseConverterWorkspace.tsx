@@ -193,6 +193,7 @@ export function useBaseConverterWorkspace({
       isGenerating={model.isGenerating}
       isPreviewStale={model.isPreviewStale}
       volume={model.volume}
+      sessionEpoch={model.magnetHoleSession?.epoch}
     />
   );
 

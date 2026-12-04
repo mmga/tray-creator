@@ -47,6 +47,30 @@ describe("BaseConverterPanel", () => {
     window.localStorage.clear();
   });
 
+  it("参数目录随生成类型切换可见分组", async () => {
+    renderPanel();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /底盘生成类型 · 转换底盘/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /^底盘转换 · / })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /结构参数 · 间隙 0.2 mm/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /自定义与个人规格 · \d+ 个个人规格/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /底盘参数/ })).toBeNull();
+  });
+
+  it("普通与简版只列出各自的底盘参数组", async () => {
+    renderPanel({ ...BASE_CONVERTER_DEFAULTS, generationKind: "plain" });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+
+    expect(
+      await screen.findByRole("menuitem", { name: /普通底盘参数 · / }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /底盘转换/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /结构参数/ })).toBeNull();
+  });
+
   it("shows adjustable clearance, all structure controls, and incompatible targets remain selectable", () => {
     const source = SOURCE_BASE_STANDARDS.find((item) => item.id === "source-50x100")!;
     const target = TARGET_BASE_STANDARDS.find((item) => item.id === "target-ellipse-70x105")!;
@@ -235,7 +259,7 @@ describe("BaseConverterPanel", () => {
 
   it("does not apply a personal specification when browser storage rejects it", () => {
     const updateParams = vi.fn();
-    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota exceeded");
     });
     renderPanel(BASE_CONVERTER_DEFAULTS, { updateParams });

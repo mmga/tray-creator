@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRightLeft,
   Library,
@@ -52,6 +52,9 @@ import { TrayResultSummary } from "@/components/TrayResultSummary";
 import { projectBaseConverterResult } from "@/lib/tray-result-projection";
 import { RoundBaseConfig } from "@/components/RoundBaseConfig";
 import { SquareBaseConfig } from "@/components/SquareBaseConfig";
+import { ParameterAnchor } from "@/components/ParameterSidebar";
+import { getBaseShapeSectionSummary } from "@/lib/base-converter-config";
+import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
 
 interface BaseConverterPanelProps {
   params: BaseConverterParams;
@@ -76,6 +79,8 @@ interface BaseConverterPanelProps {
   isGenerating: boolean;
   isPreviewStale: boolean;
   volume: number;
+  /** 会话替换信号；变化时参数目录清理临时展开。 */
+  sessionEpoch?: number;
 }
 
 interface SourceDraft {
@@ -186,6 +191,7 @@ export default function BaseConverterPanel({
   isGenerating,
   isPreviewStale,
   volume,
+  sessionEpoch,
 }: BaseConverterPanelProps) {
   const params = normalizeBaseConverterParams(inputParams);
   const { toast } = useToast();
@@ -226,6 +232,55 @@ export default function BaseConverterPanel({
     () => personalSpecifications.filter((entry) => entry.role === "target"),
     [personalSpecifications],
   );
+
+  const generationKindRef = useRef<HTMLDivElement>(null);
+  const generationKindLabel = params.generationKind === "plain"
+    ? "普通底盘"
+    : params.generationKind === "push-fit"
+      ? "简版底盘"
+      : "转换底盘";
+  const sections: ParameterSectionEntry[] = [
+    {
+      id: "generation-kind",
+      label: "底盘生成类型",
+      summary: generationKindLabel,
+    },
+    ...(params.generationKind !== "conversion"
+      ? [{
+          id: "base-shape",
+          label: params.generationKind === "push-fit" ? "简版底盘参数" : "普通底盘参数",
+          summary: getBaseShapeSectionSummary(params),
+          collapsible: true,
+        }]
+      : []),
+    ...(params.generationKind === "conversion"
+      ? [
+          {
+            id: "conversion",
+            label: "底盘转换",
+            summary: `${source.name} → ${target.name}`,
+            collapsible: true,
+          },
+          {
+            id: "structure",
+            label: "结构参数",
+            summary: `间隙 ${params.conversionClearance} mm · 底厚 ${params.floorThickness} mm`,
+            collapsible: true,
+          },
+          {
+            id: "personal-specs",
+            label: "自定义与个人规格",
+            summary: `${personalSpecifications.length} 个个人规格`,
+            collapsible: true,
+          },
+        ]
+      : []),
+  ];
+  // 普通与简版只有一个底盘参数区；转换场景保留原校验提示，不猜具体组。
+  const issue: ParameterIssueLink | null =
+    validationError && params.generationKind !== "conversion"
+      ? { message: validationError, severity: "error", sectionId: "base-shape" }
+      : null;
 
   const selectSource = (id: string) => {
     const standard = SOURCE_BASE_STANDARDS.find((entry) => entry.id === id);
@@ -360,7 +415,12 @@ export default function BaseConverterPanel({
   ) && !personalTargets.some((entry) => entry.id === params.targetStandardId);
 
   return (
-    <PanelShell summary={<TrayResultSummary result={result} />} actions={actions}>
+    <PanelShell
+      summary={<TrayResultSummary result={result} />}
+      actions={actions}
+      sidebar={{ mode: "base-converter", sections, issue, sessionKey: sessionEpoch }}
+    >
+      <ParameterAnchor id="generation-kind" target={generationKindRef} />
       <div className="flex flex-col gap-4 animate-fade-in">
         <div className="flex justify-end">
           <Button
@@ -376,7 +436,9 @@ export default function BaseConverterPanel({
         </div>
 
         <div
-          className="grid grid-cols-3 gap-1 rounded-sm border border-[#2e2a24] bg-[#16140f] p-1"
+          ref={generationKindRef}
+          tabIndex={-1}
+          className="grid grid-cols-3 gap-1 rounded-sm border border-[#2e2a24] bg-[#16140f] p-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
           aria-label="底盘生成类型"
         >
           {([
@@ -432,9 +494,9 @@ export default function BaseConverterPanel({
           )}
 
           {params.generationKind === "plain" && params.plainBaseShape === "square" ? (
-            <SquareBaseConfig params={params} updateParams={updateParams} />
+            <SquareBaseConfig params={params} updateParams={updateParams} sectionId="base-shape" />
           ) : (
-            <RoundBaseConfig params={params} updateParams={updateParams} />
+            <RoundBaseConfig params={params} updateParams={updateParams} sectionId="base-shape" />
           )}
         </>)}
 
@@ -446,6 +508,7 @@ export default function BaseConverterPanel({
             title="底盘转换"
             collapsible
             defaultOpen
+            sectionId="conversion"
             summary={`${source.name} → ${target.name}`}
           >
             <div className="space-y-4">
@@ -529,7 +592,8 @@ export default function BaseConverterPanel({
             title="结构参数"
             collapsible
             defaultOpen
-            summary={`底厚 ${params.floorThickness}mm / 挡边 ${params.recessDepth}mm / 斜面 ${params.sideBevelWidth}mm`}
+            sectionId="structure"
+            summary={`间隙 ${params.conversionClearance} mm · 底厚 ${params.floorThickness} mm`}
           >
             <div className="space-y-4">
               <ParamSlider
@@ -570,6 +634,7 @@ export default function BaseConverterPanel({
             title="自定义与个人规格"
             collapsible
             defaultOpen={false}
+            sectionId="personal-specs"
             summary={`${personalSpecifications.length} 个个人规格`}
           >
             <div className="space-y-5">
