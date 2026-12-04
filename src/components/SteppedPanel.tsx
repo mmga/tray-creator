@@ -29,6 +29,7 @@ import {
     useCallback,
     useEffect,
     useMemo,
+    useRef,
     useState,
     type Dispatch,
     type ReactNode,
@@ -50,6 +51,9 @@ import {
     AlertTriangle,
 } from "lucide-react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { ParameterAnchor } from "@/components/ParameterSidebar";
+import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
+import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import { useToast } from "@/hooks/useToast";
 import { isPerfEnabled, resetPerfMetrics } from "@/lib/perf";
@@ -146,6 +150,8 @@ interface SteppedPanelSharedProps {
     onGenerateOptimizationProposals: () => void;
     onApplyOptimizationProposal: (proposalId: SteppedOptimizationProposal["id"]) => void;
     onClearOptimizationProposals: () => void;
+    /** 会话替换信号；变化时参数目录清理临时展开。 */
+    sessionEpoch?: number;
 }
 
 export type SteppedLayoutPanelProps = SteppedPanelSharedProps;
@@ -349,6 +355,14 @@ function useSteppedPanelState(options: UseSteppedPanelStateOptions): UseSteppedP
     };
 }
 
+function getSplitAssemblySummary(params: SteppedLayoutParams): string {
+    if (!params.enableSplitAssembly) return "关闭";
+    const groove = params.enableSplitRecess
+        ? params.splitGrooveType === "inset" ? "内缩凹槽" : "轮廓凹槽"
+        : "关";
+    return `已启用 · 装配 ${groove} · 定位柱${params.enableSplitLocators ? "开" : "关"}`;
+}
+
 interface SteppedPanelBodyProps extends SteppedPanelSharedProps {
     actions: ReactNode;
     structureSummary: string;
@@ -400,6 +414,7 @@ function SteppedPanelBody({
     structureSummary,
     splitAssemblySection,
     renderGroupSplitAssembly,
+    sessionEpoch,
 }: SteppedPanelBodyProps) {
     // 底座轮廓样式派生：缺失默认 contoured（CONTEXT:592）
     const isRectangularFootprint = params.footprintStyle === "rectangular";
@@ -470,15 +485,96 @@ function SteppedPanelBody({
         onCommitContinuousEdit,
         onCancelContinuousEdit,
     );
+    const currentGroupButtonRef = useRef<HTMLButtonElement>(null);
+    const magnetPostHoleCount = authoritativeBaseHolePlan?.instructions
+        .filter(({ kind }) => kind === "magnet-post-hole").length;
+    const baseHoleSummary = getBaseHoleSectionSummary({
+        baseHoleStructure: params.baseHoleStructure,
+        resolvedBaseHoleSizes,
+        magnetPostHoleCount,
+        magnetPostHoleDiameter: params.magnetPostHoleDiameter,
+        magnetPostHoleDepth: params.magnetPostHoleDepth,
+    });
+    const sections: ParameterSectionEntry[] = [
+        {
+            id: "add-slots",
+            label: "添加凹槽",
+            summary: `${params.slots.length} 个凹槽`,
+            collapsible: true,
+        },
+        ...(selectedSlotIds.length > 0
+            ? [{
+                id: "selected-slots",
+                label: "选中凹槽",
+                summary: `${selectedSlotIds.length} 个已选中，移动到组`,
+                collapsible: true,
+            }]
+            : []),
+        {
+            id: "groups",
+            label: "分组管理",
+            summary: `${params.groups.length} 组 / ${params.slots.length} 个凹槽`,
+            collapsible: true,
+        },
+        ...(activeGroup
+            ? [{
+                id: "current-group",
+                label: "当前组设置",
+                summary: `${activeGroup.name} · 底面 ${activeGroup.bottomHeight} mm`,
+                parentSectionId: "groups",
+            }]
+            : []),
+        {
+            id: "structure",
+            label: "全局阶梯结构",
+            summary: structureSummary,
+            collapsible: true,
+        },
+        {
+            id: "split-assembly",
+            label: "分件与装配",
+            summary: getSplitAssemblySummary(params),
+            status: params.enableSplitAssembly ? "enabled" as const : "disabled" as const,
+            collapsible: true,
+        },
+        {
+            id: "base-holes",
+            label: "底板孔位",
+            summary: baseHoleSummary,
+            collapsible: true,
+        },
+    ];
+    const issue: ParameterIssueLink | null = bridgeWarning
+        ? {
+            message: `${bridgeWarning.groupName} 当前参数可能会将 ${bridgeWarning.separatedClusterCount} 个槽群连接为 ${bridgeWarning.mergedClusterCount} 个整体。`,
+            severity: "warning",
+            sectionId: "structure",
+        }
+        : baseHoleFitViolations[0]
+            ? {
+                message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
+                severity: "error",
+                sectionId: "base-holes",
+            }
+            : null;
 
     return (
-        <PanelShell summary={<TrayResultSummary result={result} />} actions={actions}>
+        <PanelShell
+            summary={<TrayResultSummary result={result} />}
+            actions={actions}
+            sidebar={{ mode: "stepped", sections, issue, sessionKey: sessionEpoch }}
+        >
+        <ParameterAnchor
+            id="current-group"
+            target={currentGroupButtonRef}
+            targetKey={activeGroup?.id ?? null}
+        />
         <div className="flex flex-col gap-4 animate-fade-in">
 
             {/* 添加凹槽 */}
             <div className="iron-panel rounded-sm p-3">
                 <SectionHeader icon={BoxSelect} title="添加凹槽" collapsible defaultOpen={true}
-                    summary={`已有 ${params.slots.length} 个凹槽`}>
+                    sectionId="add-slots" summary={`已有 ${params.slots.length} 个凹槽`}>
                     <div className="space-y-2">
                         {activeGroup && (
                             <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
@@ -533,7 +629,7 @@ function SteppedPanelBody({
             {selectedSlotIds.length > 0 && (
                 <div className="iron-panel rounded-sm p-3">
                     <SectionHeader icon={ArrowRight} title="选中凹槽" collapsible defaultOpen={true}
-                        summary={`${selectedSlotIds.length} 个已选中，移动到组`}>
+                        sectionId="selected-slots" summary={`${selectedSlotIds.length} 个已选中，移动到组`}>
                         <div className="space-y-2 mt-1">
                             <div className="text-[10px] text-muted-foreground/70 uppercase tracking-wider">移动到</div>
                             <div className="flex flex-wrap gap-1.5">
@@ -559,7 +655,7 @@ function SteppedPanelBody({
             {/* 分组管理 */}
             <div className="iron-panel rounded-sm p-3">
                 <SectionHeader icon={Layers} title="分组管理" collapsible defaultOpen={true}
-                    summary={`${params.groups.length} 组 / ${params.slots.length} 个凹槽`}>
+                    sectionId="groups" summary={`${params.groups.length} 组 / ${params.slots.length} 个凹槽`}>
                     <div className="space-y-1.5 mt-1">
                         {params.groups
                             .map((group, groupIndex) => {
@@ -576,6 +672,7 @@ function SteppedPanelBody({
                                         {/* 分组行顶部 */}
                                         <div className="flex items-center gap-2 px-2 pt-2 pb-1">
                                             <button
+                                                ref={isActive ? currentGroupButtonRef : null}
                                                 type="button"
                                                 aria-label={`选择分组：${group.name}`}
                                                 aria-pressed={isActive}
@@ -786,8 +883,8 @@ function SteppedPanelBody({
 
             {/* 结构参数 */}
             <div className="iron-panel rounded-sm p-4">
-                <SectionHeader icon={Wrench} title="阶梯结构" collapsible defaultOpen={false}
-                    summary={structureSummary}>
+                <SectionHeader icon={Wrench} title="全局阶梯结构" collapsible defaultOpen={false}
+                    sectionId="structure" summary={structureSummary}>
                     <div className="space-y-4">
                         {/* 底座轮廓样式：矩形阶梯 vs 贴合轮廓（CONTEXT:247-249,621-622） */}
                         <div className="flex items-center justify-between p-3 rounded bg-[#1c1a16] border border-[#2e2a24]">
@@ -943,7 +1040,7 @@ function SteppedPanelBody({
 
             <BaseHoleConfig<SteppedLayoutParams>
                 magnetPostHoleTool={magnetPostHoleTool}
-                magnetPostHoleCount={authoritativeBaseHolePlan?.instructions.filter(({ kind }) => kind === "magnet-post-hole").length}
+                magnetPostHoleCount={magnetPostHoleCount}
                 baseHoleStructure={params.baseHoleStructure}
                 magnetPostHoleDiameter={params.magnetPostHoleDiameter}
                 magnetPostHoleDepth={params.magnetPostHoleDepth}
@@ -960,6 +1057,7 @@ function SteppedPanelBody({
                 onCancelContinuousEdit={onCancelContinuousEdit}
                 collapsible
                 defaultOpen={false}
+                sectionId="base-holes"
             />
 
             {/* 操作按钮 */}
@@ -1124,9 +1222,6 @@ export function SteppedLayoutPanel(props: SteppedLayoutPanelProps) {
     } = props;
 
     const splitGrooveType = params.splitGrooveType ?? "profile";
-    const splitGrooveLabel = params.enableSplitRecess
-        ? splitGrooveType === "inset" ? "内缩凹槽" : "轮廓凹槽"
-        : "关";
     // 底座轮廓样式：rectangular（矩形阶梯）vs contoured（贴合轮廓）；缺失默认 contoured（CONTEXT:592）
     const isRectangularFootprint = params.footprintStyle === "rectangular";
     const structureSummary = isRectangularFootprint
@@ -1155,9 +1250,8 @@ export function SteppedLayoutPanel(props: SteppedLayoutPanelProps) {
                 title="分件与装配"
                 collapsible
                 defaultOpen={false}
-                summary={params.enableSplitAssembly
-                    ? `已启用 / 装配:${splitGrooveLabel} / 定位柱${params.enableSplitLocators ? "开" : "关"}`
-                    : "关闭"}
+                sectionId="split-assembly"
+                summary={getSplitAssemblySummary(params)}
             >
                 <div className="space-y-4">
                     <label className="flex items-center justify-between gap-3 rounded border border-border/60 bg-card/40 p-3 text-xs text-muted-foreground">

@@ -188,6 +188,7 @@ export function useSteppedWorkspace({
         onGenerateOptimizationProposals={model.generateOptimizationProposals}
         onApplyOptimizationProposal={model.applyOptimizationProposal}
         onClearOptimizationProposals={model.clearOptimizationProposals}
+        sessionEpoch={model.magnetHoleSession?.epoch}
       />
     ),
     [
