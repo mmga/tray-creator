@@ -38,7 +38,7 @@ interface ParameterSidebarContextValue {
   toggle: (id: string, defaultOpen: boolean) => void;
   expandForVisit: (id: string) => void;
   navigate: (id: string) => void;
-  focusSection: (id: string) => void;
+  focusSection: (id: string, fallbackId?: string) => void;
   registerAnchor: (id: string, node: HTMLElement | null) => void;
 }
 
@@ -84,6 +84,7 @@ export function ParameterSidebarProvider({
   }>({ session: undefined, values: EMPTY_PARAMETER_SIDEBAR_PREFERENCES });
   const [request, setRequest] = useState<{
     id: string;
+    fallbackId?: string;
     nonce: number;
     session: number | string | undefined;
   } | null>(null);
@@ -163,9 +164,11 @@ export function ParameterSidebarProvider({
     [scrollRegionRef],
   );
 
+  // 目标失效时退到仍可见的父组，不猜测位置。
   const focusSection = useCallback(
-    (id: string) => {
-      const node = anchors.current.get(id);
+    (id: string, fallbackId?: string) => {
+      const node = anchors.current.get(id) ??
+        (fallbackId ? anchors.current.get(fallbackId) : undefined);
       if (node) reveal(node);
     },
     [reveal],
@@ -182,6 +185,7 @@ export function ParameterSidebarProvider({
       });
       setRequest((current) => ({
         id,
+        fallbackId: entry?.parentSectionId,
         nonce: (current?.nonce ?? 0) + 1,
         session: sessionKey,
       }));
@@ -191,7 +195,8 @@ export function ParameterSidebarProvider({
 
   useLayoutEffect(() => {
     if (!activeRequest) return;
-    const node = anchors.current.get(activeRequest.id);
+    const node = anchors.current.get(activeRequest.id) ??
+      (activeRequest.fallbackId ? anchors.current.get(activeRequest.fallbackId) : undefined);
     if (!node) return;
     setRequest(null);
     reveal(node);
@@ -283,7 +288,7 @@ function statusClassName(status: NonNullable<ParameterSectionEntry["status"]>) {
 export function ParameterDirectory({ sections }: { sections: readonly ParameterSectionEntry[] }) {
   const sidebar = useParameterSidebar();
   const [open, setOpen] = useState(false);
-  const pendingSelection = useRef<string | null>(null);
+  const pendingSelection = useRef<{ id: string; fallbackId?: string } | null>(null);
   if (!sidebar) return null;
 
   return (
@@ -315,7 +320,7 @@ export function ParameterDirectory({ sections }: { sections: readonly ParameterS
           if (!target) return;
           pendingSelection.current = null;
           event.preventDefault();
-          sidebar.focusSection(target);
+          sidebar.focusSection(target.id, target.fallbackId);
         }}
       >
         <DropdownMenuLabel>参数目录</DropdownMenuLabel>
@@ -326,7 +331,10 @@ export function ParameterDirectory({ sections }: { sections: readonly ParameterS
               key={entry.id}
               aria-label={[entry.label, entry.summary].filter(Boolean).join(" · ")}
               onSelect={() => {
-                pendingSelection.current = entry.id;
+                pendingSelection.current = {
+                  id: entry.id,
+                  fallbackId: entry.parentSectionId,
+                };
                 sidebar.navigate(entry.id);
               }}
               className="flex-col items-stretch gap-0.5"

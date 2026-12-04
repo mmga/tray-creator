@@ -65,15 +65,13 @@ export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftAc
       {step.phase ? <div className="flex items-center justify-between gap-2 text-xs"><span role="status">STEP · {step.phase}</span><Button size="sm" variant="ghost" onClick={step.cancel}>取消 STEP 导出</Button></div> : null}
       {issue ? (
         <div
-          role="status"
-          aria-live="polite"
           className={`flex items-start gap-2 rounded-sm border px-3 py-1.5 text-[11px] ${
             issue.severity === "error"
               ? "border-[#633737] bg-[#281717]/95 text-[#e0a0a0]"
               : "border-[#7c5a1c] bg-[#2a2115]/95 text-[#f0d8b8]"
           }`}
         >
-          <span className="min-w-0 flex-1">{issue.message}</span>
+          <span role="status" aria-live="polite" className="min-w-0 flex-1">{issue.message}</span>
           <button
             type="button"
             onClick={() => sidebar?.navigate(issue.sectionId)}

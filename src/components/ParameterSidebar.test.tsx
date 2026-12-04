@@ -130,6 +130,37 @@ describe("PanelShell 参数目录", () => {
     expect(screen.getByRole("button", { name: "制造结构" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("目标锚点缺失时退到仍可见的父组标题", async () => {
+    render(
+      <PanelShell
+        summary={<div>结果摘要</div>}
+        actions={<div />}
+        sidebar={{
+          mode: "stepped",
+          sections: [
+            { id: "groups", label: "分组管理", collapsible: true },
+            {
+              id: "current-group",
+              label: "当前组设置",
+              parentSectionId: "groups",
+            },
+          ],
+        }}
+      >
+        <SectionHeader icon={Wrench} title="分组管理" collapsible defaultOpen={false} sectionId="groups">
+          <div>分组内容</div>
+        </SectionHeader>
+      </PanelShell>,
+    );
+
+    await openDirectory();
+    fireEvent.click(screen.getByRole("menuitem", { name: "当前组设置" }));
+
+    const groupsHeading = screen.getByRole("button", { name: "分组管理" });
+    await waitFor(() => expect(groupsHeading).toHaveFocus());
+    expect(groupsHeading).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("面板根组件可用桥接锚点定位 Provider 之外的控件", async () => {
     function PanelWithAnchor() {
       const buttonRef = useRef<HTMLButtonElement>(null);
