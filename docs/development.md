@@ -13,6 +13,8 @@
 
 主题、字体和共享样式由 [全局样式](../src/app/globals.css)和[根布局](../src/app/layout.tsx)定义。标题使用 Cinzel，数字与等宽读数沿用 IBM Plex Mono。面板和视口沿用 `iron-panel`、`forged-viewport` 等共享样式。新增面板沿用共享 UI 组件、区块标题和输入控件。保持图标按钮可通过可访问名称识别，保留键盘焦点和禁用原因。窄屏沿用同一套工作区并按现有断点调整间距。
 
+左侧参数栏在结果摘要右侧提供固定的「参数目录」。目录按当前表单顺序列出可见分组和实时摘要，选择后按需展开分组、只滚动左栏并聚焦目标；手动展开或收起按模式记入 `tray-creator:parameter-sidebar:<mode>:v1`，目录跳转与功能自动展开只影响本次访问。锻造区出现可定位诊断时显示一条问题和「查看参数」，详情仍在参数区。实现入口见[目录组件](../src/components/ParameterSidebar.tsx)、[偏好读写](../src/lib/parameter-sidebar-prefs.ts)和[面板骨架](../src/components/PanelShell.tsx)。
+
 ## 测试与构建
 
 | 命令 | 用途 |
@@ -37,6 +39,8 @@
 普通底盘提供圆形和方形底面。简版底盘支持调整六边孔尺寸及位置。转换底盘使用源件与目标件几何快照。现有圆底开腔与插脚孔参数用于建模和打样，实际底盘外径、总高、顶面及壳厚，以及简版插脚对边、长度和配合手感仍需实物校准。默认值和几何限制见[底盘配置](../src/lib/base-converter-config.ts)。
 
 ## 文档维护
+
+左侧参数栏的目录、折叠记忆和校验定位已实现，见[开发设计](parameter-sidebar-design.md)、[开发计划与验收](parameter-sidebar-plan.md)和实施记录。
 
 跨模式磁铁桩孔功能处于方案阶段，见[开发方案](magnet-post-hole-design.md)和[开发计划](magnet-post-hole-plan.md)。两份文档规定独立编辑器、共享孔位布局、历史数据迁移、各模式材料约束和验收矩阵；不表示相关跨模式能力已经实现。
 
