@@ -593,7 +593,7 @@ function validateTray(
   return issues;
 }
 
-function collectInterfaceDeviations(
+export function collectInterfaceDeviations(
   value: StorageSteppedInterfaceParams,
 ): string[] {
   const labels: Record<Exclude<keyof StorageSteppedInterfaceParams, "stepDepths">, string> = {

@@ -311,7 +311,7 @@ export function ParameterDirectory({ sections }: { sections: readonly ParameterS
           return (
             <DropdownMenuItem
               key={entry.id}
-              aria-label={[entry.label, entry.summary].filter(Boolean).join(" · ")}
+              aria-label={[entry.label, entry.summary, status === entry.summary ? null : status].filter(Boolean).join(" · ")}
               onSelect={() => {
                 pendingSelection.current = {
                   id: entry.id,

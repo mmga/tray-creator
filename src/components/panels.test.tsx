@@ -419,7 +419,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(screen.getByRole("heading", { name: "结构模式" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "高级设置" })).toBeNull();
     expect(directoryLabels(await openParameterDirectory())).toEqual([
-      "堆叠盒体 · 普通托盘",
+      "堆叠盒体 · 普通托盘 · 关闭",
       "布局 · 2×5 / ⌀32mm / 槽距5mm",
       "结构模式 · 完整圆槽",
       "制造结构 · 底厚 3 mm · 孔深 3 mm",
@@ -883,7 +883,7 @@ describe("CustomPanel", { timeout: 15000 }, () => {
     );
 
     expect(directoryLabels(await openParameterDirectory())).toEqual([
-      "堆叠盒体 · 普通托盘",
+      "堆叠盒体 · 普通托盘 · 关闭",
       "布局编辑 · 已有 0 个凹槽",
       "托盘尺寸 · 自动适配凹槽布局",
       "制造结构 · 底厚 3 mm · 孔深 3 mm · 矩形包络",

@@ -43,6 +43,7 @@ import {
   STORAGE_STEPPED_LIMITS,
 } from "@/lib/storage-stepped-config";
 import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/parameter-sidebar";
+import { collectInterfaceDeviations } from "@/lib/storage-stepped-plan";
 import {
   STORAGE_STEPPED_TRAY_PRESETS,
   STORAGE_STEPPED_CUSTOM_PRESET_ID,
@@ -133,9 +134,20 @@ export function StorageSteppedPanel({
 
   const clearSteps = plan.steps.map((step) => step.clearHeight.toFixed(1)).join(" / ");
   const capacityLiters = plan.theoreticalCapacity / 1_000_000;
-  const interfaceIssue = model.validation.issues.find((entry) =>
-    entry.path.startsWith("interface"),
-  );
+  const isInterfaceIssue = ({ path }: { path: string }) => path.startsWith("interface");
+  const interfaceIssue = errors.find(isInterfaceIssue) ?? warnings.find(isInterfaceIssue);
+  const interfaceState = interfaceIssue?.severity === "error"
+    ? "接口校验失败"
+    : collectInterfaceDeviations(model.params.interface).length > 0
+      ? "偏离打样默认值"
+      : "打样默认值";
+  const interfaceSection = {
+    id: "interface",
+    label: "接口打样参数",
+    summary: `${interfaceState} · 装配间隙 ${model.params.interface.assemblyClearance} mm`,
+    status: interfaceIssue?.severity,
+    collapsible: true,
+  } satisfies ParameterSectionEntry;
   const currentTrayPartId = storageSteppedTrayPartId(currentTray.stepIndex);
   const traySteps = new Map(
     model.params.trays.map((tray) => [
@@ -159,13 +171,7 @@ export function StorageSteppedPanel({
       label: "槽位规则",
       summary: `间距 ${model.params.slotSpacing} mm · 边距 ${model.params.slotBoundarySpacing} mm`,
     },
-    {
-      id: "interface",
-      label: "接口打样参数",
-      summary: `${interfaceIssue ? "偏离打样默认值" : "打样默认值"} · 装配间隙 ${model.params.interface.assemblyClearance} mm`,
-      status: interfaceIssue ? "warning" : undefined,
-      collapsible: true,
-    },
+    interfaceSection,
     {
       id: "validation",
       label: "校验",
@@ -177,8 +183,8 @@ export function StorageSteppedPanel({
   ];
   const primaryIssue = errors[0] ?? warnings[0];
   const issueSectionId = primaryIssue
-    ? primaryIssue.path.startsWith("interface")
-      ? "interface"
+    ? isInterfaceIssue(primaryIssue)
+      ? interfaceSection.id
       : primaryIssue.path.startsWith("slotSpacing") ||
           primaryIssue.path.startsWith("slotBoundarySpacing")
         ? "slot-rules"
@@ -730,11 +736,11 @@ export function StorageSteppedPanel({
 
       <SectionHeader
         icon={Wrench}
-        title="接口打样参数"
-        collapsible
+        title={interfaceSection.label}
+        collapsible={interfaceSection.collapsible}
         defaultOpen={false}
-        sectionId="interface"
-        summary="改动后需重新验证装配"
+        sectionId={interfaceSection.id}
+        summary={interfaceSection.summary}
       >
         <div className="space-y-2">
           <div className="rounded-sm border border-[#5a4a2a] bg-[#2a2518]/80 px-2 py-1.5 text-[10px] leading-4 text-[#d7b95d]">

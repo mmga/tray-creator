@@ -219,7 +219,7 @@ describe("StorageSteppedPanel", () => {
     expect(applyMock).toHaveBeenCalledTimes(1);
   });
 
-  it("接口偏离默认值时提示不能与默认接口无条件互换", () => {
+  it("接口偏离默认值时显示警告并提示不能与默认接口无条件互换", async () => {
     const base = createDefaultStorageSteppedParams();
     const params: StorageSteppedParams = {
       ...withStorageSteppedHeightSpec(base, "standard"),
@@ -229,5 +229,30 @@ describe("StorageSteppedPanel", () => {
     expect(
       screen.getByText(/接口参数已偏离打样默认值/),
     ).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", {
+      name: /^接口打样参数 · 偏离打样默认值 · 装配间隙 .* · 警告$/,
+    })).toBeInTheDocument();
+  });
+
+  it("目录朗读接口错误，摘要一致且可跳到折叠组", async () => {
+    const base = createDefaultStorageSteppedParams();
+    renderPanel(createModel({
+      ...base,
+      interface: { ...base.interface, rimThickness: base.interface.lowerWallThickness },
+    }));
+    const summary = `接口校验失败 · 装配间隙 ${base.interface.assemblyClearance} mm`;
+    const heading = screen.getByRole("button", { name: "接口打样参数" });
+    expect(heading).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(summary)).toBeInTheDocument();
+    expect(screen.getByText(/上沿厚度必须小于下部壁厚/)).toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
+    const item = await screen.findByRole("menuitem", { name: `接口打样参数 · ${summary} · 错误` });
+    expect(within(item).getByText(summary)).toBeInTheDocument();
+    expect(within(item).getByText("错误")).toBeInTheDocument();
+    fireEvent.click(item);
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(heading).toHaveAttribute("aria-expanded", "true");
   });
 });
