@@ -77,6 +77,24 @@ describe("useTrayModel", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("零孔追加保留网格参数、编辑版本和撤销记录", () => {
+    const { result } = renderHook(() => useTrayModel());
+    const before = result.current.params;
+    const session = result.current.magnetHoleSession;
+
+    act(() => {
+      expect(result.current.applyMagnetPostHoles(session, {
+        targetIds: ["grid-0-0"],
+        operation: "append",
+        pattern: { diameter: 5, depth: 2, holes: [] },
+      })).toBeUndefined();
+    });
+
+    expect(result.current.params).toBe(before);
+    expect(result.current.magnetHoleSession).toEqual(session);
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("updates params, replaces params, and resets defaults while marking previews stale", () => {
     const { result } = renderHook(() => useTrayModel());
 

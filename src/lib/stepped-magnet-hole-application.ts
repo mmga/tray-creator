@@ -15,7 +15,7 @@ export function prepareSteppedMagnetHoleApplication(
   state: ContouredFootprintState<ConstructedSteppedContouredFootprints>,
 ) {
   return prepareOwnedMagnetHoleApplication({
-    ids: params.slots.map(({ id }) => id), owner: params, request,
+    ids: params.slots.map(({ id }) => id), owner: params, original: params, request,
     makeCandidate: (magnetPostHoles, activate): SteppedLayoutParams => ({
       ...params, magnetPostHoles, baseHoleStructure: activate ? "magnet-post-hole" : params.baseHoleStructure,
     }),
@@ -34,7 +34,7 @@ export function prepareStorageMagnetHoleApplication(
   const tray = params.trays.find((entry) => entry.stepIndex === stepIndex);
   if (!tray) return { status: "invalid", message: "当前阶托盘已不存在" } as const;
   const result = prepareOwnedMagnetHoleApplication({
-    ids: tray.slots.map(({ id }) => id), owner: tray, request,
+    ids: tray.slots.map(({ id }) => id), owner: tray, original: tray, request,
     makeCandidate: (magnetPostHoles, activate) => ({
       ...tray, magnetPostHoles, baseHoleStructure: activate ? "magnet-post-hole" as const : tray.baseHoleStructure,
     }),
@@ -45,7 +45,7 @@ export function prepareStorageMagnetHoleApplication(
       ));
     },
   });
-  return result.status === "ready"
-    ? { status: "ready", candidate: replaceStorageSteppedTray(params, result.candidate) } as const
-    : result;
+  if (result.status !== "ready") return result;
+  const candidate = result.candidate === tray ? params : replaceStorageSteppedTray(params, result.candidate);
+  return { status: "ready", candidate } as const;
 }

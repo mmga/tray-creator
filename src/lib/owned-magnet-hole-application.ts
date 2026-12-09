@@ -1,24 +1,28 @@
 import type { BaseHoleParams } from "@/types/tray";
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import type { ApplyFlatMagnetHoleRequest } from "./flat-magnet-hole-application";
+import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
 import { editMagnetHoleLayout, getMagnetPatternForTarget, validateMagnetPattern } from "./magnet-post-hole-layout";
 import { migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
 
 export function prepareOwnedMagnetHoleApplication<T>({
-  ids, owner, request, makeCandidate, validate,
+  ids, owner, original, request, makeCandidate, validate,
 }: {
   ids: readonly string[];
   owner: Pick<BaseHoleParams, "baseHoleStructure" | "magnetPostHoles" | "magnetPostHoleDiameter" | "magnetPostHoleDepth">;
+  original: T;
   request: ApplyFlatMagnetHoleRequest;
   makeCandidate: (layout: MagnetHoleLayout, activate: boolean) => T;
-  validate: (candidate: T) => string | undefined | null;
+  validate: (candidate: T) => string | { message: string; plan: BaseHoleConstructionPlan } | undefined | null;
 }) {
   const known = new Set(ids);
   if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
     return { status: "invalid", message: "请重新选择有效安装目标" } as const;
   }
   if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "磁铁孔尺寸或位置无效" } as const;
-  const selected = new Set(request.targetIds);
+  if (request.operation === "append" && !request.pattern.holes.length) {
+    return { status: "ready", candidate: original } as const;
+  }
   const layout = editMagnetHoleLayout(owner.magnetPostHoles ?? migrateLegacyMagnetPostHoles(owner), ids,
     request.targetIds, request.operation === "replace"
       ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
@@ -29,12 +33,15 @@ export function prepareOwnedMagnetHoleApplication<T>({
   if (active || activate) {
     try {
       const error = validate(candidate);
-      if (error) return { status: "invalid", message: error } as const;
+      if (error) {
+        return { status: "invalid", ...(typeof error === "string" ? { message: error } : error) } as const;
+      }
     } catch (error) {
       return { status: "invalid", message: error instanceof Error ? error.message : "磁铁孔不适配" } as const;
     }
   }
   if (activate && !request.confirmActivation) {
+    const selected = new Set(request.targetIds);
     const otherHoleCount = ids.reduce((count, id) => count +
       (selected.has(id) ? 0 : getMagnetPatternForTarget(layout, id).holes.length), 0);
     return { status: "confirm", otherHoleCount, replacesMagneticBaseHoles: owner.baseHoleStructure === "magnetic-base-hole" } as const;

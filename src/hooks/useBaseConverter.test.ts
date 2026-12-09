@@ -9,6 +9,25 @@ import { useBaseConverter } from "@/hooks/useBaseConverter";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 
 describe("useBaseConverter", () => {
+  it("零孔追加不会为旧底盘写入孔位布局或撤销记录", () => {
+    const { result } = renderHook(() => useBaseConverter());
+    const before = result.current.params;
+    const session = result.current.magnetHoleSession;
+    expect(before.magnetPostHoles).toBeUndefined();
+
+    act(() => {
+      expect(result.current.applyMagnetPostHoles(session, {
+        targetIds: ["conversion"],
+        operation: "append",
+        pattern: { diameter: 5, depth: 2, holes: [] },
+      })).toBeUndefined();
+    });
+
+    expect(result.current.params).toBe(before);
+    expect(result.current.magnetHoleSession).toEqual(session);
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("records discrete parameter changes as undoable edit transactions", () => {
     const { result } = renderHook(() => useBaseConverter());
 

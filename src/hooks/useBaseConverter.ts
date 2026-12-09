@@ -95,9 +95,11 @@ export function useBaseConverter(): UseBaseConverterReturn {
     if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
       return "底盘参数已变更，请重新打开孔位编辑器";
     }
-    const result = prepareBaseConverterMagnetHoleApplication(getParams(), request);
+    const previous = getParams();
+    const result = prepareBaseConverterMagnetHoleApplication(previous, request);
     if (result.status === "invalid") return result.message;
     if (result.status === "confirm") return "请确认启用磁铁桩孔";
+    if (result.candidate === previous) return;
     if (applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
   }, [applyChange, getParams, sessionEpoch, transactionRevision]);
 

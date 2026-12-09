@@ -37,6 +37,7 @@ export function prepareBaseConverterMagnetHoleApplication(
   const target = getBaseConverterMagnetTarget(params);
   return prepareOwnedMagnetHoleApplication({
     ids: [target.id],
+    original: params,
     owner: {
       ...BASE_HOLE_PARAM_DEFAULTS,
       baseHoleStructure: params.magnetPostHolesEnabled ? "magnet-post-hole" : "none",

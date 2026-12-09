@@ -297,9 +297,11 @@ export function useStorageStepped(
     if (stepIndex !== currentStepRef.current || !isCurrentMagnetHoleEditSession(session, {
       epoch: editable.sessionEpoch, revision: editable.transactionRevision,
     })) return "收纳托盘已更新，请重新打开磁铁桩孔设计";
-    const result = prepareStorageMagnetHoleApplication(editable.getParams(), stepIndex, request);
+    const previous = editable.getParams();
+    const result = prepareStorageMagnetHoleApplication(previous, stepIndex, request);
     if (result.status === "invalid") return result.message;
     if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    if (result.candidate === previous) return;
     if (editable.applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
   }, [editable]);
 

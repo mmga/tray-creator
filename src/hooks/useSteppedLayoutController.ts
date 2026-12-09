@@ -305,9 +305,11 @@ export function useSteppedLayoutController({
     if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
       return "阶梯布局已更新，请重新打开磁铁桩孔设计";
     }
-    const result = prepareSteppedMagnetHoleApplication(paramsRef.current, request, contouredFootprintStateRef.current);
+    const previous = paramsRef.current;
+    const result = prepareSteppedMagnetHoleApplication(previous, request, contouredFootprintStateRef.current);
     if (result.status === "invalid") return result.message;
     if (result.status === "confirm") return "请确认磁铁桩孔启用范围";
+    if (result.candidate === previous) return;
     if (applyChange(() => result.candidate).status === "rejected") return "请先结束当前编辑";
   }, [applyChange, paramsRef, sessionEpoch, transactionRevision]);
 

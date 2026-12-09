@@ -8,6 +8,7 @@ import {
 } from "./magnet-post-hole-layout";
 import { migrateLegacyHollowingMagnetHoles, migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
 import { getBottomHollowingBlockingReason } from "./custom-bottom-hollowing";
+import { prepareOwnedMagnetHoleApplication } from "./owned-magnet-hole-application";
 
 export interface ApplyFlatMagnetHoleRequest {
   targetIds: readonly string[];
@@ -43,7 +44,6 @@ export function prepareFlatMagnetHoleApplication(
   snapshot: FlatTraySnapshot,
   request: ApplyFlatMagnetHoleRequest,
 ): ApplyResult {
-  const { params } = snapshot;
   if (snapshot.mode === "grid" && snapshot.params.basePlateOnly) {
     return { status: "invalid", message: "磁吸底板不能应用磁铁桩孔" };
   }
@@ -51,8 +51,27 @@ export function prepareFlatMagnetHoleApplication(
   if (Boolean(hollowing?.enabled) !== Boolean(request.hollowing)) {
     return { status: "invalid", message: "底板结构已改变，请重新选择孔位编辑入口" };
   }
-  if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "孔位或尺寸无效" };
   const ids = getFlatMagnetHoleTargetIds(snapshot);
+  if (snapshot.mode === "grid") {
+    const { params } = snapshot;
+    return prepareOwnedMagnetHoleApplication({
+      ids, owner: params, original: snapshot, request,
+      makeCandidate: (magnetPostHoles, activate) => ({
+        mode: "grid",
+        params: {
+          ...params, magnetPostHoles,
+          baseHoleStructure: activate ? "magnet-post-hole" : params.baseHoleStructure,
+        },
+      }),
+      validate: (candidate) => {
+        const plan = planGridTrayConstruction(candidate.params).baseHoles;
+        if (plan.blocked) return { plan, message: plan.violations[0]?.message ?? "底板孔位不适配" };
+      },
+    });
+  }
+
+  const { params } = snapshot;
+  if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "孔位或尺寸无效" };
   const known = new Set(ids);
   if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
     return { status: "invalid", message: "请重新选择有效槽位" };
@@ -67,7 +86,7 @@ export function prepareFlatMagnetHoleApplication(
     ids, request.targetIds, request.operation === "replace"
       ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
       : { kind: "append", pattern: request.pattern });
-  if (request.hollowing && hollowing && snapshot.mode === "custom") {
+  if (request.hollowing && hollowing) {
     const candidate: FlatTraySnapshot = { mode: "custom", params: {
       ...snapshot.params, bottomHollowing: { ...hollowing, magnetPostHoles: layout },
     } };
@@ -78,15 +97,14 @@ export function prepareFlatMagnetHoleApplication(
   }
   const activate = params.baseHoleStructure !== "magnet-post-hole" && request.pattern.holes.length > 0;
   const baseHoleStructure = activate ? "magnet-post-hole" : params.baseHoleStructure;
-  const candidate: FlatTraySnapshot = snapshot.mode === "grid"
-    ? { mode: "grid", params: { ...snapshot.params, baseHoleStructure, magnetPostHoles: layout } }
-    : { mode: "custom", params: { ...snapshot.params, baseHoleStructure, magnetPostHoles: layout } };
+  const candidate: FlatTraySnapshot = {
+    mode: "custom", params: { ...params, baseHoleStructure, magnetPostHoles: layout },
+  };
   if (baseHoleStructure === "magnet-post-hole") {
     try {
-      const contoured = candidate.mode === "custom" ? buildCustomContouredState(candidate.params) : null;
-      if (contoured?.status === "failed") return { status: "invalid", message: contoured.error.message };
-      const plan = candidate.mode === "grid" ? planGridTrayConstruction(candidate.params).baseHoles
-        : planCustomTrayConstruction(candidate.params, contoured ?? { status: "inactive" }).baseHoles;
+      const contoured = buildCustomContouredState(candidate.params);
+      if (contoured.status === "failed") return { status: "invalid", message: contoured.error.message };
+      const plan = planCustomTrayConstruction(candidate.params, contoured).baseHoles;
       if (plan.blocked) return { status: "invalid", plan, message: plan.violations[0]?.message ?? "底板孔位不适配" };
     } catch (error) {
       return { status: "invalid", message: error instanceof Error ? error.message : "底板孔位不适配" };

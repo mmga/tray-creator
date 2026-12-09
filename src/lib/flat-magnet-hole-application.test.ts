@@ -26,3 +26,42 @@ it("清除休眠孔位不会激活，越界批次不会产生可提交候选", (
     pattern: { ...pattern, holes: [{ ...pattern.holes[0], offsetX: 10000 }] },
   })).toMatchObject({ status: "invalid", plan: { blocked: true } });
 });
+
+it("首次启用时，未选中槽位的休眠孔越界会阻止整盘应用", () => {
+  const dormantSnapshot = { ...snapshot, params: {
+    ...snapshot.params,
+    magnetPostHoles: {
+      schemaVersion: 1 as const,
+      defaultPattern: pattern,
+      overridesByTargetId: {
+        "grid-0-1": { ...pattern, holes: [{ ...pattern.holes[0], offsetX: 10000 }] },
+      },
+    },
+  } };
+
+  expect(prepareFlatMagnetHoleApplication(dormantSnapshot, {
+    operation: "replace", targetIds: ["grid-0-0"], pattern,
+  })).toMatchObject({ status: "invalid", plan: { blocked: true } });
+});
+
+it("零孔追加校验目标和样式，但跳过现有孔位的几何校验", () => {
+  const activeSnapshot = { ...snapshot, params: {
+    ...snapshot.params,
+    baseHoleStructure: "magnet-post-hole" as const,
+    magnetPostHoles: {
+      schemaVersion: 1 as const,
+      defaultPattern: { ...pattern, holes: [{ ...pattern.holes[0], offsetX: 10000 }] },
+      overridesByTargetId: {},
+    },
+  } };
+  const request = {
+    operation: "append" as const, targetIds: ["grid-0-0"], pattern: { ...pattern, holes: [] },
+  };
+
+  const result = prepareFlatMagnetHoleApplication(activeSnapshot, request);
+  expect(result.status === "ready" && result.candidate).toBe(activeSnapshot);
+  expect(prepareFlatMagnetHoleApplication(activeSnapshot, { ...request, targetIds: ["missing"] }))
+    .toMatchObject({ status: "invalid" });
+  expect(prepareFlatMagnetHoleApplication(activeSnapshot, { ...request, pattern: { ...request.pattern, diameter: 0 } }))
+    .toMatchObject({ status: "invalid" });
+});
