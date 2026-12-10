@@ -20,16 +20,15 @@ import {
   storageSteppedTrayPartId,
 } from "@/lib/storage-stepped-config";
 import {
-  createStorageSteppedTrayBaseHolePlan,
-  getStorageSteppedBaseHoleBlockingReason,
-  getStorageSteppedTrayRequiredSupportingThickness,
+  assessStorageSteppedTrayBaseHoles,
+  getStorageSteppedFloorThickness,
 } from "@/lib/storage-stepped-base-hole";
 import {
   deriveStorageSteppedPlan,
   deriveStorageSteppedTraySize,
   getStorageSteppedTrayAssemblyOffset,
 } from "@/lib/storage-stepped-plan";
-import type { StorageSteppedParams } from "@/types/storage-stepped";
+import type { StorageSteppedParams, StorageSteppedTrayConfig } from "@/types/storage-stepped";
 
 const { subtract } = booleans;
 const { geom2, geom3, poly3 } = geometries;
@@ -266,23 +265,14 @@ export function createStorageSteppedBodyModel(
 }
 
 function createTrayGrooveCutters(
-  params: StorageSteppedParams,
-  stepIndex: number,
+  tray: StorageSteppedTrayConfig,
   trayWidth: number,
   trayDepth: number,
   trayThickness: number,
 ): Geom3[] {
-  const tray = params.trays.find((candidate) => candidate.stepIndex === stepIndex);
-  if (!tray) {
-    throw new Error(`找不到第 ${stepIndex + 1} 阶托盘配置`);
-  }
-  const { min, max } = STORAGE_STEPPED_LIMITS.holeDepth;
-  if (!(tray.holeDepth >= min && tray.holeDepth <= max)) {
-    throw new Error(`第 ${stepIndex + 1} 阶槽深必须在 ${min}–${max}mm 之间`);
-  }
-
   const halfWidth = trayWidth / 2;
   const halfDepth = trayDepth / 2;
+  const floorThickness = getStorageSteppedFloorThickness(tray, trayThickness);
   return tray.slots.map((slot) => {
     const profile = getFreeSlotProfileGeometry(slot);
     const shape: Geom2 = createOffsetSlotShape(
@@ -300,7 +290,7 @@ function createTrayGrooveCutters(
       [
         slot.x - halfWidth,
         slot.y - halfDepth,
-        trayThickness - tray.holeDepth,
+        floorThickness,
       ],
       cutter,
     );
@@ -317,41 +307,25 @@ export function createStorageSteppedTrayModel(
   if (!tray) {
     throw new Error(`找不到第 ${stepIndex + 1} 阶托盘配置`);
   }
+  const { min, max } = STORAGE_STEPPED_LIMITS.holeDepth;
+  if (!(tray.holeDepth >= min && tray.holeDepth <= max)) {
+    throw new Error(`第 ${stepIndex + 1} 阶槽深必须在 ${min}–${max}mm 之间`);
+  }
 
   const { width, depth } = deriveStorageSteppedTraySize(plan.interface, stepIndex);
+  const baseHoles = assessStorageSteppedTrayBaseHoles(tray, width, depth, plan.trayThickness);
+  if (baseHoles.status === "blocked") {
+    throw new Error(`第 ${stepIndex + 1} 阶托盘：${baseHoles.issues[0].message}`);
+  }
+
   const body = translate(
     [0, 0, plan.trayThickness / 2],
     cuboid({ size: [width, depth, plan.trayThickness] }),
   );
-  const grooves = createTrayGrooveCutters(
-    params,
-    stepIndex,
-    width,
-    depth,
-    plan.trayThickness,
-  );
+  const grooves = createTrayGrooveCutters(tray, width, depth, plan.trayThickness);
   const withGrooves = grooves.length > 0 ? subtract(body, ...grooves) : body;
-
-  const requiredThickness = getStorageSteppedTrayRequiredSupportingThickness(tray);
-  const floorThickness = plan.trayThickness - tray.holeDepth;
-  if (requiredThickness > 0 && floorThickness < requiredThickness - 1e-6) {
-    throw new Error(
-      `第 ${stepIndex + 1} 阶托盘槽底仅 ${floorThickness.toFixed(1)}mm，` +
-        `无法容纳需要 ${requiredThickness.toFixed(1)}mm 底壁的底孔`,
-    );
-  }
-  const baseHolePlan = createStorageSteppedTrayBaseHolePlan(
-    tray,
-    width,
-    depth,
-    plan.trayThickness,
-  );
-  const blockingReason = getStorageSteppedBaseHoleBlockingReason(baseHolePlan);
-  if (blockingReason) {
-    throw new Error(`第 ${stepIndex + 1} 阶托盘${blockingReason}`);
-  }
   return finalizeStorageSteppedGeometry(
-    subtractBaseHoleConstructionPlan(withGrooves, baseHolePlan),
+    subtractBaseHoleConstructionPlan(withGrooves, baseHoles.plan),
   );
 }
 

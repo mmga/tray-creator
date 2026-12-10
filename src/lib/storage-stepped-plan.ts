@@ -1,4 +1,3 @@
-import { isBaseHoleStructure } from "@/lib/base-hole-config";
 import { polygonsIntersect } from "@/lib/collision";
 import {
   getFreeSlotProfileGeometry,
@@ -17,10 +16,8 @@ import {
   isStorageSteppedHeightSpecId,
 } from "@/lib/storage-stepped-config";
 import {
-  createStorageSteppedTrayBaseHolePlan,
-  getStorageSteppedBaseHoleBlockingReason,
+  assessStorageSteppedTrayBaseHoles,
   getStorageSteppedFloorThickness,
-  getStorageSteppedTrayRequiredSupportingThickness,
 } from "@/lib/storage-stepped-base-hole";
 import type { FreeSlot } from "@/types/custom-tray";
 import type {
@@ -540,43 +537,16 @@ function validateTray(
     return issues;
   }
 
-  const floorThickness = getStorageSteppedFloorThickness(tray, plan.trayThickness);
-  if (!isBaseHoleStructure(tray.baseHoleStructure)) {
-    issues.push(
-      issue("error", partId, `${path}.baseHoleStructure`, "底板孔位结构无效"),
-    );
-  } else {
-    const required = getStorageSteppedTrayRequiredSupportingThickness(tray);
-    if (required > 0 && floorThickness < required - STORAGE_STEPPED_EPSILON) {
-      issues.push(
-        issue(
-          "error",
-          partId,
-          `${path}.holeDepth`,
-          `槽深 ${tray.holeDepth}mm 后只剩 ${floorThickness.toFixed(1)}mm 槽底，` +
-            `无法容纳需要 ${required.toFixed(1)}mm 底壁的底孔`,
-        ),
-      );
-    }
-    if (tray.baseHoleStructure !== "none") {
-      const baseHolePlan = createStorageSteppedTrayBaseHolePlan(
-        tray,
-        width,
-        depth,
-        plan.trayThickness,
-      );
-      const blockingReason = getStorageSteppedBaseHoleBlockingReason(baseHolePlan);
-      if (blockingReason) {
-        issues.push(
-          issue("error", partId, `${path}.baseHoleStructure`, blockingReason),
-        );
-      }
-    }
-  }
-
   if (!Array.isArray(tray.slots)) {
     issues.push(issue("error", partId, `${path}.slots`, "槽位列表无效"));
     return issues;
+  }
+
+  const baseHoles = assessStorageSteppedTrayBaseHoles(tray, width, depth, plan.trayThickness);
+  if (baseHoles.status === "blocked") {
+    for (const { field, message } of baseHoles.issues) {
+      issues.push(issue("error", partId, `${path}.${field}`, message));
+    }
   }
 
   issues.push(

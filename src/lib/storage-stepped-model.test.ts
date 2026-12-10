@@ -19,8 +19,9 @@ import {
   getStorageSteppedAssemblyOffset,
   measureStorageSteppedBody,
 } from "@/lib/storage-stepped-model";
-import { deriveStorageSteppedPlan } from "@/lib/storage-stepped-plan";
+import { deriveStorageSteppedPlan, validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { applyStorageSteppedTrayPreset } from "@/lib/storage-stepped-presets";
+import { prepareStorageMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 
 const { intersect } = booleans;
@@ -389,6 +390,51 @@ describe("Storage Stepped 平板托盘几何", () => {
     expect(sampleVolume(tray, [6, 0, 2.5], 0.2)).toBeLessThan(1e-6);
     expect(sampleVolume(createStorageSteppedTrayModel(params, 1), [-6, 0, 1.5], 0.2)).toBeGreaterThan(0.007);
     expect(params.interface.trayThickness).toBe(6);
+  });
+
+  it.each([
+    { depth: 2, offsetX: 0, fields: [] },
+    { depth: 2.0000005, offsetX: 0, fields: [] },
+    { depth: 2.000002, offsetX: 0, fields: ["holeDepth"] },
+    { depth: 2.1, offsetX: 20, fields: ["holeDepth", "baseHoleStructure"] },
+  ])("底孔编辑、参数校验和建模一致判定孔深 $depth 和偏移 $offsetX", ({ depth, offsetX, fields }) => {
+    const params = withSingleSlot(createDefaultStorageSteppedParams(), 0, {
+      id: "slot-1", x: 117.7, y: 37.7, width: 32,
+    });
+    const pattern = { diameter: 5, depth, holes: [{ id: "hole", offsetX, offsetY: 0 }] };
+    const result = prepareStorageMagnetHoleApplication(params, 0, {
+      targetIds: ["slot-1"], operation: "replace", confirmActivation: true, pattern,
+    });
+    const tray = params.trays[0];
+    tray.baseHoleStructure = "magnet-post-hole";
+    tray.magnetPostHoles = { schemaVersion: 1, defaultPattern: pattern, overridesByTargetId: {} };
+    const errors = validateStorageSteppedParams(params).errors;
+    expect(errors.map(({ path }) => path)).toEqual(fields.map((field) => `trays[0].${field}`));
+
+    if (fields.length === 0) {
+      expect(result.status).toBe("ready");
+      expect(() => createStorageSteppedTrayModel(params, 0)).not.toThrow();
+    } else {
+      expect(result).toMatchObject({ status: "invalid", message: errors.map(({ message }) => message).join("。") });
+      expect(() => createStorageSteppedTrayModel(params, 0)).toThrow(errors[0]?.message);
+    }
+  });
+
+  it("20 mm 磁吸底孔仍使用 2.4 mm 槽底门槛", () => {
+    const params = withSingleSlot(createDefaultStorageSteppedParams(), 0, {
+      id: "slot-1", x: 117.7, y: 37.7, width: 25,
+    });
+    const tray = params.trays[0];
+    tray.baseHoleStructure = "magnetic-base-hole";
+    tray.holeDepth = 3.7;
+    expect(validateStorageSteppedParams(params).errors).toMatchObject([
+      { path: "trays[0].holeDepth", message: expect.stringContaining("2.4mm") },
+    ]);
+    expect(() => createStorageSteppedTrayModel(params, 0)).toThrow(/2\.4mm/);
+
+    tray.holeDepth = 3.6;
+    expect(validateStorageSteppedParams(params).errors).toEqual([]);
+    expect(() => createStorageSteppedTrayModel(params, 0)).not.toThrow();
   });
 
   it("三块托盘各自为独立闭合实体", () => {

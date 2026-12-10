@@ -5,7 +5,7 @@ import { prepareOwnedMagnetHoleApplication } from "./owned-magnet-hole-applicati
 import { buildSteppedCadFeatureGraph } from "./stepped-cad-feature-graph";
 import { getBaseHoleFitBlockingReason } from "./base-hole-construction-plan";
 import { deriveStorageSteppedTraySize } from "./storage-stepped-plan";
-import { createStorageSteppedTrayBaseHolePlan, getStorageSteppedBaseHoleBlockingReason } from "./storage-stepped-base-hole";
+import { assessStorageSteppedTrayBaseHoles } from "./storage-stepped-base-hole";
 import { replaceStorageSteppedTray } from "./storage-stepped-config";
 import type { ContouredFootprintState } from "./contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "./stepped-contoured-footprint";
@@ -40,9 +40,10 @@ export function prepareStorageMagnetHoleApplication(
     }),
     validate: (candidate) => {
       const size = deriveStorageSteppedTraySize(params.interface, stepIndex);
-      return getStorageSteppedBaseHoleBlockingReason(createStorageSteppedTrayBaseHolePlan(
+      const assessment = assessStorageSteppedTrayBaseHoles(
         candidate, size.width, size.depth, params.interface.trayThickness,
-      ));
+      );
+      if (assessment.status === "blocked") return assessment.issues.map(({ message }) => message).join("。");
     },
   });
   if (result.status !== "ready") return result;

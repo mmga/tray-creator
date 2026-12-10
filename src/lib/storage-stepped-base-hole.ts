@@ -1,6 +1,4 @@
-import { createBaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
-import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
-import { getRequiredBaseHoleSupportingThickness } from "@/lib/base-hole-construction-plan";
+import { createBaseHoleConstructionPlan, type BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import {
   getFreeSlotProfileGeometry,
   DEFAULT_ELLIPSE_PROFILE_EXPONENT,
@@ -10,10 +8,9 @@ import type { FreeSlot } from "@/types/custom-tray";
 import type { StorageSteppedTrayConfig } from "@/types/storage-stepped";
 import { planFlatMagnetPostHoles } from "@/lib/flat-magnet-hole-plan";
 import { planTrayBodyProfiles } from "@/lib/tray-body-profiles";
-import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
-import { getMagnetPatternForTarget, resolveMagnetPatternHoles } from "@/lib/magnet-post-hole-layout";
+import { isBaseHoleStructure, MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
 
-export const BASE_HOLE_EPSILON = 1e-6;
+const BASE_HOLE_EPSILON = 1e-6;
 
 /** 槽底厚度 = 托盘总厚度 − 槽深；不允许通过加厚托盘回避。 */
 export function getStorageSteppedFloorThickness(
@@ -27,7 +24,7 @@ export function getStorageSteppedFloorThickness(
  * 判断一个以槽心为圆心的底孔是否完整落在槽底范围内。
  * 圆形槽直接比较半径；椭圆/超椭圆槽按最小极径判断，避免采样外扩造成误判。
  */
-export function slotContainsExpandedCircle(
+function slotContainsExpandedCircle(
   slot: FreeSlot,
   radius: number,
 ): boolean {
@@ -58,7 +55,7 @@ export function slotContainsExpandedCircle(
  * 与自定义托盘不同，托盘槽底高度由“固定总厚度 − 槽深”决定，
  * 因此底孔深度、剩余底壁和侧壁都由同一套尺寸推导，禁止在此处抬高托盘。
  */
-export function createStorageSteppedTrayBaseHolePlan(
+function createStorageSteppedTrayBaseHolePlan(
   tray: StorageSteppedTrayConfig,
   trayWidth: number,
   trayDepth: number,
@@ -103,24 +100,58 @@ export function createStorageSteppedTrayBaseHolePlan(
   return createBaseHoleConstructionPlan(tray, projectedSlots);
 }
 
-export function getStorageSteppedTrayRequiredSupportingThickness(
-  tray: StorageSteppedTrayConfig,
-): number {
-  const layout = tray.baseHoleStructure === "magnet-post-hole" ? tray.magnetPostHoles : undefined;
-  if (layout) return tray.slots.reduce((max, slot) =>
-    resolveMagnetPatternHoles(getMagnetPatternForTarget(layout, slot.id))
-      .reduce((current, hole) => Math.max(current, hole.depth + MAGNET_POST_HOLE_BOTTOM_WALL), max), 0);
-  return getRequiredBaseHoleSupportingThickness(tray);
+interface StorageSteppedBaseHoleIssue {
+  field: "holeDepth" | "baseHoleStructure";
+  message: string;
 }
 
-/** 底孔构造计划被阻断时的用户可读原因。 */
-export function getStorageSteppedBaseHoleBlockingReason(
-  plan: BaseHoleConstructionPlan,
-): string | null {
-  if (!plan.blocked) return null;
-  const first = plan.violations[0];
-  const remaining = plan.violations.length - 1;
-  return `底板孔位不适配：${first?.message ?? "未知冲突"}${
-    remaining > 0 ? `（另有 ${remaining} 项）` : ""
-  }`;
+type StorageSteppedBaseHoleResult =
+  | { status: "ready"; plan: BaseHoleConstructionPlan }
+  | { status: "blocked"; issues: [StorageSteppedBaseHoleIssue, ...StorageSteppedBaseHoleIssue[]] };
+
+/** 统一孔位编辑、参数校验与实体建模的单阶底孔判定。 */
+export function assessStorageSteppedTrayBaseHoles(
+  tray: StorageSteppedTrayConfig,
+  trayWidth: number,
+  trayDepth: number,
+  trayThickness: number,
+): StorageSteppedBaseHoleResult {
+  if (!isBaseHoleStructure(tray.baseHoleStructure)) {
+    return { status: "blocked", issues: [{ field: "baseHoleStructure", message: "底板孔位结构无效" }] };
+  }
+
+  const plan = createStorageSteppedTrayBaseHolePlan(tray, trayWidth, trayDepth, trayThickness);
+  const floorThickness = getStorageSteppedFloorThickness(tray, trayThickness);
+  const required = plan.supportingThickness;
+  const issues: StorageSteppedBaseHoleIssue[] = [];
+  let fitViolations = plan.violations;
+  if (required > 0 && floorThickness < required - BASE_HOLE_EPSILON) {
+    issues.push({
+      field: "holeDepth",
+      message: `槽深 ${tray.holeDepth}mm 后只剩 ${floorThickness.toFixed(1)}mm 槽底，` +
+        `无法容纳需要 ${required.toFixed(1)}mm 底壁的底孔`,
+    });
+    // 只去掉已由槽深报告的底壁不足，保留其他孔自身的材料冲突。
+    const tooDeepHoleIds = new Set(plan.instructions.flatMap((hole) =>
+      "holeId" in hole && hole.bottom - MAGNET_POST_HOLE_BOTTOM_WALL < -BASE_HOLE_EPSILON
+        ? [hole.holeId]
+        : [],
+    ));
+    fitViolations = fitViolations.filter(({ code, holeIds }) =>
+      code !== "bottom-wall" || !holeIds?.some((id) => tooDeepHoleIds.has(id)),
+    );
+  }
+
+  const [firstFitViolation, ...remainingFitViolations] = fitViolations;
+  if (firstFitViolation) {
+    const remaining = remainingFitViolations.length;
+    issues.push({
+      field: "baseHoleStructure",
+      message: `底板孔位不适配：${firstFitViolation.message}${remaining > 0 ? `（另有 ${remaining} 项）` : ""}`,
+    });
+  }
+  const [firstIssue, ...remainingIssues] = issues;
+  return firstIssue
+    ? { status: "blocked", issues: [firstIssue, ...remainingIssues] }
+    : { status: "ready", plan };
 }
