@@ -10,6 +10,7 @@ import {
   SQUARE_BASE_STANDARDS,
   TARGET_BASE_STANDARDS,
   createConversionGeometrySnapshot,
+  normalizeBaseConverterParams,
 } from "@/lib/base-converter-config";
 
 describe("BaseConverterPreview", () => {
@@ -206,6 +207,22 @@ describe("BaseConverterPreview", () => {
 
     expect(container.querySelector('path[stroke-dasharray="1 0.8"]'))
       .toBeInTheDocument();
+  });
+
+  it("预览矩形目标底盘的外轮廓和斜面内缩", () => {
+    const params = normalizeBaseConverterParams({
+      sourceStandardId: "source-30x60",
+      targetStandardId: "target-rectangle-50x75",
+      sideBevelWidth: 2,
+    });
+    const { container } = render(<BaseConverterPreview params={params} />);
+
+    expect(container.querySelector("clipPath path")).toHaveAttribute(
+      "d", "M -25 -37.5 L 25 -37.5 L 25 37.5 L -25 37.5 Z",
+    );
+    expect(container.querySelector('path[stroke-dasharray="1 0.8"]')).toHaveAttribute(
+      "d", "M -23 -35.5 L 23 -35.5 L 23 35.5 L -23 35.5 Z",
+    );
   });
 
   it("renders a circular recess for round-to-round conversion", () => {

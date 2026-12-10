@@ -49,7 +49,7 @@ function isPersonalBaseSpecification(
         geometry.cornerRadius,
       ].every((entry) => typeof entry === "number" && Number.isFinite(entry));
   }
-  return (geometry.shape === "circle" || geometry.shape === "ellipse")
+  return (geometry.shape === "circle" || geometry.shape === "ellipse" || geometry.shape === "rectangle")
     && [geometry.width, geometry.depth, geometry.profileExponent]
       .every((entry) => typeof entry === "number" && Number.isFinite(entry));
 }

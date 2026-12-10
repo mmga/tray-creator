@@ -37,7 +37,7 @@ export interface ConversionTargetGeometrySnapshot {
   standardId?: string;
   customId?: string;
   name: string;
-  shape: "circle" | "ellipse";
+  shape: "circle" | "ellipse" | "rectangle";
   width: number;
   depth: number;
   profileExponent: number;

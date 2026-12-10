@@ -36,11 +36,12 @@ describe("base converter config", () => {
 
   it("defines independent source and target standard catalogs", () => {
     expect(SOURCE_BASE_STANDARDS.map((item) => item.name)).toEqual([
-      "20 × 20mm", "25 × 25mm", "40 × 40mm",
-      "25 × 50mm", "50 × 75mm", "50 × 100mm",
+      "20 × 20mm", "25 × 25mm", "30 × 30mm", "40 × 40mm",
+      "25 × 50mm", "30 × 60mm", "50 × 75mm", "50 × 100mm",
       "Ø20mm", "Ø25mm", "Ø28.5mm", "Ø32mm", "Ø40mm",
     ]);
-    expect(TARGET_BASE_STANDARDS.map((item) => item.name)).toEqual([
+    const roundedTargets = TARGET_BASE_STANDARDS.filter((item) => item.shape !== "rectangle");
+    expect(roundedTargets.map((item) => item.name)).toEqual([
       "Ø25mm", "Ø28.5mm", "Ø32mm", "Ø40mm", "Ø50mm",
       "35 × 60mm", "42 × 75mm", "70 × 105mm",
     ]);
@@ -49,6 +50,9 @@ describe("base converter config", () => {
         .filter((item) => item.shape === "ellipse")
         .map((item) => item.profileExponent),
     ).toEqual([2.05, 2.08, 2.6]);
+    expect(TARGET_BASE_STANDARDS.filter((item) => item.shape === "rectangle")
+      .map(({ width, depth }) => [width, depth]))
+      .toEqual(SQUARE_BASE_STANDARDS.map(({ width, depth }) => [width, depth]));
   });
 
   it("adds uniform clearance to dimensions and corner radius", () => {
@@ -113,7 +117,21 @@ describe("base converter config", () => {
   it("filters targets that cannot retain material on both axes", () => {
     const source = SOURCE_BASE_STANDARDS.find((item) => item.id === "source-50x100")!;
     expect(isBaseConversionCompatible(source, TARGET_BASE_STANDARDS[0])).toBe(false);
-    expect(isBaseConversionCompatible(source, TARGET_BASE_STANDARDS.at(-1)!)).toBe(true);
+    const oval = TARGET_BASE_STANDARDS.find((item) => item.id === "target-ellipse-70x105")!;
+    expect(isBaseConversionCompatible(source, oval)).toBe(true);
+  });
+
+  it("校验方形目标底盘的凹槽尺寸和斜面余量", () => {
+    const sourceStandardId = "source-30x30";
+    expect(validateBaseConverterParams(normalizeBaseConverterParams({
+      sourceStandardId,
+      targetStandardId: "target-rectangle-30x30",
+    }))).toContain("源底座凹槽不小于目标底座");
+    expect(validateBaseConverterParams(normalizeBaseConverterParams({
+      sourceStandardId,
+      targetStandardId: "target-rectangle-40x40",
+      sideBevelWidth: 4.8,
+    }))).toContain("顶面凹槽侧壁不足");
   });
 
   it("normalizes invalid ids but preserves a recognized incompatible pair", () => {

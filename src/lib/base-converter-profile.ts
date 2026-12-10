@@ -15,6 +15,16 @@ export function sampleConversionTargetProfile(
   inset = 0,
   steps = RENDER_CONFIG.cylinderSegments,
 ): ConversionProfilePoint[] {
+  if (target.shape === "rectangle") {
+    const halfWidth = target.width / 2 - inset;
+    const halfDepth = target.depth / 2 - inset;
+    return [
+      { x: -halfWidth, y: -halfDepth },
+      { x: halfWidth, y: -halfDepth },
+      { x: halfWidth, y: halfDepth },
+      { x: -halfWidth, y: halfDepth },
+    ];
+  }
   return sampleSlotProfilePoints(
     target.width,
     target.depth,

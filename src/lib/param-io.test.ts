@@ -142,7 +142,7 @@ describe("param-io", () => {
     expect(() => parseParamFileObject(file, "grid")).toThrow("模式不匹配");
   });
 
-  it("round-trips embedded custom conversion geometry without using the personal library", () => {
+  it.each(["ellipse", "rectangle"] as const)("往返导入自定义 %s 目标，无需个人规格库", (shape) => {
     const params: BaseConverterParams = {
       ...BASE_CONVERTER_DEFAULTS,
       sourceStandardId: "custom-source-file",
@@ -160,11 +160,11 @@ describe("param-io", () => {
         },
         target: {
           customId: "custom-target-file",
-          name: "外部丰满椭圆",
-          shape: "ellipse",
+          name: "外部实测目标底盘",
+          shape,
           width: 40,
           depth: 80,
-          profileExponent: 3.1,
+          profileExponent: shape === "ellipse" ? 3.1 : 2,
         },
       },
     };

@@ -29,7 +29,7 @@ export interface SourceBaseStandard {
 export interface TargetBaseStandard {
   id: string;
   name: string;
-  shape: "circle" | "ellipse";
+  shape: ConversionTargetGeometrySnapshot["shape"];
   width: number;
   depth: number;
   profileExponent: number;
@@ -68,8 +68,10 @@ export const CONVERSION_CLEARANCE_PER_SIDE = 0.2;
 export const SOURCE_BASE_STANDARDS: SourceBaseStandard[] = [
   { id: "source-20x20", name: "20 × 20mm", shape: "rectangle", width: 20, depth: 20, cornerRadius: 0 },
   { id: "source-25x25", name: "25 × 25mm", shape: "rectangle", width: 25, depth: 25, cornerRadius: 0 },
+  { id: "source-30x30", name: "30 × 30mm", shape: "rectangle", width: 30, depth: 30, cornerRadius: 0 },
   { id: "source-40x40", name: "40 × 40mm", shape: "rectangle", width: 40, depth: 40, cornerRadius: 0 },
   { id: "source-25x50", name: "25 × 50mm", shape: "rectangle", width: 25, depth: 50, cornerRadius: 0 },
+  { id: "source-30x60", name: "30 × 60mm", shape: "rectangle", width: 30, depth: 60, cornerRadius: 0 },
   { id: "source-50x75", name: "50 × 75mm", shape: "rectangle", width: 50, depth: 75, cornerRadius: 0 },
   { id: "source-50x100", name: "50 × 100mm", shape: "rectangle", width: 50, depth: 100, cornerRadius: 0 },
   { id: "source-circle-20", name: "Ø20mm", shape: "circle", width: 20, depth: 20, cornerRadius: 0 },
@@ -88,6 +90,14 @@ export const TARGET_BASE_STANDARDS: TargetBaseStandard[] = [
   { id: "target-ellipse-35x60", name: "35 × 60mm", shape: "ellipse", width: 35, depth: 60, profileExponent: 2.05 },
   { id: "target-ellipse-42x75", name: "42 × 75mm", shape: "ellipse", width: 42, depth: 75, profileExponent: 2.08 },
   { id: "target-ellipse-70x105", name: "70 × 105mm", shape: "ellipse", width: 70, depth: 105, profileExponent: DEFAULT_ELLIPSE_PROFILE_EXPONENT },
+  ...SQUARE_BASE_STANDARDS.map(({ name, width, depth }): TargetBaseStandard => ({
+    id: `target-rectangle-${width}x${depth}`,
+    name,
+    shape: "rectangle",
+    width,
+    depth,
+    profileExponent: 2,
+  })),
 ];
 
 export const BASE_CONVERTER_LIMITS = {
@@ -517,7 +527,7 @@ export function validateBaseConverterParams(
     return "源底座尺寸或圆角无效";
   }
   if (
-    (target.shape !== "circle" && target.shape !== "ellipse")
+    (target.shape !== "circle" && target.shape !== "ellipse" && target.shape !== "rectangle")
     || !Number.isFinite(target.width)
     || !Number.isFinite(target.depth)
     || !Number.isFinite(target.profileExponent)

@@ -94,6 +94,7 @@ interface SourceDraft {
 
 interface TargetDraft {
   name: string;
+  shape: "round" | "rectangle";
   shortAxis: number;
   longAxis: number;
   profileExponent: number;
@@ -109,11 +110,18 @@ const INITIAL_SOURCE_DRAFT: SourceDraft = {
 };
 
 const INITIAL_TARGET_DRAFT: TargetDraft = {
-  name: "我的椭圆底盘",
+  name: "我的目标底盘",
+  shape: "round",
   shortAxis: 42,
   longAxis: 75,
   profileExponent: DEFAULT_ELLIPSE_PROFILE_EXPONENT,
 };
+
+const TARGET_SHAPE_LABELS = {
+  circle: "圆形",
+  ellipse: "椭圆",
+  rectangle: "方形 / 矩形",
+} as const;
 
 function NumericField({
   label,
@@ -165,14 +173,15 @@ function customTargetSnapshot(
 ): ConversionTargetGeometrySnapshot {
   const shortAxis = Math.min(draft.shortAxis, draft.longAxis);
   const longAxis = Math.max(draft.shortAxis, draft.longAxis);
-  const circle = shortAxis === longAxis;
+  const shape = draft.shape === "rectangle" ? "rectangle"
+    : shortAxis === longAxis ? "circle" : "ellipse";
   return {
     customId: id,
     name: draft.name.trim() || "未命名目标底盘",
-    shape: circle ? "circle" : "ellipse",
+    shape,
     width: shortAxis,
     depth: longAxis,
-    profileExponent: circle ? 2 : draft.profileExponent,
+    profileExponent: shape === "ellipse" ? draft.profileExponent : 2,
   };
 }
 
@@ -393,6 +402,7 @@ export default function BaseConverterPanel({
     setEditingTargetId(entry.id);
     setTargetDraft({
       name: entry.name,
+      shape: entry.geometry.shape === "rectangle" ? "rectangle" : "round",
       shortAxis: entry.geometry.width,
       longAxis: entry.geometry.depth,
       profileExponent: entry.geometry.profileExponent,
@@ -542,7 +552,7 @@ export default function BaseConverterPanel({
 
               <div className="space-y-1.5">
                 <Label htmlFor="base-converter-target-standard" className="text-sm text-muted-foreground">
-                  目标圆形 / 椭圆底盘
+                  目标底盘
                 </Label>
                 <Select value={params.targetStandardId} onValueChange={selectTarget}>
                   <SelectTrigger id="base-converter-target-standard" className="bg-[#1c1a16] border-[#2e2a24]">
@@ -551,7 +561,7 @@ export default function BaseConverterPanel({
                   <SelectContent className="bg-[#16140f] border-[#2e2a24]">
                     {TARGET_BASE_STANDARDS.map((standard) => (
                       <SelectItem key={standard.id} value={standard.id}>
-                        标准 · {standard.shape === "circle" ? "圆形" : "椭圆"} · {standard.name}
+                        标准 · {TARGET_SHAPE_LABELS[standard.shape]} · {standard.name}
                       </SelectItem>
                     ))}
                     {personalTargets.map((entry) => (
@@ -673,10 +683,30 @@ export default function BaseConverterPanel({
                   className="h-8 bg-[#1c1a16] border-[#2e2a24]"
                   aria-label="自定义目标规格名称"
                 />
+                <div className="space-y-1">
+                  <Label htmlFor="base-converter-custom-target-shape" className="text-xs text-muted-foreground">
+                    自定义目标形状
+                  </Label>
+                  <Select
+                    value={targetDraft.shape}
+                    onValueChange={(value) => setTargetDraft((draft) => ({
+                      ...draft,
+                      shape: value === "rectangle" ? "rectangle" : "round",
+                    }))}
+                  >
+                    <SelectTrigger id="base-converter-custom-target-shape" className="bg-[#1c1a16] border-[#2e2a24]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-[#16140f] border-[#2e2a24]">
+                      <SelectItem value="round">圆形 / 椭圆</SelectItem>
+                      <SelectItem value="rectangle">方形 / 矩形</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <NumericField label="短轴 mm" value={targetDraft.shortAxis} onChange={(value) => setTargetDraft((draft) => ({ ...draft, shortAxis: value }))} />
-                  <NumericField label="长轴 mm" value={targetDraft.longAxis} onChange={(value) => setTargetDraft((draft) => ({ ...draft, longAxis: value }))} />
-                  {targetDraft.shortAxis !== targetDraft.longAxis && (
+                  <NumericField label={targetDraft.shape === "rectangle" ? "短边 mm" : "短轴 mm"} value={targetDraft.shortAxis} onChange={(value) => setTargetDraft((draft) => ({ ...draft, shortAxis: value }))} />
+                  <NumericField label={targetDraft.shape === "rectangle" ? "长边 mm" : "长轴 mm"} value={targetDraft.longAxis} onChange={(value) => setTargetDraft((draft) => ({ ...draft, longAxis: value }))} />
+                  {targetDraft.shape === "round" && targetDraft.shortAxis !== targetDraft.longAxis && (
                     <NumericField label="丰满度指数" value={targetDraft.profileExponent} onChange={(value) => setTargetDraft((draft) => ({ ...draft, profileExponent: value }))} />
                   )}
                 </div>

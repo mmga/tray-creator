@@ -97,12 +97,49 @@ describe("BaseConverterPanel", () => {
     expect(screen.getByText("凹槽深度 / 挡边高度")).toBeInTheDocument();
     expect(screen.getByText("侧面斜面宽度")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("combobox", { name: "目标圆形 / 椭圆底盘" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "目标底盘" }));
     const incompatibleOption = screen
       .getAllByText("标准 · 圆形 · Ø25mm")
       .map((element) => element.closest('[role="option"]'))
       .find(Boolean);
     expect(incompatibleOption).not.toHaveAttribute("data-disabled");
+  });
+
+  it("可选用 40×40 mm 方形目标底盘", () => {
+    const updateParams = vi.fn();
+    renderPanel(BASE_CONVERTER_DEFAULTS, { updateParams });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "目标底盘" }));
+    fireEvent.click(screen.getByRole("option", { name: "标准 · 方形 / 矩形 · 40 × 40mm" }));
+
+    expect(updateParams.mock.calls[0][0](BASE_CONVERTER_DEFAULTS)).toMatchObject({
+      targetStandardId: "target-rectangle-40x40",
+      geometrySnapshot: { target: { shape: "rectangle", width: 40, depth: 40 } },
+    });
+  });
+
+  it("保存并重新编辑自定义方形目标底盘", () => {
+    const updateParams = vi.fn();
+    const panel = renderPanel(BASE_CONVERTER_DEFAULTS, { updateParams });
+
+    fireEvent.click(screen.getByRole("button", { name: /自定义与个人规格/ }));
+    fireEvent.click(screen.getByRole("combobox", { name: "自定义目标形状" }));
+    fireEvent.click(screen.getByRole("option", { name: "方形 / 矩形" }));
+    fireEvent.change(screen.getByLabelText("自定义目标规格名称"), { target: { value: "自定义方底" } });
+    fireEvent.change(screen.getByLabelText("短边 mm"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("长边 mm"), { target: { value: "45" } });
+    expect(screen.queryByLabelText("丰满度指数")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "保存并应用" })[1]);
+    expect(updateParams.mock.calls[0][0](BASE_CONVERTER_DEFAULTS)).toMatchObject({
+      geometrySnapshot: { target: { shape: "rectangle", width: 45, depth: 45 } },
+    });
+    panel.unmount();
+
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "编辑个人规格 自定义方底" }));
+    expect(screen.getByRole("combobox", { name: "自定义目标形状" })).toHaveTextContent("方形 / 矩形");
+    expect(screen.getByLabelText("短边 mm")).toHaveValue(45);
+    expect(screen.getByLabelText("长边 mm")).toHaveValue(45);
   });
 
   it("applies custom target axes in short-to-long order with the shared fullness default", () => {
@@ -265,6 +302,22 @@ describe("BaseConverterPanel", () => {
       screen.getAllByText("标准 · 圆形 · Ø20mm")
         .some((element) => element.closest('[role="option"]')),
     ).toBe(true);
+  });
+
+  it.each([30, 60])("可选用 30×%i mm 方形或矩形原底盘", (depth) => {
+    const updateParams = vi.fn();
+    renderPanel(BASE_CONVERTER_DEFAULTS, { updateParams });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "原底盘" }));
+    fireEvent.click(screen.getByRole("option", { name: `标准 · 方形 / 矩形 · 30 × ${depth}mm` }));
+
+    const mutate = updateParams.mock.calls[0][0] as (
+      params: typeof BASE_CONVERTER_DEFAULTS,
+    ) => typeof BASE_CONVERTER_DEFAULTS;
+    expect(mutate(BASE_CONVERTER_DEFAULTS)).toMatchObject({
+      sourceStandardId: `source-30x${depth}`,
+      geometrySnapshot: { source: { shape: "rectangle", fitWidth: 30, fitDepth: depth } },
+    });
   });
 
   it("does not apply a personal specification when browser storage rejects it", () => {

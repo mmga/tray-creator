@@ -12,6 +12,8 @@ import {
   SQUARE_BASE_STANDARDS,
   TARGET_BASE_STANDARDS,
   createConversionGeometrySnapshot,
+  normalizeBaseConverterParams,
+  resolveBaseConverterGeometry,
 } from "@/lib/base-converter-config";
 import { createBaseConverterModel } from "@/lib/base-converter-model";
 import { prepareBaseConverterMagnetHoleApplication } from "@/lib/base-converter-magnet-hole-application";
@@ -219,6 +221,44 @@ describe("base converter model", () => {
     expect(max[1] - min[1]).toBeCloseTo(105, 1);
     expect(max[2] - min[2]).toBeCloseTo(3.2, 2);
     expect(measurements.measureVolume(geometry)).toBeCloseTo(10205.239049, 5);
+  });
+
+  it.each([
+    [30, "target-circle-50", 50, 50],
+    [60, "target-ellipse-70x105", 70, 105],
+    [60, "target-rectangle-50x75", 50, 75],
+  ])("可将 30×%i mm 原底盘转换为 %s", (sourceDepth, targetStandardId, targetWidth, targetDepth) => {
+    const params = normalizeBaseConverterParams({
+      sourceStandardId: `source-30x${sourceDepth}`,
+      targetStandardId,
+    });
+
+    expect(resolveBaseConverterGeometry(params).recess).toMatchObject({
+      width: 30.4,
+      depth: sourceDepth + 0.4,
+    });
+    const geometry = createBaseConverterModel(params);
+    const [min, max] = measurements.measureBoundingBox(geometry);
+    expect(max[0] - min[0]).toBeCloseTo(targetWidth, 1);
+    expect(max[1] - min[1]).toBeCloseTo(targetDepth, 1);
+  });
+
+  it("生成带侧面斜面的方形转换底盘，保留凹槽四周的直角壁", () => {
+    const geometry = createBaseConverterModel(normalizeBaseConverterParams({
+      sourceStandardId: "source-30x30",
+      targetStandardId: "target-rectangle-40x40",
+      sideBevelWidth: 2,
+    }));
+    const [min, max] = measurements.measureBoundingBox(geometry);
+    expect(max[0] - min[0]).toBeCloseTo(40);
+    expect(max[1] - min[1]).toBeCloseTo(40);
+
+    const materialAt = (x: number, y: number) => measurements.measureVolume(booleans.intersect(
+      geometry, primitives.cuboid({ center: [x, y, 2.8], size: [0.2, 0.2, 0.2] }),
+    ));
+    expect(materialAt(17, 17)).toBeCloseTo(0.008, 6);
+    expect(materialAt(19, 19)).toBeCloseTo(0, 6);
+    expect(materialAt(0, 0)).toBeCloseTo(0, 6);
   });
 
   it("creates a circular recess for round-to-round conversion", () => {
