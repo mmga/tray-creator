@@ -817,6 +817,8 @@ describe("Home page", { timeout: 15000 }, () => {
       screen.getByRole("complementary", { name: "参数面板" }),
     ).toHaveClass(
       "h-[46%]",
+      "min-h-[min(18rem,65%)]",
+      "md:min-h-0",
       "w-full",
       "md:h-full",
       "md:w-[380px]",

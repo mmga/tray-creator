@@ -27,8 +27,8 @@ interface PanelShellProps {
 export function PanelShell({ summary, summaryDetails, children, actions, sidebar }: PanelShellProps) {
   const scrollRegionRef = useRef<HTMLDivElement>(null);
   const layout = (
-    <div data-testid="panel-shell" className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] bg-[#0e0d0b]">
-      <div data-testid="panel-summary" className="relative z-20 border-b border-[#2e2a24] px-4 pt-3 pb-2 shadow-lg shadow-black/20">
+    <div data-testid="panel-shell" className="grid h-full min-h-0 grid-cols-1 grid-rows-[fit-content(45%)_minmax(0,1fr)_auto] bg-[#0e0d0b]">
+      <div data-testid="panel-summary" className="relative z-20 min-h-0 overflow-y-auto overscroll-contain border-b border-[#2e2a24] px-4 pt-3 pb-2 shadow-lg shadow-black/20">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">{summary}</div>
           {sidebar ? <ParameterDirectory sections={sidebar.sections} /> : null}

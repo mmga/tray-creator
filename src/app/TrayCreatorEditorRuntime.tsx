@@ -8,7 +8,7 @@ export default function TrayCreatorEditorRuntime() {
   const editor = useModeEditor();
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh min-h-[35rem] flex-col overflow-hidden bg-background text-foreground md:min-h-96">
       {editor.active.overlays}
 
       <header className="relative shrink-0">
@@ -49,9 +49,7 @@ export default function TrayCreatorEditorRuntime() {
       <main className="flex flex-1 flex-col overflow-hidden md:flex-row">
         <aside
           aria-label="参数面板"
-          className={`h-[46%] w-full min-w-0 shrink-0 overflow-hidden bg-[#0e0d0b] md:h-full md:w-[380px] md:min-w-[320px] ${
-            editor.active.mode === "storage-stepped" ? "min-h-[min(18rem,65%)] md:min-h-0" : ""
-          }`}
+          className="h-[46%] min-h-[min(18rem,65%)] w-full min-w-0 shrink-0 overflow-hidden bg-[#0e0d0b] md:h-full md:min-h-0 md:w-[380px] md:min-w-[320px]"
         >
           <div className="h-full min-h-0">{editor.active.panel}</div>
         </aside>
