@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { primitives, measurements } from "@jscad/modeling";
+import { geometries, primitives, measurements } from "@jscad/modeling";
 import * as THREE from "three";
 import steppedSplitFragmentFixture from "@/lib/fixtures/tray-stepped-split-fragments.json";
 import { jscadToThreeGeometry } from "@/lib/jscad-to-three";
@@ -13,6 +13,21 @@ import type { SteppedLayoutParams } from "@/types/custom-tray";
 const { cuboid, cylinder } = primitives;
 
 describe("jscad to three geometry", () => {
+  it("重合误差收敛后不保留零面积三角面，五边形中心不偏离原平面", () => {
+    const model = geometries.geom3.fromPoints([
+      [[0, 0, 1.234], [600, 0, 1.234], [600, 100, 1.234], [300, 200, 1.234], [0, 100, 1.234]],
+      [[599, 0, 0], [599.000001, 0, 0], [599, 1, 0]],
+    ]);
+    const geometry = jscadToThreeGeometry(model);
+    const positions = geometry.getAttribute("position");
+    expect(positions.count).toBe(15);
+    for (let i = 0; i < positions.count; i++) {
+      expect(positions.getZ(i)).toBeCloseTo(1.234, 5);
+      expect(geometry.getAttribute("normal").getZ(i)).toBeCloseTo(1, 5);
+    }
+    geometry.dispose();
+  });
+
   it("相切底板的三维描边只沿真实边界，不显示顶面内部接缝", () => {
     const params = { ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal" as const, polygonCornerStyle: "tangent" as const,
       slots: [[0, 50], [44, 25], [74, 25]].map(([x, diameter], i) => ({ id: String(i), x, y: 0, width: diameter, height: diameter, rotation: 0, shape: "circle" as const, ...createCircleSlotSnapshot(diameter) })) };

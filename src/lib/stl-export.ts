@@ -1,8 +1,6 @@
 import { geometries, measurements } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
-import snapPolygons from "@jscad/modeling/src/operations/modifiers/snapPolygons";
-import insertTjunctions from "@jscad/modeling/src/operations/modifiers/insertTjunctions";
-import triangulatePolygons from "@jscad/modeling/src/operations/modifiers/triangulatePolygons";
+import { triangulateJscad } from "./jscad-triangulation";
 import stlSerializer from "@jscad/stl-serializer";
 import { serializeBinary } from "@jscad/stl-serializer/CSGToStlb";
 import type { STLExportResult } from "./model-ports";
@@ -196,9 +194,7 @@ export async function exportStl(geometry: Geom3, filename: string, verifyClosed 
   // 大模型的默认步长可能超过接缝容差，而过细的网格又会在写入单精度时产生薄片。
   const steps = measurements.measureEpsilon(geometry) > JOIN_TOLERANCE ? [0.001, 1e-5] : [1e-5];
   for (const step of steps) {
-    const polygons = snapPolygons(step, geometries.geom3.toPolygons(geometry));
-    // 中心点也要沿用同一精度，否则三角化时会再次按外形尺寸粗化。
-    const mesh = geometries.geom3.create(triangulatePolygons(step, insertTjunctions(polygons)));
+    const mesh = geometries.geom3.create(triangulateJscad(geometry, step));
     const blob = await closeStlMesh(new Blob(serializeBinary([mesh], {}), { type: raw.type }));
     if (blob) return { blob, filename };
   }
