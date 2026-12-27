@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
 import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
 import { calculateCanvasDragSnap } from "@/lib/canvas-snap-engine";
+import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
 import { buildSteppedPerfFixture, STEPPED_PERF_FIXTURE_SIZES } from "@/lib/stepped-perf-fixtures";
 import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
 import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
@@ -23,7 +24,8 @@ it.each([
 ])("$count 槽拖动时计算吸附、碰撞和有效底板，含椭圆 $mixed", ({ count, mixed }) => {
   const { slots: original, spacing, trayWidth, trayDepth } = buildSteppedPerfFixture(count);
   const slots = mixed ? original.map((slot, i) => i % 2 ? slot : {
-    ...slot, shape: "ellipse" as const, width: 36, height: 18, rotation: i * 13, profileExponent: 2.6,
+    ...createFreeSlotInstance({ ...slot, width: 36, height: 18, rotation: i * 13 }),
+    groupId: slot.groupId,
   }) : original;
   const [first] = slots;
   const dragOrigins = new Map([[first.id, first]]);
@@ -45,13 +47,19 @@ it.each([
   measure(`${count} ${mixed ? "混合" : "圆"}槽拖动计算`, run);
 });
 
-it("收纳托盘交错布局的完整参数校验", () => {
+it.each(["圆", "椭圆"])("收纳托盘交错布局的完整参数校验，%s槽", shape => {
   let id = 0;
   const params = applyStorageSteppedTrayPreset(
     createDefaultStorageSteppedParams("standard"), 0, "circle-32-ten-staggered",
     { createId: () => `slot-${++id}` },
   );
+  const tray = params.trays[0];
+  if (shape === "椭圆") {
+    tray.slots = tray.slots.map((slot, i) =>
+      createFreeSlotInstance({ ...slot, width: 26, height: 15, rotation: i * 17 }),
+    );
+  }
   const run = () => validateStorageSteppedParams(params);
   expect(run().errors).toEqual([]);
-  measure(`收纳 ${params.trays[0].slots.length} 槽校验`, run);
+  measure(`收纳 ${tray.slots.length} ${shape}槽校验`, run);
 });

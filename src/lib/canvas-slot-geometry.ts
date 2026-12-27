@@ -1,5 +1,5 @@
 import { RENDER_CONFIG, getSlotOuterOffset } from "@/lib/config";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { getSampledProfileBounds } from "@/lib/slot-profile-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import type { FreeSlot } from "@/types/custom-tray";
 
@@ -58,27 +58,14 @@ export function getEllipseBoundingBox(
     const radius = width / 2 + offset;
     return { halfW: radius, halfH: radius };
   }
-  const radians = (rotation * Math.PI) / 180;
-  const cos = Math.cos(radians), sin = Math.sin(radians);
-  const points = sampleSlotProfilePoints(
-    width,
-    height,
-    shape,
-    offset,
-    RENDER_CONFIG.cylinderSegments,
-    ellipseProfileExponent,
+  const { minX, minY, maxX, maxY } = getSampledProfileBounds(
+    width, height, rotation, offset, RENDER_CONFIG.cylinderSegments,
+    shape === "ellipse" ? ellipseProfileExponent : 2,
   );
-  let halfW = 0;
-  let halfH = 0;
-
-  for (const point of points) {
-    const x = point.x * cos - point.y * sin;
-    const y = point.x * sin + point.y * cos;
-    halfW = Math.max(halfW, Math.abs(x));
-    halfH = Math.max(halfH, Math.abs(y));
-  }
-
-  return { halfW, halfH };
+  return {
+    halfW: Math.max(-minX, maxX),
+    halfH: Math.max(-minY, maxY),
+  };
 }
 
 export function getSlotBounds(slot: CanvasGeometrySlot, ellipseProfileExponent?: number) {

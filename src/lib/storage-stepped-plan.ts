@@ -1,9 +1,6 @@
 import { createSlotSpacingCheck } from "@/lib/collision";
-import {
-  getFreeSlotProfileGeometry,
-  DEFAULT_ELLIPSE_PROFILE_EXPONENT,
-} from "@/lib/slot-definitions";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { getSampledProfileBounds } from "@/lib/slot-profile-geometry";
 import {
   STORAGE_STEPPED_BODY_PART_ID,
   STORAGE_STEPPED_HEIGHT_SPECS,
@@ -340,33 +337,6 @@ function requireFinite(
   return true;
 }
 
-/**
- * 槽位轮廓采样点（已旋转、已平移到托盘坐标系）。
- * 圆形使用解析半径之外的采样点，供间距校验使用。
- */
-export function getStorageSteppedSlotOutline(
-  slot: FreeSlot,
-  expandBy = 0,
-  steps = SLOT_GEOMETRY_SAMPLE_STEPS,
-): { x: number; y: number }[] {
-  const profile = getFreeSlotProfileGeometry(slot);
-  const local = sampleSlotProfilePoints(
-    profile.width,
-    profile.height,
-    slot.shape,
-    profile.outerOffset + expandBy,
-    steps,
-    profile.profileExponent ?? DEFAULT_ELLIPSE_PROFILE_EXPONENT,
-  );
-  const radians = ((slot.rotation || 0) * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return local.map((point) => ({
-    x: slot.x + point.x * cos - point.y * sin,
-    y: slot.y + point.x * sin + point.y * cos,
-  }));
-}
-
 /** 槽位在托盘坐标系中的外接矩形（含旋转与椭圆外扩）。 */
 export function getStorageSteppedSlotBounds(slot: FreeSlot): {
   minX: number;
@@ -385,22 +355,10 @@ export function getStorageSteppedSlotBounds(slot: FreeSlot): {
     };
   }
 
-  const points = getStorageSteppedSlotOutline(
-    slot,
-    0,
-    ELLIPSE_BOUNDS_SAMPLE_STEPS,
+  return getSampledProfileBounds(
+    profile.width, profile.height, slot.rotation || 0, profile.outerOffset,
+    ELLIPSE_BOUNDS_SAMPLE_STEPS, profile.profileExponent, slot,
   );
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const point of points) {
-    minX = Math.min(minX, point.x);
-    maxX = Math.max(maxX, point.x);
-    minY = Math.min(minY, point.y);
-    maxY = Math.max(maxY, point.y);
-  }
-  return { minX, maxX, minY, maxY };
 }
 
 function validateTraySlots(
