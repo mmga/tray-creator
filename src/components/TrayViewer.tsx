@@ -135,11 +135,11 @@ export default function TrayViewer({
       <div className="absolute bottom-0 left-6 right-6 h-px gold-trim opacity-20 z-10" />
 
       {/* Viewport label */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 bg-[#12110e] border border-[#2e2a24] pointer-events-none z-10">
+      <div className="absolute top-3 left-1/2 hidden -translate-x-1/2 px-3 py-0.5 bg-[#12110e] border border-[#2e2a24] pointer-events-none z-10 @min-[760px]:block">
         <span className="text-[9px] font-mono text-primary/40 tracking-[0.4em] uppercase">FORGE VIEW</span>
       </div>
 
-      <div className={`absolute right-5 z-20 flex items-center gap-2 rounded border border-[#2e2a24] bg-[#12110e]/95 px-2 py-1 shadow-lg shadow-black/30 ${manualSplitControls ? "top-14 sm:top-3" : "top-3"}`}>
+      <div className={`absolute right-5 z-20 flex items-center gap-2 rounded border border-[#2e2a24] bg-[#12110e]/95 px-2 py-1 shadow-lg shadow-black/30 ${hasSplitMode ? "top-14 @min-[560px]:top-3" : "top-3"}`}>
         <button
           type="button"
           aria-pressed={viewerMode === "solid"}
@@ -196,7 +196,7 @@ export default function TrayViewer({
               onChange={(event) =>
                 setExplosionDistance(Number(event.currentTarget.value))
               }
-              className="h-1 w-24 accent-[#8cb880]"
+              className="h-1 w-16 accent-[#8cb880] @min-[360px]:w-24"
             />
             <span className="w-6 text-right font-mono text-[#8cb880]">
               {explosionDistance}
@@ -206,7 +206,7 @@ export default function TrayViewer({
       </div>
 
       {isStale && onRegenerate && !isGenerating && !(manualSplitControls && viewerMode === "split") ? (
-        <div className="pointer-events-none absolute inset-x-0 top-14 z-20 flex justify-center px-4">
+        <div className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4 ${hasSplitMode ? "top-25 @min-[560px]:top-14" : "top-14"}`}>
           <button
             type="button"
             onClick={onRegenerate}

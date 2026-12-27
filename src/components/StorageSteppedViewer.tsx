@@ -77,7 +77,7 @@ export default function StorageSteppedViewer({
           type="button"
           onClick={() => onSelectPart(part.partId)}
           aria-pressed={active}
-          className={`flex w-full items-center gap-2 rounded-sm px-1.5 py-1 text-left text-[10px] transition-colors ${
+          className={`relative flex min-w-0 flex-1 flex-col items-center rounded-sm py-1 text-left text-[10px] transition-colors @min-[620px]:w-full @min-[620px]:flex-row @min-[620px]:gap-2 @min-[620px]:px-1.5 ${
             active
               ? "bg-[#2a3528] text-[#d8e6cf]"
               : "text-muted-foreground hover:bg-[#1c1a16] hover:text-foreground"
@@ -85,16 +85,16 @@ export default function StorageSteppedViewer({
         >
           <span
             aria-hidden="true"
-            className="h-2 w-2 shrink-0 rounded-sm"
+            className="absolute inset-x-1 top-0 h-0.5 shrink-0 rounded-sm @min-[620px]:static @min-[620px]:size-2"
             style={{ background: part.color }}
           />
-          <span className="min-w-0 flex-1 truncate">{part.label}</span>
+          <span className="min-w-0 max-w-full flex-1 truncate">{part.label}</span>
           {part.stale ? (
             <span className="text-[9px] text-[#d7b95d]">待更新</span>
           ) : part.blockingReason ? (
             <span className="text-[9px] text-[#d06464]">冲突</span>
           ) : null}
-          <span className="font-mono text-foreground/70">
+          <span className="font-mono text-[9px] text-foreground/70 @min-[620px]:text-[10px]">
             {(part.volume / 1000).toFixed(1)}cm³
           </span>
         </button>
@@ -118,7 +118,7 @@ export default function StorageSteppedViewer({
         </div>
       ) : null}
 
-      <div className="absolute top-3 right-4 z-20 flex items-center gap-1.5 rounded border border-[#2e2a24] bg-[#12110e]/95 px-2 py-1 shadow-lg shadow-black/30">
+      <div className="absolute top-3 right-2 z-20 flex items-center gap-1 rounded border border-[#2e2a24] bg-[#12110e]/95 p-1 shadow-lg shadow-black/30 @min-[400px]:right-4 @min-[400px]:gap-1.5 @min-[400px]:px-2">
         <button
           type="button"
           aria-pressed={viewMode === "assembly"}
@@ -129,7 +129,7 @@ export default function StorageSteppedViewer({
               : "text-muted-foreground hover:bg-[#1c1a16] hover:text-foreground"
           }`}
         >
-          <Layers aria-hidden="true" className="h-3 w-3" />
+          <Layers aria-hidden="true" className="hidden size-3 @min-[400px]:block" />
           装配
         </button>
         <button
@@ -142,7 +142,7 @@ export default function StorageSteppedViewer({
               : "text-muted-foreground hover:bg-[#1c1a16] hover:text-foreground"
           }`}
         >
-          <Boxes aria-hidden="true" className="h-3 w-3" />
+          <Boxes aria-hidden="true" className="hidden size-3 @min-[400px]:block" />
           单件
         </button>
         {canLift ? (
@@ -163,7 +163,7 @@ export default function StorageSteppedViewer({
         ) : null}
       </div>
 
-      <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 border border-[#2e2a24] bg-[#12110e] px-3 py-0.5 pointer-events-none">
+      <div className="absolute left-1/2 top-3 z-10 hidden -translate-x-1/2 border border-[#2e2a24] bg-[#12110e] px-3 py-0.5 pointer-events-none @min-[660px]:block">
         <span className="font-mono text-[9px] uppercase tracking-[0.4em] text-primary/40">
           STORAGE STEP
         </span>
@@ -184,19 +184,19 @@ export default function StorageSteppedViewer({
       {selectedBlocking ? (
         <div
           role="status"
-          className="absolute inset-x-4 bottom-3 z-20 rounded-sm border border-[#633737] bg-[#281717]/95 px-3 py-1.5 text-[11px] text-[#e0a0a0]"
+          className="absolute inset-x-4 bottom-18 z-30 rounded-sm border border-[#633737] bg-[#281717]/95 px-3 py-1.5 text-[11px] text-[#e0a0a0] @min-[620px]:left-66 @min-[620px]:bottom-5"
         >
           当前零件不可导出：{selectedBlocking}
         </div>
       ) : null}
 
-      <div className="absolute bottom-5 left-5 z-20 max-h-[45%] w-[230px] overflow-auto rounded border border-[#2e2a24] bg-[#12110e]/95 p-2 shadow-lg shadow-black/30">
-        <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold tracking-wide text-[#f3dfb6]">
+      <div className="absolute inset-x-2 bottom-1.5 z-20 max-h-[45%] overflow-auto rounded border border-[#2e2a24] bg-[#12110e]/95 p-1 shadow-lg shadow-black/30 @min-[620px]:right-auto @min-[620px]:bottom-5 @min-[620px]:left-5 @min-[620px]:w-[230px] @min-[620px]:p-2">
+        <div className="mb-1 hidden items-center gap-1.5 text-[10px] font-semibold tracking-wide text-[#f3dfb6] @min-[620px]:flex">
           <Layers className="h-3 w-3 text-[#c8a84e]" />
           {viewMode === "assembly" ? "装配视图" : "单件打印视图"}
         </div>
         {parts.length > 0 ? (
-          <div className="space-y-0.5">{parts.map(renderPartList)}</div>
+          <div className="flex gap-0.5 @min-[620px]:flex-col">{parts.map(renderPartList)}</div>
         ) : (
           <p className="px-1 py-2 text-[10px] leading-4 text-muted-foreground">
             还没有生成零件。点击「开始锻造」后查看主体与托盘。
@@ -215,11 +215,13 @@ export default function StorageSteppedViewer({
         ) : null}
       </div>
 
-      <ModelPreviewCanvas
-        parts={visibleParts}
-        viewKey={`${viewMode}-${liftedStepIndex ?? "none"}`}
-        storage
-      />
+      <div className="absolute inset-x-0 top-10 bottom-11 @min-[620px]:inset-0">
+        <ModelPreviewCanvas
+          parts={visibleParts}
+          viewKey={`${viewMode}-${liftedStepIndex ?? "none"}`}
+          storage
+        />
+      </div>
 
       {noParts && !isGenerating ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">

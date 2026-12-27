@@ -176,7 +176,7 @@ export function useStorageSteppedViewportWorkspace({
               3D 装配
             </TabsTrigger>
           </TabsList>
-          <span className="hidden border border-[#2e2a24] bg-[#12110e]/90 px-2 py-1 font-mono text-[10px] text-muted-foreground sm:inline">
+          <span className="hidden border border-[#2e2a24] bg-[#12110e]/90 px-2 py-1 font-mono text-[10px] text-muted-foreground @min-[520px]:inline">
             第 {model.currentStepIndex + 1} 阶 · {model.params.trays[model.currentStepIndex]?.slots.length ?? 0} 槽
           </span>
         </div>

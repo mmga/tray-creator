@@ -13,7 +13,7 @@ const {
   glDomElement,
 } = vi.hoisted(() => {
   const target = { copy: vi.fn() };
-  const controls = { target, update: vi.fn() };
+  const controls = { target, maxDistance: 900, update: vi.fn() };
   const glDom = {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
@@ -26,11 +26,14 @@ const {
   };
   const camera = {
     fov: 45,
+    near: 0.1,
+    far: 2000,
+    updateProjectionMatrix: vi.fn(),
     position: { set: vi.fn() },
   };
 
   return {
-    useThreeState: { camera, controls, gl, invalidate: vi.fn() },
+    useThreeState: { camera, controls, get: () => ({ camera, controls }), gl, size: { width: 1024, height: 768 }, invalidate: vi.fn() },
     orbitControlsPropsSpy: vi.fn(),
     canvasRenderSpy: vi.fn(),
     canvasCreatedGlSpy: gl,
@@ -79,6 +82,8 @@ function createGeometry() {
 
 describe("TrayViewer", { timeout: 15000 }, () => {
   beforeEach(() => {
+    useThreeState.size = { width: 1024, height: 768 };
+    useThreeState.camera.updateProjectionMatrix.mockReset();
     useThreeState.invalidate.mockReset();
     useThreeState.camera.position.set.mockReset();
     useThreeState.controls.target.copy.mockReset();
@@ -238,7 +243,24 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     );
   });
 
-  it("keeps small geometry at a mode-provided minimum camera distance", () => {
+  it("在竖屏视口内放下整块大托盘，缩放上限和远裁剪面覆盖整个包围球", () => {
+    useThreeState.size = { width: 385, height: 921 };
+    const tray = new THREE.BoxGeometry(1059, 1059, 6);
+    render(<TrayViewer geometry={tray} />);
+
+    const { camera, controls } = useThreeState;
+    const distance = Math.hypot(...camera.position.set.mock.calls[0]);
+    const halfAngle = Math.atan(Math.tan(Math.PI / 8) * 385 / 921);
+    const radius = Math.hypot(1059, 1059, 6) / 2;
+    expect(distance * Math.sin(halfAngle)).toBeGreaterThan(radius);
+    expect(controls.maxDistance).toBeGreaterThan(distance);
+    expect(camera.far).toBeGreaterThan(controls.maxDistance + radius);
+    expect(camera.near).toBeLessThan(10);
+    expect(camera.updateProjectionMatrix).toHaveBeenCalledOnce();
+    tray.dispose();
+  });
+
+  it("保留小底盘指定的相机最小距离", () => {
     render(
       <TrayViewer
         geometry={createGeometry()}

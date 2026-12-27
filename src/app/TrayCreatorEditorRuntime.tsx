@@ -60,7 +60,7 @@ export default function TrayCreatorEditorRuntime() {
 
         <section
           aria-label="建模视口"
-          className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#0a0908]"
+          className="@container relative flex min-h-0 min-w-0 flex-1 flex-col bg-[#0a0908]"
         >
           {editor.active.viewport}
         </section>

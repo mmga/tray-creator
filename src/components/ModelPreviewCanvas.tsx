@@ -44,11 +44,13 @@ function PartMesh({ geometry, color = RENDER_CONFIG.modelColor, position }: Prev
 }
 
 function CameraAutoFit({ parts, minimumDistance = 0, storage }: Omit<PreviewProps, "viewKey">) {
-  const { camera, controls, invalidate } = useThree();
-  const fitted = useRef(false);
+  const { get, controls, size, invalidate } = useThree();
+  const fitted = useRef<{ aspect: number; distance: number } | null>(null);
+  const aspect = Math.min(1, size.width / size.height);
 
   useEffect(() => {
-    if (fitted.current || !controls) return;
+    const scene = get();
+    if (!controls || scene.controls !== controls || !(aspect > 0) || fitted.current?.aspect === aspect) return;
     const sceneBox = new THREE.Box3();
     for (const { geometry, position } of parts) {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -60,16 +62,28 @@ function CameraAutoFit({ parts, minimumDistance = 0, storage }: Omit<PreviewProp
     if (sceneBox.isEmpty()) return;
 
     const { center, radius } = sceneBox.getBoundingSphere(new THREE.Sphere());
-    const halfAngle = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360;
-    const distance = Math.max(radius / Math.sin(halfAngle) * (storage ? 0.85 : 0.8), minimumDistance);
-    const offset = distance * Math.SQRT1_2;
-    camera.position.set(center.x + offset, center.y + offset, center.z + offset);
-    const orbit = controls as ComponentRef<typeof OrbitControls>;
-    orbit.target.copy(center);
+    const lens = scene.camera as THREE.PerspectiveCamera;
+    // 竖屏由水平视角限制，包围球在较窄的方向上也要留出旋转余量。
+    const halfAngle = Math.atan(Math.tan(lens.fov * Math.PI / 360) * aspect);
+    const distance = Math.max(radius * 1.05 / Math.sin(halfAngle), minimumDistance * Math.sqrt(1.5));
+    const orbit = scene.controls as ComponentRef<typeof OrbitControls>;
+    orbit.maxDistance = Math.max(storage ? 1200 : 900, distance * 1.5);
+    lens.far = Math.max(storage ? 3000 : 2000, orbit.maxDistance + radius * 1.1);
+    lens.near = Math.min(5, Math.max(0.1, distance / 1000));
+    lens.updateProjectionMatrix();
+
+    if (fitted.current) {
+      // 跨越横竖屏时保留平移目标、观察方向和用户相对缩放。
+      lens.position.sub(orbit.target).multiplyScalar(distance / fitted.current.distance).add(orbit.target);
+    } else {
+      const offset = distance / Math.sqrt(3);
+      lens.position.set(center.x + offset, center.y + offset, center.z + offset);
+      orbit.target.copy(center);
+    }
     orbit.update();
-    fitted.current = true;
+    fitted.current = { aspect, distance };
     invalidate();
-  }, [camera, controls, invalidate, parts, minimumDistance, storage]);
+  }, [aspect, get, controls, invalidate, parts, minimumDistance, storage]);
 
   return null;
 }
