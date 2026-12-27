@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelActionSection } from "@/components/PanelActionSection";
+import type { MagnetHoleSource } from "@/lib/magnet-hole-summary";
 import { useAutoPreview } from "@/hooks/useAutoPreview";
 import { useWorkspaceDraftSupport, type WorkspaceDraftActions } from "@/workspaces/shared";
 import { modelExportAvailability, modelGenerationAvailability, type AutomaticDraftActionAreaAdapter, type DraftActionResult } from "@/workspaces/draft-action-area";
@@ -28,6 +29,7 @@ interface UseGridWorkspaceOptions {
 }
 
 interface GridDraftActionAreaProps {
+  magnetHoles: MagnetHoleSource;
   params: TrayParams;
   isGenerating: boolean;
   isPreviewStale: boolean;
@@ -40,6 +42,7 @@ interface GridDraftActionAreaProps {
 }
 
 function GridDraftActionArea({
+  magnetHoles,
   params,
   isGenerating,
   isPreviewStale,
@@ -88,7 +91,7 @@ function GridDraftActionArea({
     },
   }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
-  return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "grid", params }} />;
+  return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "grid", params }} magnetHoles={magnetHoles} />;
 }
 
 export function useGridWorkspace({
@@ -125,6 +128,7 @@ export function useGridWorkspace({
   const actions = useMemo(
     () => (
       <GridDraftActionArea
+        magnetHoles={{ mode: "grid", plan: model.baseHolePlan }}
         params={model.params}
         isGenerating={model.isGenerating}
         isPreviewStale={model.isPreviewStale}
@@ -138,6 +142,7 @@ export function useGridWorkspace({
     ),
     [
       draftActions,
+      model.baseHolePlan,
       model.handleExportSTL,
       model.handleGenerate,
       blockingReason,

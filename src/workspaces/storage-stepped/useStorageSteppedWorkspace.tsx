@@ -141,7 +141,7 @@ export function useStorageSteppedWorkspace({
         }
       },
     };
-    return <PanelActionSection adapter={adapter} />;
+    return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "storage-stepped", params: model.persistedParams }} />;
   }, [draftActions, model, onRequestParamImport, onRequestReset]);
 
   const panel = useMemo(

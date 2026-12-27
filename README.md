@@ -16,6 +16,8 @@ Tray Creator 是一个参数化 3D 建模工具，可在浏览器内设计微缩
 
 二维布局画布可逐项定位越界槽和间距不足的槽对，支持 `Ctrl+A` 或 `⌘A` 全选、`F` 聚焦。打开「更多操作」中的「草稿列表」可按名称搜索、备份当前模式的全部草稿，或预览备份并追加副本。详见[布局编辑](docs/layout-editing.md)和[草稿迁移](docs/parameters-and-drafts.md)。
 
+打印前可在「更多操作 → 磁孔清单」核对标称磁片、设计孔径、孔深和数量，或下载 CSV。阶梯收纳展示台还会分别列出各阶用量。
+
 ## 本地运行
 
 ```sh
@@ -29,7 +31,8 @@ pnpm dev
 
 - [布局编辑与阶梯底座](docs/layout-editing.md)
 - [参数文件与浏览器草稿](docs/parameters-and-drafts.md)
-- [STL 与 STEP 导出](docs/model-export.md)
+- [STL、STEP 导出与磁孔清单](docs/model-export.md)
+- [功能设计与性能实测](docs/layout-and-drafts-improvements.md)
 - [阶梯收纳展示台规格](docs/storage-stepped.md)
 - [收纳展示台软件验收](docs/validation/storage-stepped/software-report.md)和[实物验收清单](docs/validation/storage-stepped/physical-validation.md)
 - [开发、界面规范与测试](docs/development.md)

@@ -120,7 +120,7 @@ export function useSteppedWorkspace({
           }
         },
       };
-      return <PanelActionSection adapter={adapter} />;
+      return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", plan: model.baseHolePlan }} />;
     },
     [draftActions, model, onRequestParamImport, onRequestReset, persistedParams],
   );

@@ -1,0 +1,83 @@
+import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
+import { getBaseConverterMagnetTarget } from "@/lib/base-converter-model";
+import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
+import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
+import { getMagnetPatternForTarget, resolveMagnetPatternHoles } from "@/lib/magnet-post-hole-layout";
+import { assessStorageSteppedTrayBaseHoles } from "@/lib/storage-stepped-base-hole";
+import { deriveStorageSteppedTraySize } from "@/lib/storage-stepped-plan";
+import type { BaseConverterParams } from "@/types/custom-tray";
+import type { StorageSteppedParams } from "@/types/storage-stepped";
+
+export type MagnetHoleSource =
+  | { mode: "grid" | "stepped"; plan: BaseHoleConstructionPlan }
+  | { mode: "custom"; plan: BaseHoleConstructionPlan; hollowing: CustomBottomHollowingLayout }
+  | { mode: "storage-stepped"; params: StorageSteppedParams }
+  | { mode: "base-converter"; params: BaseConverterParams };
+
+export interface MagnetHoleRow {
+  label: string;
+  diameter: number;
+  depth: number;
+  count: number;
+  perStep: number[];
+}
+
+/** 每套模型只统计一次，不随盖子、预览和切分份数重复计数。 */
+export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleRow[] {
+  const groups = new Map<string, MagnetHoleRow>();
+  const steps = source.mode === "storage-stepped" ? source.params.interface.stepCount : 0;
+
+  function add(label: string, diameter: number, depth: number, step?: number) {
+    // 镂空孔深由两个高度相减得到，消除相同规格的浮点尾差。
+    diameter = Number(diameter.toFixed(6));
+    depth = Number(depth.toFixed(6));
+    if (!Number.isFinite(diameter) || !Number.isFinite(depth) || diameter <= 0 || depth <= 0) {
+      throw new Error("磁孔尺寸无效，请检查孔径和孔深");
+    }
+    const key = `${label}:${diameter}:${depth}`;
+    const row = groups.get(key) ?? { label, diameter, depth, count: 0, perStep: Array(steps).fill(0) };
+    row.count++;
+    if (step !== undefined) row.perStep[step]++;
+    groups.set(key, row);
+  }
+
+  function addPlan(plan: BaseHoleConstructionPlan, step?: number) {
+    if (plan.blocked) throw new Error(plan.violations[0]?.message ?? "底板孔位不适配");
+    for (const hole of plan.instructions) {
+      const label = hole.kind === "magnetic-base-hole" ? `磁片 ${hole.preset} mm` : "磁铁桩孔";
+      add(label, hole.diameter, hole.depth, step);
+    }
+  }
+
+  if (source.mode === "storage-stepped") {
+    const { trays, interface: dimensions } = source.params;
+    for (const tray of trays) {
+      const { width, depth } = deriveStorageSteppedTraySize(dimensions, tray.stepIndex);
+      const assessment = assessStorageSteppedTrayBaseHoles(tray, width, depth, dimensions.trayThickness);
+      if (assessment.status === "blocked") throw new Error(assessment.issues[0].message);
+      addPlan(assessment.plan, tray.stepIndex);
+    }
+  } else if (source.mode === "base-converter") {
+    if (!source.params.magnetPostHolesEnabled) return [];
+    const params = normalizeBaseConverterParams(source.params);
+    if (!params.magnetPostHoles) return [];
+    const target = getBaseConverterMagnetTarget(params);
+    const pattern = getMagnetPatternForTarget(params.magnetPostHoles, target.id);
+    for (const hole of resolveMagnetPatternHoles(pattern)) add("磁铁桩孔", hole.diameter, hole.depth);
+  } else if (source.mode === "custom" && source.hollowing.enabled) {
+    // 新版镂空孔也会投影到底孔指令中，仅消费镂空计划以兼容新旧两种布局。
+    if (source.hollowing.blocked) throw new Error(source.hollowing.violations[0]?.message ?? "底部镂空结构不适配");
+    for (const hole of source.hollowing.holes) add("镂空磁孔", hole.radius * 2, hole.top - hole.bottom);
+  } else {
+    addPlan(source.plan);
+  }
+  return [...groups.values()].sort((a, b) => a.diameter - b.diameter || a.depth - b.depth);
+}
+
+export function magnetHoleCsv(rows: MagnetHoleRow[]) {
+  const steps = rows[0]?.perStep.map((_, i) => `第${i + 1}阶`) ?? [];
+  return "\uFEFF" + [
+    ["孔型或标称磁片", "设计孔径(mm)", "设计孔深(mm)", "合计(个)", ...steps],
+    ...rows.map(row => [row.label, row.diameter, row.depth, row.count, ...row.perStep]),
+  ].map(fields => fields.join(",")).join("\r\n");
+}

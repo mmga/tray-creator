@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef } from "react";
-import { BookMarked, Download, Ellipsis, Loader2, Play, RotateCcw, Save, Share2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { BookMarked, Download, Ellipsis, ListChecks, Loader2, Play, RotateCcw, Save, Share2, Upload } from "lucide-react";
+import { MagnetHoleSummaryDialog } from "@/components/MagnetHoleSummaryDialog";
+import { summarizeMagnetHoles, type MagnetHoleSource, type MagnetHoleRow } from "@/lib/magnet-hole-summary";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -22,8 +24,16 @@ function isDisabled(availability: Availability) {
   return availability.state !== "available";
 }
 
-export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftActionAreaAdapter; stepSnapshot?: FlatTraySnapshot }) {
+interface PanelActionSectionProps {
+  adapter: DraftActionAreaAdapter;
+  stepSnapshot?: FlatTraySnapshot;
+  magnetHoles?: MagnetHoleSource;
+}
+
+export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: PanelActionSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const moreActionsRef = useRef<HTMLButtonElement>(null);
+  const [holeRows, setHoleRows] = useState<MagnetHoleRow[] | null>(null);
   const { toast } = useToast();
   const sidebar = useParameterSidebar();
   const issue = sidebar?.issue ?? null;
@@ -50,6 +60,15 @@ export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftAc
   const perform = async (intent: StandardDraftActionIntent) => {
     reportResult(await adapter.perform(intent));
   };
+
+  function showHoleSummary() {
+    if (!magnetHoles || isDisabled(state.exportWhole)) return;
+    try {
+      setHoleRows(summarizeMagnetHoles(magnetHoles));
+    } catch (error) {
+      toast("error", error instanceof Error ? error.message : "无法生成磁孔清单");
+    }
+  }
 
   const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -121,13 +140,22 @@ export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftAc
         )}
 
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="更多操作" className="h-11 w-11 border-[#3d372e] bg-[#1c1a16] text-muted-foreground hover:text-primary"><Ellipsis className="size-5" /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button ref={moreActionsRef} variant="outline" size="icon" aria-label="更多操作" className="h-11 w-11 border-[#3d372e] bg-[#1c1a16] text-muted-foreground hover:text-primary"><Ellipsis className="size-5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
             <DropdownMenuLabel>项目与文件</DropdownMenuLabel>
             {adapter.kind === "automatic" ? <DropdownMenuCheckboxItem checked={adapter.state.preview.enabled} onCheckedChange={(enabled) => void adapter.perform({ type: "set-auto-preview", enabled }).then(reportResult)}>启用自动预览</DropdownMenuCheckboxItem> : null}
             <DropdownMenuItem onSelect={() => void perform({ type: "save-draft" })}><Save className="size-4" />{state.currentDraftId ? "更新草稿" : "保存草稿"}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void perform({ type: "open-drafts" })}><BookMarked className="size-4" />草稿列表</DropdownMenuItem>
             <DropdownMenuSeparator />
+            {magnetHoles && (
+              <DropdownMenuItem
+                disabled={isDisabled(state.exportWhole)}
+                title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined}
+                onSelect={showHoleSummary}
+              >
+                <ListChecks className="size-4" />磁孔清单
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => void perform({ type: "export-params" })}><Share2 className="size-4" />导出参数</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => fileInputRef.current?.click()}><Upload className="size-4" />导入参数</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -135,6 +163,13 @@ export function PanelActionSection({ adapter, stepSnapshot }: { adapter: DraftAc
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {holeRows && (
+        <MagnetHoleSummaryDialog
+          rows={holeRows}
+          onClose={() => setHoleRows(null)}
+          returnFocus={() => moreActionsRef.current?.focus()}
+        />
+      )}
     </div>
   );
 }

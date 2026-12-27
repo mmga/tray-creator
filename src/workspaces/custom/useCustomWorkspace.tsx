@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelActionSection } from "@/components/PanelActionSection";
+import type { MagnetHoleSource } from "@/lib/magnet-hole-summary";
 import { useAutoPreview } from "@/hooks/useAutoPreview";
 import { useWorkspaceDraftSupport, type WorkspaceDraftActions } from "@/workspaces/shared";
 import { modelExportAvailability, modelGenerationAvailability, type AutomaticDraftActionAreaAdapter, type DraftActionResult } from "@/workspaces/draft-action-area";
@@ -34,6 +35,7 @@ interface UseCustomWorkspaceOptions {
 }
 
 interface CustomDraftActionAreaProps {
+  magnetHoles: MagnetHoleSource;
   params: CustomLayoutParams;
   isGenerating: boolean;
   isPreviewStale: boolean;
@@ -46,6 +48,7 @@ interface CustomDraftActionAreaProps {
 }
 
 function CustomDraftActionArea({
+  magnetHoles,
   params,
   isGenerating,
   isPreviewStale,
@@ -94,7 +97,7 @@ function CustomDraftActionArea({
     },
   }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
-  return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "custom", params }} />;
+  return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "custom", params }} magnetHoles={magnetHoles} />;
 }
 
 export function useCustomWorkspace({
@@ -142,6 +145,7 @@ export function useCustomWorkspace({
   const actions = useMemo(
     () => (
       <CustomDraftActionArea
+        magnetHoles={{ mode: "custom", plan: model.baseHolePlan, hollowing: model.committedBottomHollowing }}
         params={persistedParams}
         isGenerating={model.isGenerating}
         isPreviewStale={model.isPreviewStale}
@@ -155,6 +159,8 @@ export function useCustomWorkspace({
     ),
     [
       draftActions,
+      model.baseHolePlan,
+      model.committedBottomHollowing,
       model.handleExportSTL,
       model.handleGenerate,
       blockingReason,

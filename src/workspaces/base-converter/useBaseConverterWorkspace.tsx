@@ -95,7 +95,7 @@ function BaseConverterActionArea({
     },
   }), [autoPreview, blockingReason, draftActions, isGenerating, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
-  return <PanelActionSection adapter={adapter} />;
+  return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "base-converter", params }} />;
 }
 
 function BaseConverterMagnetHoleTool({ model }: { model: ReturnType<typeof useBaseConverter> }) {

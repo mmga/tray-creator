@@ -1,6 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PanelActionSection } from "@/components/PanelActionSection";
+import { browserDownloadPort } from "@/lib/download-port";
+import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
+import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import type {
   ManualDraftActionAreaAdapter,
   SteppedDraftActionAreaAdapter,
@@ -61,7 +64,36 @@ describe("PanelActionSection", () => {
     );
   });
 
-  it("展示适配阻断原因并禁用锻造与完整导出", () => {
+  it("打开磁孔清单后保留这次统计，重新打开读取最新计划，空清单不提供下载", async () => {
+    const adapter: ManualDraftActionAreaAdapter = {
+      kind: "manual",
+      state: {
+        currentDraftId: null, hasUnsavedChanges: false, stale: true,
+        generate: { state: "available" }, exportWhole: { state: "available" },
+        preview: { kind: "manual" },
+      },
+      perform: vi.fn(async () => success),
+    };
+    const download = vi.spyOn(browserDownloadPort, "downloadBlob").mockImplementation(() => {});
+    const plan = planGridTrayConstruction(DEFAULT_TRAY_PARAMS).baseHoles;
+    const { rerender } = render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan }} />);
+    async function show() {
+      fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
+      fireEvent.click(await screen.findByRole("menuitem", { name: "磁孔清单" }));
+      return screen.findByRole("dialog", { name: "磁孔清单" });
+    }
+    expect(await show()).toHaveTextContent("共 10 个孔");
+    rerender(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan: { ...plan, instructions: [] } }} />);
+    fireEvent.click(screen.getByRole("button", { name: "下载 CSV" }));
+    expect(download).toHaveBeenCalledWith(expect.any(Blob), "磁孔清单.csv");
+    fireEvent.click(screen.getByRole("button", { name: "关闭清单" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "更多操作" })).toHaveFocus());
+    expect(await show()).toHaveTextContent("当前方案没有启用的磁孔");
+    expect(screen.queryByRole("button", { name: "下载 CSV" })).not.toBeInTheDocument();
+    expect(adapter.perform).not.toHaveBeenCalled();
+  });
+
+  it("展示适配阻断原因并禁用锻造、完整导出与磁孔清单", async () => {
     const reason = "底板孔位不适配：侧壁不足";
     const adapter: ManualDraftActionAreaAdapter = {
       kind: "manual",
@@ -76,7 +108,8 @@ describe("PanelActionSection", () => {
       perform: vi.fn(async () => success),
     };
 
-    render(<PanelActionSection adapter={adapter} />);
+    const plan = planGridTrayConstruction(DEFAULT_TRAY_PARAMS).baseHoles;
+    render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan }} />);
 
     expect(screen.getByRole("button", { name: "开始锻造" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "开始锻造" })).toHaveAttribute("title", reason);
@@ -84,5 +117,9 @@ describe("PanelActionSection", () => {
     expect(screen.getByRole("button", { name: "导出" })).toHaveAttribute("title", reason);
     expect(screen.getByRole("status")).toHaveTextContent(`锻造：${reason}`);
     expect(screen.getByRole("status")).toHaveTextContent(`完整导出：${reason}`);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
+    const menuItem = await screen.findByRole("menuitem", { name: "磁孔清单" });
+    expect(menuItem).toHaveAttribute("data-disabled");
+    expect(menuItem).toHaveAttribute("title", reason);
   });
 });

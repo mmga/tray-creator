@@ -135,6 +135,7 @@ interface UseCustomLayoutReturn {
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHoleFitBlockingReason: string | null;
   bottomHollowingLayout: CustomBottomHollowingLayout;
+  committedBottomHollowing: CustomBottomHollowingLayout;
   bottomHollowingBlockingReason: string | null;
   constructionCenter: { centerX: number; centerY: number };
   setBottomHollowingEnabled: (enabled: boolean) => boolean;
@@ -506,6 +507,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     baseHoleFitViolations,
     baseHoleFitBlockingReason,
     bottomHollowingLayout,
+    committedBottomHollowing: constructionPlan.bottomHollowing,
     bottomHollowingBlockingReason,
     applyMagnetPattern,
     magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
