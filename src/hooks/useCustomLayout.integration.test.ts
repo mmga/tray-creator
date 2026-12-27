@@ -373,7 +373,7 @@ describe("useCustomLayout", () => {
     const paramsAtExportStart = structuredClone(result.current.params);
     const state = result.current.contouredFootprintState;
     const dimensionsAtExportStart = footprintStyle === "polygonal" && state.status === "ready"
-      ? { width: 35.4, depth: 35.4, ...state.value.bounds! }
+      ? { width: 35.6, depth: 35.6, ...state.value.bounds! }
       : { ...result.current.effectiveDimensions };
     let exportPromise: Promise<void> | undefined;
 
