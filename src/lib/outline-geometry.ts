@@ -259,9 +259,15 @@ function removeSelfintersections(pts: [number, number][]): [number, number][] {
   const n = pts.length;
   for (let i = 0; i < n; i++) {
     const i2 = (i + 1) % n;
+    const minX = Math.min(pts[i][0], pts[i2][0]);
+    const maxX = Math.max(pts[i][0], pts[i2][0]);
+    const minY = Math.min(pts[i][1], pts[i2][1]);
+    const maxY = Math.max(pts[i][1], pts[i2][1]);
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
       const j2 = (j + 1) % n;
+      if (Math.max(pts[j][0], pts[j2][0]) < minX || Math.min(pts[j][0], pts[j2][0]) > maxX ||
+          Math.max(pts[j][1], pts[j2][1]) < minY || Math.min(pts[j][1], pts[j2][1]) > maxY) continue;
       const inter = segmentIntersection(pts[i], pts[i2], pts[j], pts[j2]);
       if (inter) {
         const loop1: [number, number][] = [inter];
@@ -436,16 +442,18 @@ function correctJunctionVertices(
 ): [number, number][] {
   if (junctionPoints.length === 0) return polygon;
   return polygon.map((pt) => {
-    let bestDist = Infinity;
-    let bestJP: [number, number] | null = null;
+    let bestDist = tolerance;
+    let bestJP = pt;
     for (const jp of junctionPoints) {
-      const dist = Math.hypot(pt[0] - jp[0], pt[1] - jp[1]);
+      const dx = pt[0] - jp[0], dy = pt[1] - jp[1];
+      if (Math.abs(dx) >= bestDist || Math.abs(dy) >= bestDist) continue;
+      const dist = Math.hypot(dx, dy);
       if (dist < bestDist) {
         bestDist = dist;
         bestJP = jp;
       }
     }
-    return bestJP && bestDist < tolerance ? bestJP : pt;
+    return bestJP;
   });
 }
 
@@ -615,6 +623,7 @@ function snapToCircles(
   const snapTolerance = 0.5;
   // 连接弧检测容差：顶点距 junction 的距离与 totalSmoothing 之差的阈值
   const arcCheckTolerance = 0.5;
+  const arcReach = totalSmoothing + arcCheckTolerance;
   const n = polygon.length;
 
   // 1. 为每个顶点标注：属于某圆 (>=0)、连接弧 (-2)、或不匹配 (-1)
@@ -625,7 +634,9 @@ function snapToCircles(
     // 检查是否在连接弧上（靠近某 junction、距离 ≈ totalSmoothing）
     let onArc = false;
     for (const jp of expandedJunctions) {
-      const distToJP = Math.hypot(pt[0] - jp[0], pt[1] - jp[1]);
+      const dx = pt[0] - jp[0], dy = pt[1] - jp[1];
+      if (Math.abs(dx) > arcReach || Math.abs(dy) > arcReach) continue;
+      const distToJP = Math.hypot(dx, dy);
       if (Math.abs(distToJP - totalSmoothing) < arcCheckTolerance) {
         onArc = true;
         break;
@@ -638,17 +649,20 @@ function snapToCircles(
 
     // 检查是否接近某原始圆
     let bestIdx = -1;
-    let bestAbsDiff = Infinity;
+    let bestAbsDiff = snapTolerance;
     for (let ci = 0; ci < circles.length; ci++) {
       const c = circles[ci];
-      const dist = Math.hypot(pt[0] - c.cx, pt[1] - c.cy);
+      const dx = pt[0] - c.cx, dy = pt[1] - c.cy;
+      const reach = c.rOuter + bestAbsDiff;
+      if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+      const dist = Math.hypot(dx, dy);
       const absDiff = Math.abs(dist - c.rOuter);
       if (absDiff < bestAbsDiff) {
         bestAbsDiff = absDiff;
         bestIdx = ci;
       }
     }
-    labels[i] = bestAbsDiff < snapTolerance ? bestIdx : -1;
+    labels[i] = bestIdx;
   }
 
   // 2. 找到连续同圆的区段（runs），用真实圆弧重采样

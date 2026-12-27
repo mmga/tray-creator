@@ -25,6 +25,20 @@ function checkSafety(slots: ContouredFootprintSlot[], margin: number, result: Re
 }
 
 describe("凹槽相切包络", () => {
+  it("保留只在两个采样方向之间露出的椭圆及其两侧公切线", () => {
+    const angle = Math.PI / 128;
+    const slots = [[-50, 0], [0, 0.01], [50, 0]].map(([x, y], i): ContouredFootprintSlot => ({
+      id: String(i), shape: "ellipse", rotation: 30,
+      cx: x * Math.cos(angle) - y * Math.sin(angle),
+      cy: x * Math.sin(angle) + y * Math.cos(angle),
+      profile: { width: 24, height: 12, outerOffset: 0.2, profileExponent: 2.6 },
+    }));
+    const result = build(slots, 3);
+    expect(result.polygonSideCount).toBe(3);
+    expect(result.polygonCornerMarkers).toHaveLength(3);
+    checkSafety(slots, 3, result);
+  });
+
   it("等径三角布局的直边为公切线，转角沿凹槽加边距且不额外膨胀", () => {
     const slots = [circle(0, 0), circle(60, 0), circle(30, 50)];
     const result = build(slots, 2), ring = result.bodies[0].outerOutline;

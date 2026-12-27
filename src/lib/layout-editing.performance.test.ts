@@ -1,0 +1,51 @@
+import { expect, it } from "vitest";
+import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
+import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
+import { calculateCanvasDragSnap } from "@/lib/canvas-snap-engine";
+import { buildSteppedPerfFixture, STEPPED_PERF_FIXTURE_SIZES } from "@/lib/stepped-perf-fixtures";
+import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
+import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
+import { applyStorageSteppedTrayPreset } from "@/lib/storage-stepped-presets";
+
+function measure(label: string, run: () => unknown) {
+  for (let i = 0; i < 10; i++) run();
+  const samples = Array.from({ length: 7 }, () => {
+    const start = performance.now();
+    for (let i = 0; i < 50; i++) run();
+    return (performance.now() - start) / 50;
+  }).sort((a, b) => a - b);
+  console.info(`${label}，每次中位耗时 ${samples[3].toFixed(3)} ms`);
+}
+
+it.each(STEPPED_PERF_FIXTURE_SIZES)("%i 槽拖动时计算吸附、碰撞和有效底板", count => {
+  const { slots, spacing, trayWidth, trayDepth } = buildSteppedPerfFixture(count);
+  const [first] = slots;
+  const dragOrigins = new Map([[first.id, first]]);
+  const run = () => {
+    const snap = calculateCanvasDragSnap({
+      slots, draggingSlotId: first.id, dragOrigins, trayWidth, trayDepth,
+      startMouse: first, currentMouse: { x: first.x + 2, y: first.y + 1 },
+    })!;
+    const moved = [{ ...first, x: snap.finalX, y: snap.finalY }, ...slots.slice(1)];
+    const collisions = buildCanvasCollisionState(moved, spacing, undefined, {
+      maxSpacing: spacing + 1,
+      getPairSpacing: (a, b) => a.groupId === b.groupId ? spacing : spacing + 1,
+    });
+    return { collisions, bounds: calculateEffectiveBaseplate(moved, trayDepth, spacing) };
+  };
+  const { collisions, bounds } = run();
+  expect(collisions.collisionMap.size).toBe(count);
+  expect(bounds.width).toBeGreaterThan(0);
+  measure(`${count} 槽拖动计算`, run);
+});
+
+it("收纳托盘交错布局的完整参数校验", () => {
+  let id = 0;
+  const params = applyStorageSteppedTrayPreset(
+    createDefaultStorageSteppedParams("standard"), 0, "circle-32-ten-staggered",
+    { createId: () => `slot-${++id}` },
+  );
+  const run = () => validateStorageSteppedParams(params);
+  expect(run().errors).toEqual([]);
+  measure(`收纳 ${params.trays[0].slots.length} 槽校验`, run);
+});

@@ -116,22 +116,29 @@ describe("contoured footprint performance gate", () => {
     }
   });
 
-  it("批量 Interface 相对迁移前基线满足约定回归上限", () => {
+  it("批量轮廓相对迁移前基线满足约定回归上限", { timeout: 30_000 }, () => {
     const request = createRequest();
-    for (let index = 0; index < 2; index += 1) {
-      constructLegacyCircularBaseline(request);
-      constructContouredFootprints({ requests: [request] });
-    }
+    const baseline = () => constructLegacyCircularBaseline(request);
+    const current = () => constructContouredFootprints({ requests: [request] });
+    expect(current().ok).toBe(true);
+    // 两条路径共享布尔运算，交替先后顺序并摊平单次内存回收对短批次的影响。
+    const iterations = 6;
+    measure(baseline, iterations);
+    measure(current, iterations);
 
-    const ratios = Array.from({ length: 7 }, () => {
-      const baselineMs = measure(() => constructLegacyCircularBaseline(request), 2);
-      const currentMs = measure(
-        () => constructContouredFootprints({ requests: [request] }),
-        2,
-      );
+    const timings: number[] = [];
+    const ratios = Array.from({ length: 7 }, (_, index) => {
+      const first = index % 2 === 0 ? baseline : current;
+      const second = first === baseline ? current : baseline;
+      const a = measure(first, iterations);
+      const b = measure(second, iterations);
+      const [baselineMs, currentMs] = first === baseline ? [a, b] : [b, a];
+      timings.push(currentMs / iterations);
       return currentMs / Math.max(baselineMs, 0.01);
     });
 
+    console.info(`64 圆槽：中位数 ${median(timings).toFixed(3)} ms，` +
+      `耗时比中位数 ${median(ratios).toFixed(2)}，最大 ${Math.max(...ratios).toFixed(2)}`);
     expect(median(ratios)).toBeLessThanOrEqual(1.25);
     expect(Math.max(...ratios)).toBeLessThanOrEqual(1.5);
   });

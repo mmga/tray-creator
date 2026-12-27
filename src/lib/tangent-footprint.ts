@@ -15,14 +15,22 @@ export function createTangentFootprint(input: readonly ContouredFootprintSlot[],
   const slots = input.map(slot => ({ ...slot, cx: slot.cx - origin.x, cy: slot.cy - origin.y }));
   const epsilon = Math.max(1, maxX - minX, maxY - minY, margin,
     ...slots.map(slot => Math.max(slot.profile.width, slot.profile.height) + slot.profile.outerOffset)) * 1e-9;
-  const support = (slot: ContouredFootprintSlot, angle: number) =>
-    slot.cx * Math.cos(angle) + slot.cy * Math.sin(angle)
-      + slotSupport(slot, Math.cos(angle), Math.sin(angle)) + margin;
-  const envelope = (angle: number) => Math.max(...slots.map(slot => support(slot, angle)));
+  const support = (slot: ContouredFootprintSlot, angle: number) => {
+    const nx = Math.cos(angle), ny = Math.sin(angle);
+    return slot.cx * nx + slot.cy * ny + slotSupport(slot, nx, ny) + margin;
+  };
   const derivative = (slot: ContouredFootprintSlot, angle: number) =>
     (support(slot, angle + 1e-5) - support(slot, angle - 1e-5)) / 2e-5;
   const sampleAngles = Array.from({ length: SEGMENTS + 1 }, (_, i) => i * TAU / SEGMENTS);
   const sampled = slots.map(slot => sampleAngles.map(angle => support(slot, angle)));
+  const peaks = sampleAngles.map((_, k) => Math.max(...sampled.map(values => values[k])));
+  const sampledPeaks = new Map(sampleAngles.map((angle, k) => [angle, peaks[k]]));
+  const envelope = (angle: number) =>
+    sampledPeaks.get(angle) ?? Math.max(...slots.map(slot => support(slot, angle)));
+  // 到最近采样端点最多半个步长，两个支撑值的差最多变化 2R 倍的转角。
+  const reach = Math.max(...slots.map(({ cx, cy, profile }) =>
+    Math.hypot(cx, cy) + Math.hypot(profile.width, profile.height) / 2));
+  const maxChange = reach * TAU / SEGMENTS + epsilon * 10;
   const candidates: number[] = [];
   for (const slot of slots) {
     if (slot.shape !== "ellipse" || (slot.profile.profileExponent ?? ELLIPSE_PROFILE_EXPONENT) > 1) continue;
@@ -33,7 +41,7 @@ export function createTangentFootprint(input: readonly ContouredFootprintSlot[],
   }
   const addTangent = (i: number, j: number, angle: number) => {
     const a = slots[i], b = slots[j], height = support(a, angle);
-    if (envelope(angle) > height + epsilon * 10) return;
+    if (slots.some(slot => support(slot, angle) > height + epsilon * 10)) return;
     // 接触点重合时没有真实直边，例如内切或完全重合的槽形。
     if (Math.abs(derivative(a, angle) - derivative(b, angle)) <= epsilon * 100) return;
     candidates.push(normalizeAngle(angle));
@@ -51,6 +59,8 @@ export function createTangentFootprint(input: readonly ContouredFootprintSlot[],
     }
     // shortcut: 椭圆按 128 个法线区间找根；需要识别更窄的可见弧段时改用自适应细分，安全包含不受影响。
     for (let k = 0; k < SEGMENTS; k++) {
+      if (peaks[k] - sampled[i][k] > maxChange &&
+          peaks[k + 1] - sampled[i][k + 1] > maxChange) continue;
       const leftValue = sampled[i][k] - sampled[j][k];
       const rightValue = sampled[i][k + 1] - sampled[j][k + 1];
       if (Math.abs(leftValue) <= epsilon) addTangent(i, j, sampleAngles[k]);
