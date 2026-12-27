@@ -129,6 +129,15 @@ export function useCanvasZoom({
     setPan({ x: 0, y: 0 });
   };
 
+  const focusBounds = ({ minX, maxX, minY, maxY }: {
+    minX: number; maxX: number; minY: number; maxY: number;
+  }) => {
+    // 在选区周围留出操作空间，托盘的 Y 轴与 SVG 相反。
+    const fit = Math.min(baseW / (maxX - minX + 24), baseH / (maxY - minY + 24));
+    setZoom(Math.min(5, Math.max(0.5, fit)));
+    setPan({ x: (trayWidth - minX - maxX) / 2, y: (minY + maxY - trayDepth) / 2 });
+  };
+
   return {
     zoom,
     pan,
@@ -146,6 +155,7 @@ export function useCanvasZoom({
     handleTouchMove,
     handleTouchEnd,
     adjustZoom,
+    focusBounds,
     resetZoom,
     minX,
     minY,

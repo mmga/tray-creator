@@ -16,6 +16,7 @@ export interface CanvasConnectorPair {
 
 export interface CanvasCollisionState<TSlot extends { id: string }> {
   collisionErrorCount: number;
+  boundaryIds: string[];
   collisionMap: Map<string, CanvasCollisionInfo>;
   connectorPairs: CanvasConnectorPair[];
   involvedIds: Set<string>;
@@ -49,21 +50,7 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
   ellipseProfileExponent?: number,
   spacingOptions?: CanvasCollisionSpacingOptions<TSlot>,
 ): CanvasCollisionState<TSlot> {
-  const collisionMap = new Map<string, CanvasCollisionInfo>();
-  const involvedIds = new Set<string>();
-  const connectorPairs: CanvasConnectorPair[] = [];
-  const slotById = new Map(slots.map((slot) => [slot.id, slot] as const));
-
-  if (slots.length === 0) {
-    return {
-      collisionErrorCount: 0,
-      collisionMap,
-      connectorPairs,
-      involvedIds,
-      slotById,
-    };
-  }
-
+  const pairs: [string, string][] = [];
   const expandedBounds = slots
     .map((slot) => {
       const profile = getFreeSlotProfileGeometry(slot);
@@ -89,18 +76,6 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
     .sort((a, b) => a.minX - b.minX);
   const hasConflict = createSlotSpacingCheck(12, ellipseProfileExponent);
 
-  let collisionErrorCount = 0;
-  slots.forEach((slot) => {
-    const boundaryReasons = spacingOptions?.getBoundaryReasons?.(slot) ?? [];
-    collisionMap.set(slot.id, {
-      boundaryReasons,
-      overlapIds: [],
-    });
-    if (boundaryReasons.length > 0) {
-      collisionErrorCount += 1;
-    }
-  });
-
   for (let i = 0; i < expandedBounds.length; i += 1) {
     const current = expandedBounds[i];
 
@@ -121,21 +96,42 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
         continue;
       }
 
-      collisionMap.get(current.slot.id)?.overlapIds.push(other.slot.id);
-      collisionMap.get(other.slot.id)?.overlapIds.push(current.slot.id);
-      involvedIds.add(current.slot.id);
-      involvedIds.add(other.slot.id);
-      collisionErrorCount += 1;
-      connectorPairs.push({
-        key: [current.slot.id, other.slot.id].sort().join("|"),
-        firstId: current.slot.id,
-        secondId: other.slot.id,
-      });
+      pairs.push([current.slot.id, other.slot.id]);
     }
   }
 
+  return projectCanvasCollisions(slots, pairs, spacingOptions?.getBoundaryReasons);
+}
+
+/** 将间距与边界判定映射到同一份高亮、连线和定位数据。 */
+export function projectCanvasCollisions<TSlot extends { id: string }>(
+  slots: readonly TSlot[],
+  pairs: readonly [string, string][],
+  getBoundaryReasons?: (slot: TSlot) => string[],
+): CanvasCollisionState<TSlot> {
+  const collisionMap = new Map<string, CanvasCollisionInfo>();
+  const slotById = new Map<string, TSlot>();
+  const boundaryIds: string[] = [];
+  const involvedIds = new Set<string>();
+  for (const slot of slots) {
+    const boundaryReasons = getBoundaryReasons?.(slot) ?? [];
+    slotById.set(slot.id, slot);
+    collisionMap.set(slot.id, { boundaryReasons, overlapIds: [] });
+    if (boundaryReasons.length) boundaryIds.push(slot.id);
+  }
+  const connectorPairs: CanvasConnectorPair[] = [];
+  for (const [firstId, secondId] of pairs) {
+    const first = collisionMap.get(firstId), second = collisionMap.get(secondId);
+    if (!first || !second) continue;
+    first.overlapIds.push(secondId);
+    second.overlapIds.push(firstId);
+    involvedIds.add(firstId);
+    involvedIds.add(secondId);
+    connectorPairs.push({ key: [firstId, secondId].sort().join("|"), firstId, secondId });
+  }
   return {
-    collisionErrorCount,
+    collisionErrorCount: boundaryIds.length + connectorPairs.length,
+    boundaryIds,
     collisionMap,
     connectorPairs,
     involvedIds,

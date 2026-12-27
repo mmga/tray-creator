@@ -2,20 +2,20 @@
 
 import { useSyncExternalStore } from "react";
 import type { FreeSlot } from "@/types/custom-tray";
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
+import { getSlotBounds } from "@/lib/canvas-slot-geometry";
+import { getCircleSlotGap } from "@/lib/collision";
 import {
     getPerfMetricsSnapshot,
     subscribePerfMetrics,
     type PerfMetricName,
 } from "@/lib/perf";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 
 interface CanvasStatusBarProps {
     trayWidth: number;
     trayDepth: number;
     zoom: number;
-    selectedIds: Set<string>;
-    slots: FreeSlot[];
+    selectedSlots: FreeSlot[];
+    requiredSpacing: number;
     collisionErrorCount?: number;
     footprintWarnings?: readonly string[];
 }
@@ -30,56 +30,18 @@ function formatPerfMs(value: number) {
     return value >= 10 ? value.toFixed(1) : value.toFixed(2);
 }
 
-function getSlotBounds(slot: FreeSlot) {
-    const profile = getFreeSlotProfileGeometry(slot);
-    const { halfW, halfH } = getEllipseBoundingBox(
-        profile.width,
-        profile.height,
-        slot.rotation,
-        slot.shape,
-        profile.profileExponent,
-        profile.outerOffset,
-    );
-
-    return {
-        minX: slot.x - halfW,
-        maxX: slot.x + halfW,
-        minY: slot.y - halfH,
-        maxY: slot.y + halfH,
-    };
-}
-
-function getAxisBoundaryGap(
-    firstMin: number,
-    firstMax: number,
-    secondMin: number,
-    secondMax: number,
-) {
-    if (firstMax < secondMin) {
-        return secondMin - firstMax;
-    }
-
-    if (secondMax < firstMin) {
-        return firstMin - secondMax;
-    }
-
-    return 0;
-}
-
 function getTwoSlotBoundaryDistance(slots: FreeSlot[]) {
-    if (slots.length !== 2) {
-        return null;
-    }
-
-    const first = getSlotBounds(slots[0]);
-    const second = getSlotBounds(slots[1]);
-    const gapX = getAxisBoundaryGap(first.minX, first.maxX, second.minX, second.maxX);
-    const gapY = getAxisBoundaryGap(first.minY, first.maxY, second.minY, second.maxY);
-
+    if (slots.length !== 2) return null;
+    const [a, b] = slots;
+    const first = getSlotBounds(a);
+    const second = getSlotBounds(b);
+    const gapX = Math.max(0, Math.abs(a.x - b.x) - first.halfW - second.halfW);
+    const gapY = Math.max(0, Math.abs(a.y - b.y) - first.halfH - second.halfH);
+    const circleGap = getCircleSlotGap(a, b);
     return {
-        gapX,
-        gapY,
-        distance: Math.hypot(gapX, gapY),
+        gapX, gapY,
+        distance: circleGap ?? Math.hypot(gapX, gapY),
+        label: circleGap === null ? "包围盒间距" : "圆槽净距",
     };
 }
 
@@ -87,8 +49,8 @@ export function CanvasStatusBar({
     trayWidth,
     trayDepth,
     zoom,
-    selectedIds,
-    slots,
+    selectedSlots,
+    requiredSpacing,
     collisionErrorCount = 0,
     footprintWarnings = [],
 }: CanvasStatusBarProps) {
@@ -97,21 +59,12 @@ export function CanvasStatusBar({
         getPerfMetricsSnapshot,
         getPerfMetricsSnapshot,
     );
-    const selectedId = selectedIds.size === 1 ? Array.from(selectedIds)[0] : null;
-    const selectedSlot = selectedId
-        ? slots.find((slot) => slot.id === selectedId) ?? null
-        : null;
-    const selectedSlots =
-        selectedIds.size === 2
-            ? Array.from(selectedIds)
-                .map((id) => slots.find((slot) => slot.id === id))
-                .filter((slot): slot is FreeSlot => Boolean(slot))
-            : [];
+    const selectedSlot = selectedSlots.length === 1 ? selectedSlots[0] : null;
     const boundaryDistance = getTwoSlotBoundaryDistance(selectedSlots);
 
     return (
-        <div className="pointer-events-none absolute bottom-2 left-1 right-12 flex min-w-0 items-end justify-between gap-2 px-2 pb-1 lg:left-2 lg:gap-4">
-            <div className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1 font-mono text-[10px] text-muted-foreground/60 lg:gap-x-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-end justify-between gap-2 pb-1 lg:gap-4">
+            <div className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1 font-mono text-[10px] text-muted-foreground lg:gap-x-4">
                 <span className="hidden sm:inline">
                     CANVAS: {trayWidth}mm × {trayDepth}mm
                 </span>
@@ -141,18 +94,22 @@ export function CanvasStatusBar({
                     </span>
                 )}
 
-                {selectedIds.size > 1 && (
-                    <span className="max-w-full truncate text-orange-400">
-                        {selectedIds.size} ITEMS SELECTED
-                        {boundaryDistance
-                            ? ` | EDGE GAP: ${boundaryDistance.distance.toFixed(1)}mm | X:${boundaryDistance.gapX.toFixed(1)} Y:${boundaryDistance.gapY.toFixed(1)}`
-                            : ""}
+                {selectedSlots.length > 1 && (
+                    <span className={`max-w-full truncate text-orange-400 ${boundaryDistance ? "hidden sm:inline" : ""}`}>
+                        已选 {selectedSlots.length} 槽
+                    </span>
+                )}
+                {boundaryDistance && (
+                    <span className="flex flex-wrap gap-x-2 rounded-sm bg-[#12110e]/90 px-1 text-orange-300">
+                        <span>{boundaryDistance.label} {Number(boundaryDistance.distance.toFixed(3))} mm</span>
+                        <span>要求 ≥ {Number(requiredSpacing.toFixed(3))} mm</span>
+                        <span className="hidden sm:inline">投影 X:{boundaryDistance.gapX.toFixed(1)} Y:{boundaryDistance.gapY.toFixed(1)}</span>
                     </span>
                 )}
             </div>
 
             {perfState.enabled && perfState.metrics.length > 0 && (
-                <div className="hidden shrink-0 flex-wrap justify-end gap-3 font-mono text-[10px] text-slate-300/80 md:flex">
+                <div className="hidden max-w-full flex-wrap justify-end gap-x-3 gap-y-1 font-mono text-[10px] text-slate-300/80 md:flex">
                     <span className="text-slate-500">PERF last/avg/max</span>
                     {perfState.metrics.map((metric) => (
                         <span key={metric.name} className="text-sky-300/90">

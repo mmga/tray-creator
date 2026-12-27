@@ -35,7 +35,7 @@ describe("Storage Stepped 二维编辑模型", () => {
     expect(model.overlays.footprintWarnings).toEqual([]);
   });
 
-  it("越界或间距冲突作为画布警告上报", () => {
+  it("越界与间距冲突直接绑定当前阶的槽位，避免重复显示轮廓警告", () => {
     const base = createDefaultStorageSteppedParams();
     const params = {
       ...base,
@@ -45,6 +45,7 @@ describe("Storage Stepped 二维编辑模型", () => {
               ...tray,
               slots: [
                 createFreeSlotInstance({ id: "a", x: 1, y: 37.7, width: 32 }),
+                createFreeSlotInstance({ id: "b", x: 26, y: 37.7, width: 32 }),
               ],
             }
           : tray,
@@ -54,7 +55,15 @@ describe("Storage Stepped 二维编辑模型", () => {
       params,
       stepIndex: 0,
     });
-    expect(model.overlays.footprintWarnings?.join()).toContain("槽位越界");
+    expect(model.trayFrame.fixedUsableArea).toMatchObject({ x: 3, y: 3 });
+    const state = model.overlays.collisionState!;
+    expect(state.boundaryIds).toEqual(["a"]);
+    expect(state.collisionMap.get("a")?.boundaryReasons[0]).toContain("槽位越界");
+    expect(state.connectorPairs).toEqual([{ key: "a|b", firstId: "a", secondId: "b" }]);
+    expect(state.collisionErrorCount).toBe(2);
+    expect(model.overlays.footprintWarnings).toEqual([]);
+    const other = buildStorageSteppedLayoutEditorViewportModel({ params, stepIndex: 1 });
+    expect(other.overlays.collisionState?.collisionErrorCount).toBe(0);
   });
 
   it("切换阶不改变固定边界", () => {

@@ -55,9 +55,7 @@ export const CanvasOverlayLayer = memo(function CanvasOverlayLayer({
   const boundaryDash = getCanvasDashAttributes("boundary", zoom);
   const guideDash = getCanvasDashAttributes("guide", zoom);
   const alertDash = getCanvasDashAttributes("alert", zoom);
-  const hasFixedBoundaryViolation = Array.from(
-    collisionState.collisionMap.values(),
-  ).some((info) => info.boundaryReasons.length > 0);
+  const hasFixedBoundaryViolation = collisionState.boundaryIds.length > 0;
   const fixedUsableAreaMatchesTray =
     fixedUsableArea !== undefined &&
     Math.abs(fixedUsableArea.x) < 1e-6 &&

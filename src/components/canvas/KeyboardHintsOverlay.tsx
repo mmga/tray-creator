@@ -25,7 +25,7 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
                 closeButtonRef.current?.focus();
                 return;
             }
-            if (event.key !== "Escape") return;
+            if (event.key !== "Escape" && event.key !== "?" && !(event.key === "/" && event.shiftKey)) return;
             event.preventDefault();
             closeOverlay();
         };
@@ -34,7 +34,7 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
             if (
-                previouslyFocused instanceof HTMLElement
+                (previouslyFocused instanceof HTMLElement || previouslyFocused instanceof SVGElement)
                 && document.contains(previouslyFocused)
             ) {
                 previouslyFocused.focus();
@@ -56,7 +56,7 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="relative bg-[#12110e] border border-[#2e2a24] rounded-sm p-6 max-w-sm shadow-xl"
+                className="relative max-h-full overflow-y-auto bg-[#12110e] border border-[#2e2a24] rounded-sm p-6 max-w-sm shadow-xl"
             >
                 <button
                     ref={closeButtonRef}
@@ -71,6 +71,14 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
                     快捷键
                 </h3>
                 <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[11px]">
+                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
+                        Ctrl/⌘ + A
+                    </kbd>
+                    <span className="text-muted-foreground">全选当前画布的凹槽</span>
+                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
+                        F
+                    </kbd>
+                    <span className="text-muted-foreground">聚焦选区</span>
                     <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
                         Delete
                     </kbd>

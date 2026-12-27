@@ -1,9 +1,11 @@
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { LayoutEditorViewportModel } from "@/viewports/layout-editor/types";
+import { projectCanvasCollisions } from "@/lib/canvas-collision-model";
 import {
   deriveStorageSteppedTraySize,
   getStorageSteppedSlotBounds,
   validateStorageSteppedParams,
+  type StorageSteppedValidation,
 } from "@/lib/storage-stepped-plan";
 import { storageSteppedTrayPartId } from "@/lib/storage-stepped-config";
 import { getStorageSteppedTray } from "@/lib/storage-stepped-config";
@@ -17,17 +19,26 @@ import { getStorageSteppedTray } from "@/lib/storage-stepped-config";
 export function buildStorageSteppedLayoutEditorViewportModel({
   params,
   stepIndex,
+  validation = validateStorageSteppedParams(params),
 }: {
   params: StorageSteppedParams;
   stepIndex: number;
+  validation?: StorageSteppedValidation;
 }): LayoutEditorViewportModel {
   const size = deriveStorageSteppedTraySize(params.interface, stepIndex);
   const tray = getStorageSteppedTray(params, stepIndex);
-  const validation = validateStorageSteppedParams(params);
   const partId = storageSteppedTrayPartId(stepIndex);
-  const footprintWarnings = validation.errors
-    .filter((issue) => issue.partId === partId)
-    .map((issue) => issue.message);
+  const slots = tray?.slots ?? [];
+  const inset = params.slotBoundarySpacing;
+  const boundary = new Map<string, string[]>();
+  const pairs: [string, string][] = [];
+  const footprintWarnings: string[] = [];
+  for (const issue of validation.errors) {
+    if (issue.partId !== partId) continue;
+    if (!issue.slotIds) footprintWarnings.push(issue.message);
+    else if (issue.slotIds.length === 1) boundary.set(issue.slotIds[0], [issue.message]);
+    else pairs.push(issue.slotIds);
+  }
 
   return {
     trayFrame: {
@@ -39,9 +50,15 @@ export function buildStorageSteppedLayoutEditorViewportModel({
       sideBevelWidth: 0,
       showEffectiveBaseplate: false,
       showMaxBuildBoundary: false,
+      fixedUsableArea: {
+        x: inset, y: inset, cornerRadius: 0,
+        width: Math.max(0, size.width - 2 * inset),
+        depth: Math.max(0, size.depth - 2 * inset),
+      },
     },
-    slots: tray?.slots ?? [],
+    slots,
     overlays: {
+      collisionState: projectCanvasCollisions(slots, pairs, slot => boundary.get(slot.id) ?? []),
       footprintWarnings,
     },
     interactions: {},

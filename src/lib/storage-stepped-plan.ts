@@ -306,6 +306,8 @@ export interface StorageSteppedValidationIssue {
   /** 参数位置，用于测试与导入报告 */
   path: string;
   message: string;
+  /** 越界槽或间距不足的槽对，供二维画布直接定位。 */
+  slotIds?: [string] | [string, string];
 }
 
 export interface StorageSteppedValidation {
@@ -320,8 +322,9 @@ function issue(
   partId: string,
   path: string,
   message: string,
+  slotIds?: StorageSteppedValidationIssue["slotIds"],
 ): StorageSteppedValidationIssue {
-  return { severity, partId, path, message };
+  return { severity, partId, path, message, ...(slotIds && { slotIds }) };
 }
 
 function requireFinite(
@@ -470,6 +473,7 @@ function validateTraySlots(
           partId,
           path,
           `槽位越界：需在 ${trayWidth}×${trayDepth}mm 托盘内保留 ${boundarySpacing}mm 边距`,
+          [slot.id],
         ),
       );
     }
@@ -490,6 +494,7 @@ function validateTraySlots(
           partId,
           `trays[${trayIndex}].slots`,
           `槽位间距不足 ${spacing}mm：${leftId} 与 ${rightId}`,
+          [leftId, rightId],
         ),
       );
     }

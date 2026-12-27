@@ -7,6 +7,7 @@ import type {
   SteppedSlot,
 } from "@/types/custom-tray";
 import type { CanvasSlotUpdate } from "@/lib/canvas-types";
+import type { CanvasCollisionState } from "@/lib/canvas-collision-model";
 import type { SymmetryInsertSlot } from "@/lib/layout-symmetry";
 import type { FixedCustomTrayUsableArea } from "@/lib/custom-layout-math";
 import type { CustomBottomHollowingDisplay } from "@/lib/custom-bottom-hollowing";
@@ -27,6 +28,7 @@ export interface LayoutEditorViewportModel {
   };
   slots: LayoutEditorSlot[];
   overlays: {
+    collisionState?: CanvasCollisionState<LayoutEditorSlot>;
     focusedGroupId?: string | null;
     groupOutlines?: GroupOutlinePreview[] | null;
     slotGroups?: SlotGroup[] | null;

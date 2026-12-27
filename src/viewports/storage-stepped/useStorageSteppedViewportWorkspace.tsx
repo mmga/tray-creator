@@ -38,6 +38,7 @@ const StorageSteppedViewer = dynamic(
 export type StorageSteppedViewportModel = Pick<
   UseStorageSteppedReturn,
   | "params"
+  | "validation"
   | "persistedParams"
   | "currentStepIndex"
   | "updateSlotPosition"
@@ -102,6 +103,7 @@ export function useStorageSteppedViewportWorkspace({
         model={buildStorageSteppedLayoutEditorViewportModel({
           params: model.params,
           stepIndex: model.currentStepIndex,
+          validation: model.validation,
         })}
         commands={{
           updateSlotPosition: model.updateSlotPosition,

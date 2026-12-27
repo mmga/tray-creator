@@ -19,6 +19,8 @@ interface UseCanvasKeyboardOptions {
   onDuplicateSlots?: (ids: string[]) => string[] | void;
   onUndo?: () => void;
   onCancelInteraction?: () => void;
+  onSelectAll?: () => void;
+  onFocusSelection?: () => void;
   setSelectedIds: React.Dispatch<React.SetStateAction<Set<string>>>;
   setIsRotating: React.Dispatch<React.SetStateAction<boolean>>;
   setIsSpacePressed: React.Dispatch<React.SetStateAction<boolean>>;
@@ -37,6 +39,8 @@ const INTERACTIVE_TARGET_SELECTOR = [
   "[role='slider']",
   "[role='switch']",
   "[role='tab']",
+  "[role='dialog']",
+  "[role='alertdialog']",
 ].join(",");
 
 function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
@@ -67,6 +71,8 @@ export function useCanvasKeyboard({
   onDuplicateSlots,
   onUndo,
   onCancelInteraction,
+  onSelectAll,
+  onFocusSelection,
   setSelectedIds,
   setIsRotating,
   setIsSpacePressed,
@@ -84,8 +90,22 @@ export function useCanvasKeyboard({
   });
 
   const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (isInteractiveKeyboardTarget(event.target)) {
+    if (event.defaultPrevented || event.isComposing || isInteractiveKeyboardTarget(event.target)) {
       return;
+    }
+
+    if (!event.altKey && !event.shiftKey) {
+      const command = event.ctrlKey || event.metaKey;
+      if (command && event.key.toLowerCase() === "a" && onSelectAll) {
+        event.preventDefault();
+        onSelectAll();
+        return;
+      }
+      if (!command && event.key.toLowerCase() === "f" && onFocusSelection) {
+        event.preventDefault();
+        onFocusSelection();
+        return;
+      }
     }
 
     if (event.code === "Space") {
@@ -120,10 +140,9 @@ export function useCanvasKeyboard({
       if (event.code === "ArrowUp") dy = step;
       if (event.code === "ArrowDown") dy = -step;
 
-      const updates = Array.from(selectedIdsRef.current).flatMap((id) => {
-        const slot = slotsRef.current.find((candidate) => candidate.id === id);
-        return slot ? [{ id, x: slot.x + dx, y: slot.y + dy }] : [];
-      });
+      const updates = slotsRef.current
+        .filter(slot => selectedIdsRef.current.has(slot.id))
+        .map(({ id, x, y }) => ({ id, x: x + dx, y: y + dy }));
       if (onUpdateSlots) onUpdateSlots(updates);
       else updates.forEach(({ id, x, y }) => onUpdateSlot(id, x, y));
     }

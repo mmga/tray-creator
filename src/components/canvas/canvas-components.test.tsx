@@ -729,8 +729,8 @@ describe("CanvasStatusBar", () => {
         trayWidth={100}
         trayDepth={80}
         zoom={1}
-        selectedIds={new Set(["slot-1", "slot-2"])}
-        slots={slots}
+        selectedSlots={slots}
+        requiredSpacing={5}
         collisionErrorCount={2}
         footprintWarnings={["轮廓已拆分"]}
       />,
@@ -738,14 +738,14 @@ describe("CanvasStatusBar", () => {
 
     expect(screen.getByRole("status", { name: "布局碰撞错误：2" })).toHaveTextContent("ERRORS: 2");
     expect(screen.getByText("贴合轮廓警告：轮廓已拆分")).toBeInTheDocument();
-    expect(screen.getByText(/2 ITEMS SELECTED/)).toHaveTextContent(
-      "EDGE GAP: 15.0mm | X:15.0 Y:0.0",
-    );
+    expect(screen.getByText("圆槽净距 15 mm")).toBeInTheDocument();
+    expect(screen.getByText("要求 ≥ 5 mm")).toBeInTheDocument();
+    expect(screen.getByText("投影 X:15.0 Y:0.0")).toBeInTheDocument();
     expect(screen.getByText("CANVAS: 100mm × 80mm")).toHaveClass(
       "hidden",
       "sm:inline",
     );
-    expect(screen.getByText(/2 ITEMS SELECTED/)).toHaveClass(
+    expect(screen.getByText("已选 2 槽")).toHaveClass(
       "max-w-full",
       "truncate",
     );

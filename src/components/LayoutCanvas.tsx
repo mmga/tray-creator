@@ -7,7 +7,7 @@ import type {
 } from "@/types/custom-tray";
 import { MAX_BUILD_SIZE } from "@/lib/config";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
-import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
+import { calculateEffectiveBaseplate, getSelectionBounds } from "@/lib/canvas-slot-geometry";
 import { isCustomSlotWithinFixedTrayUsableArea } from "@/lib/custom-layout-math";
 import {
   collectCanvasSelection,
@@ -44,6 +44,7 @@ import { useCanvasKeyboard } from "../hooks/useCanvasKeyboard";
 import { useActionPanelResize } from "../hooks/useActionPanelResize";
 import { useLiveSlotUpdates } from "../hooks/useLiveSlotUpdates";
 import { CanvasHollowingLayer } from "./canvas/CanvasHollowingLayer";
+import { CanvasIssueNavigator } from "./canvas/CanvasIssueNavigator";
 import { CanvasMagnetPostHoleLayer } from "./canvas/CanvasMagnetPostHoleLayer";
 import { CanvasOverlayLayer } from "./canvas/CanvasOverlayLayer";
 import { CanvasSlotLayer } from "./canvas/CanvasSlotLayer";
@@ -192,46 +193,13 @@ export default function LayoutCanvas({
     handleTouchMove,
     handleTouchEnd,
     resetZoom,
+    focusBounds,
   } = useCanvasZoom({
     baseW: virtualCanvasWidth + 40,
     baseH: virtualCanvasDepth + 40,
     trayWidth,
     trayDepth,
   });
-  const slotById = useMemo(
-    () =>
-      new Map<string, FreeSlot | SteppedSlot>(
-        slots.map((slot) => [slot.id, slot as FreeSlot | SteppedSlot]),
-      ),
-    [slots],
-  );
-  const isActionPanelExpanded = activeActionTab !== null;
-  const effectiveSelectedIds = useMemo(
-    () => sanitizeCanvasSelectedIds(selectedIds, slotById),
-    [selectedIds, slotById],
-  );
-  const effectiveDraggingId =
-    draggingId && slotById.has(draggingId) ? draggingId : null;
-  const effectiveHoveredId =
-    hoveredId && slotById.has(hoveredId) ? hoveredId : null;
-  const selectionBoxRect = useMemo(
-    () => (selectionBox ? getCanvasSelectionBoxRect(selectionBox) : null),
-    [selectionBox],
-  );
-  const selectedSymmetrySlots = useMemo(
-    () => Array.from(effectiveSelectedIds).flatMap((id) => {
-      const slot = slotById.get(id);
-      return slot ? [slot as SymmetrySlot] : [];
-    }),
-    [effectiveSelectedIds, slotById],
-  );
-  const unselectedSymmetrySlots = useMemo(
-    () =>
-      slots.filter(
-        (slot) => !effectiveSelectedIds.has(slot.id),
-      ) as Array<FreeSlot | SteppedSlot>,
-    [effectiveSelectedIds, slots],
-  );
   const steppedGroupMetaById = useMemo(() => {
     if (!slotGroups) {
       return null;
@@ -285,6 +253,60 @@ export default function LayoutCanvas({
       },
     };
   }, [heightBySlotId, spacing]);
+  const collisionOptions = useMemo(
+    () => ({
+      ...heightGroupSpacingOptions,
+      getBoundaryReasons: fixedUsableArea
+        ? (slot: FreeSlot | SteppedSlot) =>
+            isCustomSlotWithinFixedTrayUsableArea(slot, fixedUsableArea)
+              ? []
+              : ["超出固定托盘可用区域"]
+        : undefined,
+    }),
+    [fixedUsableArea, heightGroupSpacingOptions],
+  );
+
+  const collisionState = useMemo(
+    () =>
+      model.overlays.collisionState ?? measurePerf("canvas.collision", () =>
+        buildCanvasCollisionState(
+          slots,
+          spacing,
+          undefined,
+          collisionOptions,
+        ),
+      ),
+    [collisionOptions, model.overlays.collisionState, slots, spacing],
+  );
+
+  const { slotById, boundaryIds, connectorPairs, collisionErrorCount } = collisionState;
+  const isActionPanelExpanded = activeActionTab !== null;
+  const effectiveSelectedIds = useMemo(
+    () => sanitizeCanvasSelectedIds(selectedIds, slotById),
+    [selectedIds, slotById],
+  );
+  const effectiveDraggingId =
+    draggingId && slotById.has(draggingId) ? draggingId : null;
+  const effectiveHoveredId =
+    hoveredId && slotById.has(hoveredId) ? hoveredId : null;
+  const selectionBoxRect = useMemo(
+    () => (selectionBox ? getCanvasSelectionBoxRect(selectionBox) : null),
+    [selectionBox],
+  );
+  const selectedSymmetrySlots = useMemo(
+    () => Array.from(effectiveSelectedIds).flatMap((id) => {
+      const slot = slotById.get(id);
+      return slot ? [slot as SymmetrySlot] : [];
+    }),
+    [effectiveSelectedIds, slotById],
+  );
+  const unselectedSymmetrySlots = useMemo(
+    () =>
+      slots.filter(
+        (slot) => !effectiveSelectedIds.has(slot.id),
+      ) as Array<FreeSlot | SteppedSlot>,
+    [effectiveSelectedIds, slots],
+  );
   const selectedIdsRef = useRef<Set<string>>(effectiveSelectedIds);
   const slotsRef = useRef(slots);
   const lastNotifiedSelectedIdsRef = useRef<string[]>([]);
@@ -417,8 +439,34 @@ export default function LayoutCanvas({
     selectedMagnetRef.current = selectedMagnet;
   }, [selectedMagnet]);
 
+  const canNavigate = isActive && !showHints && !effectiveDraggingId &&
+    !isRotating && !isPanning && !selectionBox;
+  const selectAll = canNavigate && slots.length ? () => {
+    if (magnetDragRef.current) return;
+    magnetEditing?.selectMagnet(null);
+    setSelectedIds(new Set(slotById.keys()));
+    svgRef.current?.focus({ preventScroll: true });
+  } : undefined;
+  const focusSelection = canNavigate && effectiveSelectedIds.size ? () => {
+    if (magnetDragRef.current) return;
+    const bounds = getSelectionBounds(selectedSymmetrySlots);
+    if (bounds) focusBounds(bounds);
+    svgRef.current?.focus({ preventScroll: true });
+  } : undefined;
+  const locateIssue = (ids: string[]) => {
+    if (magnetDragRef.current) return;
+    const bounds = getSelectionBounds(ids.map(id => slotById.get(id)!));
+    if (!bounds) return;
+    magnetEditing?.selectMagnet(null);
+    setSelectedIds(new Set(ids));
+    focusBounds(bounds);
+    svgRef.current?.focus({ preventScroll: true });
+  };
+
   useCanvasKeyboard({
-    enabled: isActive,
+    enabled: isActive && !showHints,
+    onSelectAll: selectAll,
+    onFocusSelection: focusSelection,
     selectedIdsRef,
     slotsRef,
     onUpdateSlot: updateSlotPosition,
@@ -486,32 +534,6 @@ export default function LayoutCanvas({
     resetTransientCanvasState,
   ]);
 
-  const collisionOptions = useMemo(
-    () => ({
-      ...heightGroupSpacingOptions,
-      getBoundaryReasons: fixedUsableArea
-        ? (slot: FreeSlot | SteppedSlot) =>
-            isCustomSlotWithinFixedTrayUsableArea(slot, fixedUsableArea)
-              ? []
-              : ["超出固定托盘可用区域"]
-        : undefined,
-    }),
-    [fixedUsableArea, heightGroupSpacingOptions],
-  );
-
-  const collisionState = useMemo(
-    () =>
-      measurePerf("canvas.collision", () =>
-        buildCanvasCollisionState(
-          slots,
-          spacing,
-          undefined,
-          collisionOptions,
-        ),
-      ),
-    [collisionOptions, slots, spacing],
-  );
-
   const effectiveBaseplate = useMemo(
     () =>
       calculateEffectiveBaseplate(
@@ -524,17 +546,6 @@ export default function LayoutCanvas({
     [boundarySpacing, sideBevelWidth, slots, trayDepth],
   );
 
-  const fixedBoundaryViolationCount = useMemo(
-    () =>
-      fixedUsableArea
-        ? slots.filter(
-            (slot) =>
-              (collisionState.collisionMap.get(slot.id)?.boundaryReasons.length ??
-                0) > 0,
-          ).length
-        : 0,
-    [collisionState.collisionMap, fixedUsableArea, slots],
-  );
   const isEffectiveOversized =
     (fixedUsableArea ? trayWidth : effectiveBaseplate.width) >
       MAX_BUILD_SIZE ||
@@ -991,6 +1002,7 @@ export default function LayoutCanvas({
 
         <svg
           ref={svgRef}
+          aria-label="凹槽布局画布"
           tabIndex={-1}
           viewBox={viewBox}
           className={`w-full h-full max-w-full max-h-full ${isSpacePressed ? "" : "cursor-crosshair"}`}
@@ -1095,20 +1107,25 @@ export default function LayoutCanvas({
           />
         )}
 
-        <CanvasZoomControls
-          onResetZoom={resetZoom}
-          onShowHints={() => setShowHints(true)}
-        />
-
-        <CanvasStatusBar
-          trayWidth={trayWidth}
-          trayDepth={trayDepth}
-          zoom={zoom}
-          selectedIds={effectiveSelectedIds}
-          slots={slots}
-          collisionErrorCount={collisionState.collisionErrorCount}
-          footprintWarnings={footprintWarnings}
-        />
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2 lg:inset-x-4 lg:bottom-4">
+          <CanvasStatusBar
+            trayWidth={trayWidth}
+            trayDepth={trayDepth}
+            zoom={zoom}
+            selectedSlots={selectedSymmetrySlots}
+            requiredSpacing={selectedSymmetrySlots.length === 2 && heightGroupSpacingOptions
+              ? heightGroupSpacingOptions.getPairSpacing(selectedSymmetrySlots[0], selectedSymmetrySlots[1], spacing)
+              : spacing}
+            collisionErrorCount={collisionErrorCount}
+            footprintWarnings={footprintWarnings}
+          />
+          <CanvasZoomControls
+            onSelectAll={selectAll}
+            onFocusSelection={focusSelection}
+            onResetZoom={resetZoom}
+            onShowHints={() => setShowHints(true)}
+          />
+        </div>
 
         {isEffectiveOversized && (
           <div role="alert" className="absolute top-14 right-3 z-72 px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm">
@@ -1120,11 +1137,15 @@ export default function LayoutCanvas({
           </div>
         )}
 
-        {fixedBoundaryViolationCount > 0 && (
-          <div role="alert" className={`absolute ${isEffectiveOversized ? "top-24" : "top-14"} right-3 z-72 px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm`}>
-            有 {fixedBoundaryViolationCount} 个凹槽超出可用区域
-          </div>
-        )}
+        <div className={`absolute ${isEffectiveOversized ? "top-24" : "top-14"} right-3 z-10`}>
+          <CanvasIssueNavigator
+            boundaryIds={boundaryIds}
+            pairs={connectorPairs}
+            selectedIds={effectiveSelectedIds}
+            onLocate={locateIssue}
+            disabled={!canNavigate}
+          />
+        </div>
 
         <KeyboardHintsOverlay
           showHints={showHints}

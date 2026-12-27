@@ -204,16 +204,16 @@ vi.mock("@/components/canvas/CanvasSlotLayer", () => ({
 
 vi.mock("@/components/canvas/CanvasStatusBar", () => ({
   CanvasStatusBar({
-    selectedIds,
+    selectedSlots,
     collisionErrorCount,
   }: {
-    selectedIds: ReadonlySet<string>;
+    selectedSlots: ReadonlyArray<{ id: string }>;
     collisionErrorCount: number;
   }) {
     return (
       <div
         data-testid="canvas-status-bar"
-        data-selected-count={selectedIds.size}
+        data-selected-count={selectedSlots.length}
         data-collision-count={collisionErrorCount}
       />
     );

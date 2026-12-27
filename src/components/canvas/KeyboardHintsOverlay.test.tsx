@@ -26,7 +26,7 @@ describe("KeyboardHintsOverlay", () => {
         trigger.remove();
     });
 
-    it("支持关闭按钮、背景和 Escape 三种关闭路径", () => {
+    it("支持关闭按钮、背景、问号和 Escape 关闭", () => {
         const onClose = vi.fn();
         const { rerender } = render(
             <KeyboardHintsOverlay showHints onClose={onClose} />,
@@ -35,10 +35,11 @@ describe("KeyboardHintsOverlay", () => {
         fireEvent.click(screen.getByRole("button", { name: "关闭快捷键帮助" }));
         fireEvent.click(screen.getByRole("presentation"));
         fireEvent.keyDown(window, { key: "Escape" });
-        expect(onClose).toHaveBeenCalledTimes(3);
+        fireEvent.keyDown(window, { key: "?" });
+        expect(onClose).toHaveBeenCalledTimes(4);
 
         rerender(<KeyboardHintsOverlay showHints={false} onClose={onClose} />);
         fireEvent.keyDown(window, { key: "Escape" });
-        expect(onClose).toHaveBeenCalledTimes(3);
+        expect(onClose).toHaveBeenCalledTimes(4);
     });
 });

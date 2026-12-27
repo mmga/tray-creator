@@ -255,13 +255,13 @@ export function useStorageStepped(
     () => params === persistedParams ? plan : deriveStorageSteppedPlan(persistedParams),
     [params, persistedParams, plan],
   );
-  const validation = useMemo(
-    () => validateStorageSteppedParams(params),
-    [params],
-  );
   const persistedValidation = useMemo(
     () => validateStorageSteppedParams(persistedParams),
     [persistedParams],
+  );
+  const validation = useMemo(
+    () => params === persistedParams ? persistedValidation : validateStorageSteppedParams(params),
+    [params, persistedParams, persistedValidation],
   );
   const blockingReason = getStorageSteppedBlockingReason(validation);
 
