@@ -154,6 +154,7 @@ export function useWorkspaceDraftSupport<M extends DraftMode>(
         openDraftDialog();
       },
       drafts: draftList,
+      onDraftsRestored: refreshDraftList,
       currentDraftId,
       hasUnsavedChanges,
       draftNameInput,

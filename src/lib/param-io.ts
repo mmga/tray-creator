@@ -17,11 +17,11 @@ export class ParamFileSourceError extends Error {
   }
 }
 
-function readJsonFile(file: File): Promise<unknown> {
-  if (file.size > MAX_PARAM_FILE_BYTES) {
+export function readJsonFile(file: File, maxBytes = MAX_PARAM_FILE_BYTES, label = "参数"): Promise<unknown> {
+  if (file.size > maxBytes) {
     return Promise.reject(new ParamFileSourceError(
       "file-too-large",
-      "参数文件不能超过 5 MiB",
+      `${label}文件不能超过 ${maxBytes / (1024 * 1024)} MiB`,
     ));
   }
 

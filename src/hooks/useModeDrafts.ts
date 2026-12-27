@@ -21,7 +21,6 @@ import {
   removeDraftSessionBinding,
   type DraftSession,
 } from "@/lib/draft-session";
-import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import { captureModeParamSnapshot, type ModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { DraftParamsByMode } from "@/lib/draft-summary";
@@ -72,13 +71,9 @@ export function useModeDrafts<M extends DraftMode>({
   );
   const currentDraftId = draftSession.currentDraftId;
 
-  const snapshot = useMemo(
-    () => captureModeParamSnapshot(mode, params),
-    [mode, params],
-  );
   const serializedParams = useMemo(
-    () => serializeCurrentParamArtifact(snapshot),
-    [snapshot],
+    () => currentDraftId ? serializeCurrentParamArtifact({ mode, params }) : "",
+    [currentDraftId, mode, params],
   );
 
   const hasUnsavedChanges = hasUnsavedDraftChanges(
@@ -109,18 +104,16 @@ export function useModeDrafts<M extends DraftMode>({
     }
 
     try {
-      const existing = getDraft(mode, currentDraftId);
-      const title = existing?.item.title ?? defaultDraftTitle(mode);
-      updateDraft(currentDraftId, title, snapshot);
+      const { item } = updateDraft(currentDraftId, "", captureModeParamSnapshot(mode, params));
       setDraftSession(bindDraftSession(currentDraftId, serializedParams));
-      toast("success", `草稿「${title}」已更新`);
+      toast("success", `草稿「${item.title}」已更新`);
     } catch (error) {
       toast(
         "error",
         `保存失败：${error instanceof Error ? error.message : String(error)}`,
       );
     }
-  }, [currentDraftId, mode, serializedParams, snapshot, toast]);
+  }, [currentDraftId, mode, params, serializedParams, toast]);
 
   const saveAsNewDraft = useCallback(
     (title?: string) => {
@@ -128,8 +121,9 @@ export function useModeDrafts<M extends DraftMode>({
         (title ?? draftNameInput).trim() || defaultDraftTitle(mode);
 
       try {
+        const snapshot = captureModeParamSnapshot(mode, params);
         const record = createDraft(cleanTitle, snapshot);
-        setDraftSession(bindDraftSession(record.item.id, serializedParams));
+        setDraftSession(bindDraftSession(record.item.id, serializeCurrentParamArtifact(snapshot)));
         setDraftNameInput(defaultDraftTitle(mode));
         setIsDialogOpen(false);
         toast("success", `草稿「${cleanTitle}」已保存`);
@@ -140,7 +134,7 @@ export function useModeDrafts<M extends DraftMode>({
         );
       }
     },
-    [draftNameInput, mode, serializedParams, snapshot, toast],
+    [draftNameInput, mode, params, toast],
   );
 
   const prepareDraftLoad = useCallback(
@@ -152,8 +146,7 @@ export function useModeDrafts<M extends DraftMode>({
           return null;
         }
 
-        const loaded = readDraftParamArtifact(record.paramFile, mode);
-        const loadedSnapshot = captureModeParamSnapshot(mode, loaded);
+        const loadedSnapshot = captureModeParamSnapshot(mode, record.paramFile.params);
         return {
           id,
           title: record.item.title,

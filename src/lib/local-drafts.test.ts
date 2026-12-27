@@ -4,6 +4,7 @@ import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { SIMPLE_STEPPED_LAYOUT_DEFAULTS } from "@/lib/simple-stepped-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
+import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
 import type {
   CustomLayoutParams,
   SimpleSteppedLayoutParams,
@@ -30,6 +31,7 @@ vi.mock("@/lib/param-download", async () => {
 
 import {
   MAX_DRAFTS_PER_MODE,
+  buildDraftBackup,
   createDraft as createDraftFromSnapshot,
   defaultDraftTitle,
   deleteDraft,
@@ -37,6 +39,7 @@ import {
   formatDraftTime,
   getDraft,
   listDrafts,
+  prepareDraftRestore,
   renameDraft,
   updateDraft as updateDraftFromSnapshot,
 } from "@/lib/local-drafts";
@@ -166,6 +169,8 @@ describe("local drafts", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    let sequence = 0;
+    vi.spyOn(crypto, "randomUUID").mockImplementation(() => `draft-${++sequence}`);
     downloadParamFileMock.mockReset();
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-04-09T10:20:00"));
@@ -173,6 +178,132 @@ describe("local drafts", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  const indexKey = "tray-creator:drafts:index:v1";
+
+  it("读取索引失败时禁止写入空列表覆盖原草稿", () => {
+    createDraft("原件", "grid", createGridParams());
+    const before = { ...localStorage };
+    const read = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+      if (key === indexKey) throw new Error("无法读取");
+      return read.call(this, key);
+    });
+    expect(() => createDraft("新建", "grid", createGridParams())).toThrow(/无法读取/);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it.each([
+    ["grid", createGridParams()],
+    ["custom", createCustomParams()],
+    ["stepped", createSteppedParams()],
+    ["base-converter", BASE_CONVERTER_DEFAULTS],
+    ["storage-stepped", createDefaultStorageSteppedParams("standard")],
+  ] as const)("备份和恢复 %s，仅追加新编号和本地重算的摘要", (mode, params) => {
+    const original = createDraft("模型 A", mode, params);
+    const backup = buildDraftBackup(mode);
+    expect(backup.drafts).toHaveLength(1);
+    expect(Object.keys(backup.drafts[0]).sort()).toEqual(["paramFile", "title"]);
+    const data = JSON.parse(JSON.stringify(backup));
+    Object.assign(data.drafts[0], { id: original.item.id, summary: { trayWidth: 99999 } });
+    const preview = prepareDraftRestore(mode, data);
+    expect(preview.titles).toEqual(["模型 A"]);
+    expect(listDrafts(mode)).toHaveLength(1);
+    data.drafts[0].paramFile.params = null;
+    expect(preview.restore()).toBe(1);
+    const copy = listDrafts(mode).find(entry => entry.id !== original.item.id)!;
+    expect(copy.title).toBe("模型 A（副本）");
+    expect(copy.summary).toEqual(original.item.summary);
+    expect(getDraft(mode, copy.id)?.paramFile).toEqual(getDraft(mode, original.item.id)?.paramFile);
+    expect(getDraft(mode, original.item.id)?.item.title).toBe("模型 A");
+  });
+
+  it("备份只包含当前模式，恢复检查完整文件后才能写入", () => {
+    createDraft("其他模式", "custom", createCustomParams());
+    createDraft("已保存", "grid", createGridParams());
+    const backup = buildDraftBackup("grid");
+    expect(backup.drafts).toHaveLength(1);
+    const entry = backup.drafts[0];
+    for (const invalid of [
+      null, entry.paramFile, { ...backup, version: 777 }, { ...backup, mode: "custom" },
+      { ...backup, drafts: [] }, { ...backup, drafts: Array(MAX_DRAFTS_PER_MODE + 1).fill(entry) },
+      ...[null, { ...entry, title: "  " }, { ...entry, paramFile: entry.paramFile.params },
+        { ...entry, paramFile: { ...entry.paramFile, version: 777 } },
+        { ...entry, paramFile: { ...entry.paramFile, params: {} } },
+        buildDraftBackup("custom").drafts[0],
+      ].map(bad => ({ ...backup, drafts: [entry, bad] })),
+    ]) expect(() => prepareDraftRestore("grid", invalid)).toThrow();
+    expect(localStorage.length).toBe(3);
+    expect(listDrafts("custom")).toHaveLength(1);
+  });
+
+  it("预览后新增的草稿也计入容量，超限时不写入任何副本", () => {
+    createDraft("原件", "grid", createGridParams());
+    const backup = buildDraftBackup("grid");
+    const preview = prepareDraftRestore("grid", {
+      ...backup, drafts: Array(MAX_DRAFTS_PER_MODE - 1).fill(backup.drafts[0]),
+    });
+    createDraft("新保存", "grid", createGridParams());
+    expect(() => preview.restore()).toThrow(/上限/);
+    expect(localStorage.length).toBe(3);
+  });
+
+  it.each(["第二份", "索引"])("恢复时写入%s失败，保留原索引和全部已有记录", (failAt) => {
+    createDraft("保留", "grid", createGridParams());
+    createDraft("保留二", "grid", createGridParams());
+    const restore = prepareDraftRestore("grid", buildDraftBackup("grid"));
+    const before = { ...localStorage };
+    const write = Storage.prototype.setItem;
+    let writes = 0;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (failAt === "索引" ? key === indexKey : ++writes === 2) throw new DOMException("配额不足");
+      write.call(this, key, value);
+    });
+    expect(() => restore.restore()).toThrow(/配额不足/);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it("写记录时发现索引已被其他窗口更新，保留新索引并清理本次副本", () => {
+    const original = createDraft("原件", "grid", createGridParams());
+    const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));
+    const changed = JSON.stringify([{ ...original.item, title: "已改名" }]);
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      write.call(this, key, value);
+      if (key !== indexKey) write.call(this, indexKey, changed);
+    });
+    expect(() => preview.restore()).toThrow(/列表已变化/);
+    expect(localStorage.getItem(indexKey)).toBe(changed);
+    expect(localStorage.length).toBe(2);
+  });
+
+  it("拒绝备份缺失的记录，索引损坏时不覆盖旧数据", () => {
+    const first = createDraft("保留", "grid", createGridParams());
+    const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));
+    const second = createDraft("找不到内容", "grid", createGridParams());
+    localStorage.removeItem(`tray-creator:drafts:grid:${second.item.id}:v1`);
+    expect(() => buildDraftBackup("grid")).toThrow(/找不到内容/);
+    for (const raw of ["{bad-json", "{}", "[null]", JSON.stringify([first.item, { id: "遗漏" }])]) {
+      localStorage.setItem(indexKey, raw);
+      const before = { ...localStorage };
+      expect(() => preview.restore()).toThrow(/索引/);
+      expect(() => createDraft("新建", "grid", createGridParams())).toThrow(/索引/);
+      expect(() => renameDraft("grid", first.item.id, "改名")).toThrow(/索引/);
+      expect(() => deleteDraft("grid", first.item.id)).toThrow(/索引/);
+      expect({ ...localStorage }).toEqual(before);
+    }
+  });
+
+  it("恢复时即使新编号与没有索引的旧记录冲突也不覆盖", () => {
+    createDraft("原件", "grid", createGridParams());
+    const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));
+    vi.spyOn(crypto, "randomUUID").mockReturnValue("unlisted");
+    const key = "tray-creator:drafts:grid:unlisted:v1";
+    localStorage.setItem(key, "保留旧数据");
+    expect(() => preview.restore()).toThrow(/编号/);
+    expect(localStorage.getItem(key)).toBe("保留旧数据");
+    expect(listDrafts("grid")).toHaveLength(1);
   });
 
   it("底盘草稿保留已关闭的孔位和完整坐标精度", () => {
@@ -256,6 +387,11 @@ describe("local drafts", () => {
 
     expect(listDrafts("stepped").map((draft) => draft.id)).toEqual([id]);
     expect(getDraft("stepped", id)?.paramFile.params.enableSplitAssembly).toBe(true);
+    const backup = buildDraftBackup("stepped");
+    expect(backup.drafts[0].paramFile).toMatchObject({
+      version: 2, mode: "stepped", params: { enableSplitAssembly: true },
+    });
+    expect(prepareDraftRestore("stepped", backup).titles).toEqual(["CAD 阶梯"]);
 
     updateDraft("stepped", id, "已迁移", params);
     expect(localStorage.getItem(`tray-creator:drafts:stepped:${id}:v1`)).not.toBeNull();

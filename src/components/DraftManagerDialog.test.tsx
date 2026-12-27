@@ -31,6 +31,9 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogTitle({ children }: { children: React.ReactNode }) {
     return <h2>{children}</h2>;
   },
+  DialogDescription({ children }: { children: React.ReactNode }) {
+    return <p>{children}</p>;
+  },
 }));
 
 vi.mock("@/lib/local-drafts", () => ({
@@ -71,7 +74,8 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
         mode="grid"
         open={true}
         onOpenChange={vi.fn()}
-        drafts={[createGridDraft("draft-1", "网格草稿")]}
+        drafts={[createGridDraft("draft-1", "网格草稿"), createGridDraft("draft-2", "方案 B", 2)]}
+        onDraftsRestored={vi.fn()}
         currentDraftId="draft-1"
         hasUnsavedChanges={true}
         draftNameInput="新草稿"
@@ -95,9 +99,18 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
 
     expect(screen.getByText("网格模式草稿")).toBeInTheDocument();
     expect(screen.getByText("有未保存修改")).toBeInTheDocument();
-    expect(screen.getByText("2×3")).toBeInTheDocument();
+    expect(screen.getAllByText("2×3")).toHaveLength(2);
     expect(screen.getByText("当前")).toBeInTheDocument();
     expect(screen.getAllByText("updated:1")).toHaveLength(2);
+    const input = screen.getByRole("searchbox", { name: "搜索草稿" });
+    fireEvent.change(input, { target: { value: " b " } });
+    expect(screen.getByText("方案 B")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "加载草稿：网格草稿" })).toBeNull();
+    expect(screen.getByText("有未保存修改")).toBeInTheDocument();
+    expect(screen.getByText("2 / 10")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "没有这个名称" } });
+    expect(screen.getByText("没有匹配的草稿")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "备份全部" })).toBeEnabled();
   });
 
   it("routes save, load, rename, export, and delete actions", () => {
@@ -122,6 +135,7 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
         onDraftNameInputChange={onDraftNameInputChange}
         onSaveAsNew={onSaveAsNew}
         onSaveCurrent={onSaveCurrent}
+        onDraftsRestored={vi.fn()}
         onLoad={onLoad}
         onRename={onRename}
         onDelete={onDelete}
@@ -134,6 +148,10 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
       target: { value: "新草稿" },
     });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "新草稿名称" }), {
+      key: "Enter", isComposing: true,
+    });
+    expect(onSaveAsNew).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "新草稿名称" }), {
       key: "Enter",
     });
     fireEvent.click(screen.getByRole("button", { name: /另存新草稿/ }));
@@ -143,6 +161,8 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
 
     const renameInput = screen.getByRole("textbox", { name: "重命名草稿：当前草稿" });
     fireEvent.change(renameInput, { target: { value: "重命名后的草稿" } });
+    fireEvent.keyDown(renameInput, { key: "Enter", isComposing: true });
+    expect(onRename).not.toHaveBeenCalled();
     fireEvent.keyDown(renameInput, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: "导出草稿：当前草稿" }));
     fireEvent.click(screen.getByRole("button", { name: "删除草稿：当前草稿" }));
@@ -174,6 +194,7 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
         currentDraftId={null}
         hasUnsavedChanges={false}
         draftNameInput="达到上限"
+        onDraftsRestored={vi.fn()}
         onDraftNameInputChange={vi.fn()}
         onSaveAsNew={vi.fn()}
         onSaveCurrent={vi.fn()}

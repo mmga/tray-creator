@@ -58,10 +58,8 @@ function getCompatibleDraftRecordKeys(mode: DraftMode, id: string): string[] {
 
 function findStoredDraftRecord(mode: DraftMode, id: string) {
   for (const key of getCompatibleDraftRecordKeys(mode, id)) {
-    const raw = safeGetItem(key);
-    if (raw !== null) {
-      return { key, raw };
-    }
+    const raw = getItemOrThrow(key);
+    if (raw !== null) return raw;
   }
   return null;
 }
@@ -83,14 +81,6 @@ function safeSetItem(key: string, value: string): void {
     throw new Error(
       `存储失败（可能超出配额）：${error instanceof Error ? error.message : String(error)}`,
     );
-  }
-}
-
-function safeRemoveItem(key: string): void {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // silently ignore
   }
 }
 
@@ -118,23 +108,28 @@ function describeStorageError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function readIndex(): AnyDraftListItem[] {
-  const raw = safeGetItem(DRAFT_INDEX_KEY);
-  if (!raw) return [];
-
+function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
+  if (raw === null) return [];
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((item) => normalizeListItem(item as UnknownDraftListItem))
-      .filter((item): item is AnyDraftListItem => item !== null);
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const items = parsed
+        .map(item => item && typeof item === "object"
+          ? normalizeListItem(item as UnknownDraftListItem)
+          : null)
+        .filter((item): item is AnyDraftListItem => item !== null);
+      if (!strict || items.length === parsed.length) return items;
+    }
   } catch {
-    return [];
+    // 展示列表时容忍损坏，写入和整批备份必须保留完整索引。
   }
+  if (strict) throw new Error("草稿索引损坏，已停止操作以保留原数据");
+  return [];
 }
 
-function writeIndex(items: AnyDraftListItem[]): void {
-  safeSetItem(DRAFT_INDEX_KEY, JSON.stringify(items));
+function readDraftIndex() {
+  const raw = getItemOrThrow(DRAFT_INDEX_KEY);
+  return { raw, items: parseIndex(raw, true) };
 }
 
 function buildListItem<M extends DraftMode>(
@@ -169,11 +164,9 @@ function getDraftInternal<M extends DraftMode>(
   mode: M,
   id: string,
 ): DraftRecord<M> | null {
-  const stored = findStoredDraftRecord(mode, id);
-  if (!stored) return null;
-  const { raw } = stored;
-
   try {
+    const raw = findStoredDraftRecord(mode, id);
+    if (raw === null) return null;
     const parsed = JSON.parse(raw) as {
       storageVersion?: unknown;
       item?: UnknownDraftListItem;
@@ -203,11 +196,10 @@ function getDraftInternal<M extends DraftMode>(
     if (!rawParams || typeof rawParams !== "object") {
       return null;
     }
-    const normalizedParams = readDraftParamArtifact(
+    const params = readDraftParamArtifact(
       { version: parsed.paramFile.version, mode: storedMode, params: rawParams },
       mode,
     );
-    const params = captureModeParamSnapshot(mode, normalizedParams).params;
 
     const itemSource = storedMode === "simple-stepped"
       ? { ...parsed.item, mode: "stepped", summary: undefined }
@@ -218,7 +210,7 @@ function getDraftInternal<M extends DraftMode>(
       params,
     );
 
-    if (!item) {
+    if (!item || item.id !== id || item.mode !== mode) {
       return null;
     }
 
@@ -240,69 +232,158 @@ function buildRecord<M extends DraftMode>(
   };
 }
 
-// ── 双写事务：统一 record + index 的写入与回滚 ──────────────────
+function writeRecord(key: string, raw: string | null) {
+  if (raw === null) removeItemOrThrow(key);
+  else safeSetItem(key, raw);
+}
 
-type MutateResult<M extends DraftMode> = {
-  item: DraftListItem<M>;
-  params: DraftParamsByMode[M];
-};
-
-type RollbackStrategy = "remove" | "restore";
-
-/**
- * 执行 record + index 双写事务。
- *
- * - strategy = "remove"：创建场景，index 写失败时删除 record（回滚为"从未创建"）
- * - strategy = "restore"：更新场景，index 写失败时还原旧 record
- *
- * 写入顺序：先 record，后 index。
- */
-function commitDraft<M extends DraftMode>(
-  mode: M,
-  id: string,
-  result: MutateResult<M>,
-  strategy: RollbackStrategy,
-  existingRaw: string | null,
-): DraftRecord<M> {
-  const key = draftRecordKey(mode, id);
-  const record = buildRecord(mode, result.item, result.params);
-
-  safeSetItem(key, JSON.stringify(record));
+// 记录全部写好后才发布索引。中途失败时，即使某一项回滚失败也继续还原其余项。
+function commitDraftChanges(
+  index: ReturnType<typeof readDraftIndex>,
+  changes: Map<string, string | null>,
+  action: "保存" | "删除" = "保存",
+) {
+  const written = new Map<string, string | null>();
   try {
-    const index = readIndex();
-    const nextIndex = index.some((entry) => entry.id === id)
-      ? index.map((entry) =>
-          entry.id === id ? (result.item as AnyDraftListItem) : entry,
-        )
-      : [...index, result.item as AnyDraftListItem];
-    writeIndex(nextIndex);
+    for (const [key, value] of changes) {
+      const previous = getItemOrThrow(key);
+      if (value === previous) continue;
+      writeRecord(key, value);
+      written.set(key, previous);
+    }
+    if (getItemOrThrow(DRAFT_INDEX_KEY) !== index.raw) {
+      throw new Error("草稿列表已变化，请重新打开草稿管理后再试");
+    }
+    safeSetItem(DRAFT_INDEX_KEY, JSON.stringify(index.items));
   } catch (error) {
-    try {
-      if (strategy === "remove") {
-        removeItemOrThrow(key);
-      } else if (existingRaw !== null) {
-        safeSetItem(key, existingRaw);
+    const failures: string[] = [];
+    for (const [key, previous] of [...written].reverse()) {
+      try {
+        writeRecord(key, previous);
+      } catch (rollbackError) {
+        failures.push(describeStorageError(rollbackError));
       }
-    } catch (rollbackError) {
+    }
+    if (failures.length) {
       throw new Error(
-        `保存草稿失败且回滚失败：原始错误：${describeStorageError(error)}；回滚错误：${describeStorageError(rollbackError)}`,
+        `${action}草稿失败且回滚失败：原始错误：${describeStorageError(error)}；回滚错误：${failures.join("，")}`,
       );
     }
     throw error;
   }
+}
 
+function saveExistingDraft<M extends DraftMode>(record: DraftRecord<M>): DraftRecord<M> {
+  const { mode, id } = record.item;
+  const index = readDraftIndex();
+  const position = index.items.findIndex(entry => entry.mode === mode && entry.id === id);
+  if (position < 0) throw new Error("草稿不在索引中，请重新打开草稿管理后再试");
+  index.items[position] = record.item as AnyDraftListItem;
+  const [currentKey, ...legacyKeys] = getCompatibleDraftRecordKeys(mode, id);
+  const changes = new Map<string, string | null>([[currentKey, JSON.stringify(record)]]);
+  for (const key of legacyKeys) changes.set(key, null);
+  commitDraftChanges(index, changes);
   return record;
+}
+
+function appendDrafts<M extends DraftMode>(
+  mode: M,
+  drafts: { title: string; params: DraftParamsByMode[M] }[],
+  restoring: boolean,
+): DraftRecord<M>[] {
+  const index = readDraftIndex();
+  const existing = index.items.filter(item => item.mode === mode);
+  if (existing.length + drafts.length > MAX_DRAFTS_PER_MODE) {
+    throw new Error(`草稿数量已达上限（${MAX_DRAFTS_PER_MODE} 个），当前还可添加 ${Math.max(0, MAX_DRAFTS_PER_MODE - existing.length)} 个`);
+  }
+  const names = new Set(existing.map(item => item.title));
+  const changes = new Map<string, string>();
+  const now = new Date().toISOString();
+  const records = drafts.map(({ title, params }) => {
+    const id = crypto.randomUUID();
+    if (index.items.some(item => item.id === id) ||
+        getCompatibleDraftRecordKeys(mode, id).some(key => getItemOrThrow(key) !== null)) {
+      throw new Error("草稿编号冲突，请重试");
+    }
+    let name = title;
+    if (restoring && names.has(name)) {
+      name = `${title}（副本）`;
+      for (let n = 2; names.has(name); n++) name = `${title}（副本 ${n}）`;
+    }
+    names.add(name);
+    const item = buildListItem({ mode, params }, id, name, now, now);
+    const record = buildRecord(mode, item, params);
+    changes.set(draftRecordKey(mode, id), JSON.stringify(record));
+    index.items.push(item as AnyDraftListItem);
+    return record;
+  });
+  commitDraftChanges(index, changes);
+  return records;
 }
 
 // ── 公共 API ──────────────────
 
-export function listDrafts<M extends DraftMode>(mode: M): DraftListItem<M>[] {
-  return readIndex()
+function itemsForMode<M extends DraftMode>(items: AnyDraftListItem[], mode: M): DraftListItem<M>[] {
+  return items
     .filter((item) => item.mode === mode)
     .sort(
       (a, b) =>
         new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
     ) as unknown as DraftListItem<M>[];
+}
+
+export function listDrafts<M extends DraftMode>(mode: M): DraftListItem<M>[] {
+  return itemsForMode(parseIndex(safeGetItem(DRAFT_INDEX_KEY), false), mode);
+}
+
+const BACKUP_KIND = "tray-creator-drafts";
+const BACKUP_VERSION = 1;
+
+export function buildDraftBackup<M extends DraftMode>(mode: M) {
+  const items = itemsForMode(readDraftIndex().items, mode);
+  if (!items.length) throw new Error("当前模式暂无可备份的草稿");
+  const drafts = items.map(({ id, title }) => {
+    const record = getDraftInternal(mode, id);
+    if (!record || !title.trim()) throw new Error(`草稿「${title}」缺失或已损坏，备份已中止`);
+    return { title, paramFile: record.paramFile };
+  });
+  return { kind: BACKUP_KIND, version: BACKUP_VERSION, mode, drafts };
+}
+
+export interface DraftRestorePreview {
+  readonly titles: readonly string[];
+  restore: () => number;
+}
+
+export function prepareDraftRestore<M extends DraftMode>(mode: M, data: unknown): DraftRestorePreview {
+  if (!data || typeof data !== "object" || !("kind" in data) || data.kind !== BACKUP_KIND) {
+    throw new Error("请选择草稿备份文件，单份参数请使用导入参数");
+  }
+  if (!("version" in data) || data.version !== BACKUP_VERSION) throw new Error("不支持的草稿备份版本");
+  if (!("mode" in data) || data.mode !== mode) throw new Error("备份与当前模式不匹配，请切换到对应模式");
+  if (!("drafts" in data) || !Array.isArray(data.drafts) ||
+      data.drafts.length < 1 || data.drafts.length > MAX_DRAFTS_PER_MODE) {
+    throw new Error(`备份应包含 1 至 ${MAX_DRAFTS_PER_MODE} 份草稿`);
+  }
+  const drafts = data.drafts.map((entry: unknown, i) => {
+    if (!entry || typeof entry !== "object" || !("title" in entry) || !("paramFile" in entry)) {
+      throw new Error(`第 ${i + 1} 份草稿格式错误`);
+    }
+    const title = typeof entry.title === "string" ? entry.title.trim() : "";
+    const file = entry.paramFile;
+    if (!title || !file || typeof file !== "object" || !("version" in file)) {
+      throw new Error(`第 ${i + 1} 份草稿缺少名称或参数文件`);
+    }
+    try {
+      return { title, params: readDraftParamArtifact(file, mode) };
+    } catch (error) {
+      throw new Error(`第 ${i + 1} 份草稿无效：${describeStorageError(error)}`);
+    }
+  });
+  return {
+    titles: drafts.map(draft => draft.title),
+    restore: () => appendDrafts(mode, drafts, true).length,
+  };
 }
 
 export function getDraft<M extends DraftMode>(
@@ -317,20 +398,7 @@ export function createDraft<M extends DraftMode>(
   snapshot: ModeParamSnapshot<M>,
 ): DraftRecord<M> {
   const { mode, params } = snapshot;
-  const existing = readIndex().filter((item) => item.mode === mode);
-  if (existing.length >= MAX_DRAFTS_PER_MODE) {
-    throw new Error(
-      `草稿数量已达上限（${MAX_DRAFTS_PER_MODE} 个），请先删除不需要的草稿`,
-    );
-  }
-
-  const id = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const cleanTitle = title.trim() || defaultDraftTitle(mode);
-  const item = buildListItem(snapshot, id, cleanTitle, now, now);
-
-  // 创建场景：index 写失败时删除 record（回滚为"从未创建"）
-  return commitDraft(mode, id, { item, params }, "remove", null);
+  return appendDrafts(mode, [{ title: title.trim() || defaultDraftTitle(mode), params }], false)[0];
 }
 
 export function updateDraft<M extends DraftMode>(
@@ -339,11 +407,6 @@ export function updateDraft<M extends DraftMode>(
   snapshot: ModeParamSnapshot<M>,
 ): DraftRecord<M> {
   const { mode, params } = snapshot;
-  const key = draftRecordKey(mode, id);
-  const currentRaw = safeGetItem(key);
-  const existingRaw = findStoredDraftRecord(mode, id)?.raw ?? null;
-  if (!existingRaw) throw new Error(`草稿不存在: ${id}`);
-
   const existing = getDraftInternal(mode, id);
   if (!existing) throw new Error(`草稿不存在: ${id}`);
 
@@ -357,19 +420,7 @@ export function updateDraft<M extends DraftMode>(
     now,
   );
 
-  // 更新场景：index 写失败时还原旧 record
-  const updated = commitDraft(
-    mode,
-    id,
-    { item: updatedItem, params },
-    currentRaw ? "restore" : "remove",
-    currentRaw,
-  );
-  if (mode === "stepped") {
-    safeRemoveItem(draftRecordKey("stepped-cad", id));
-    safeRemoveItem(draftRecordKey("simple-stepped", id));
-  }
-  return updated;
+  return saveExistingDraft(buildRecord(mode, updatedItem, params));
 }
 
 export function renameDraft<M extends DraftMode>(
@@ -377,11 +428,6 @@ export function renameDraft<M extends DraftMode>(
   id: string,
   title: string,
 ): DraftRecord<M> {
-  const key = draftRecordKey(mode, id);
-  const currentRaw = safeGetItem(key);
-  const existingRaw = findStoredDraftRecord(mode, id)?.raw ?? null;
-  if (!existingRaw) throw new Error(`草稿不存在: ${id}`);
-
   const existing = getDraftInternal(mode, id);
   if (!existing) throw new Error(`草稿不存在: ${id}`);
 
@@ -394,50 +440,15 @@ export function renameDraft<M extends DraftMode>(
     updatedAt: new Date().toISOString(),
   };
 
-  const renamed = commitDraft(
-    mode,
-    id,
-    { item: updatedItem, params: existing.paramFile.params },
-    currentRaw ? "restore" : "remove",
-    currentRaw,
-  );
-  if (mode === "stepped") {
-    safeRemoveItem(draftRecordKey("stepped-cad", id));
-    safeRemoveItem(draftRecordKey("simple-stepped", id));
-  }
-  return renamed;
+  return saveExistingDraft(buildRecord(mode, updatedItem, existing.paramFile.params));
 }
 
 export function deleteDraft<M extends DraftMode>(mode: M, id: string): void {
-  const recordSnapshots = getCompatibleDraftRecordKeys(mode, id).map((key) => ({
-    key,
-    raw: getItemOrThrow(key),
-  }));
-  const removedSnapshots: typeof recordSnapshots = [];
-
-  try {
-    for (const snapshot of recordSnapshots) {
-      if (snapshot.raw === null) continue;
-      removeItemOrThrow(snapshot.key);
-      removedSnapshots.push(snapshot);
-    }
-    const index = readIndex().filter((item) => item.id !== id);
-    writeIndex(index);
-  } catch (error) {
-    try {
-      for (const snapshot of removedSnapshots) {
-        safeSetItem(snapshot.key, snapshot.raw!);
-      }
-    } catch (rollbackError) {
-      throw new Error(
-        `删除草稿失败且回滚失败：${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
-      );
-    }
-    throw error;
-  }
+  const index = readDraftIndex();
+  index.items = index.items.filter(item => item.mode !== mode || item.id !== id);
+  commitDraftChanges(index, new Map(getCompatibleDraftRecordKeys(mode, id).map(key => [key, null])), "删除");
 }
 
-export function exportDraft<M extends DraftMode>(mode: M, id: string): void;
 export function exportDraft<M extends DraftMode>(
   mode: M,
   id: string,
