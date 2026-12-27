@@ -1,7 +1,8 @@
-import { geometries, modifiers } from "@jscad/modeling";
+import { geometries, measurements } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
-import type { generalize } from "@jscad/modeling/src/operations/modifiers/generalize";
 import snapPolygons from "@jscad/modeling/src/operations/modifiers/snapPolygons";
+import insertTjunctions from "@jscad/modeling/src/operations/modifiers/insertTjunctions";
+import triangulatePolygons from "@jscad/modeling/src/operations/modifiers/triangulatePolygons";
 import stlSerializer from "@jscad/stl-serializer";
 import { serializeBinary } from "@jscad/stl-serializer/CSGToStlb";
 import type { STLExportResult } from "./model-ports";
@@ -13,7 +14,6 @@ type OpenEdge = { index: number; from: Vertex; to: Vertex };
 const HEADER_BYTES = 84;
 const FACE_BYTES = 50;
 const JOIN_TOLERANCE = 0.003;
-const triangulate = modifiers.generalize as unknown as typeof generalize;
 
 function faceNormal([a, b, c]: Face): Vertex {
   const u = b[0] - a[0], v = b[1] - a[1], w = b[2] - a[2];
@@ -128,6 +128,7 @@ function findInserts(open: OpenEdge[]) {
       }
     }
   }
+  for (const edges of incoming.values()) if (edges.size) return null;
   const result = new Map<number, Vertex[]>();
   for (const [key, list] of inserts) result.set(key, list.sort((a, b) => a.ratio - b.ratio).map(item => item.point));
   return result;
@@ -156,7 +157,7 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
   if (!open.length && faces.length === count) return blob;
 
   const inserts = findInserts(open);
-  if (open.length && !inserts.size) return null;
+  if (!inserts) return null;
 
   const repaired = faces.flatMap((face, index): { face: Face; index: number }[] => {
     const boundary = face.flatMap((point, edge) => [point, ...(inserts.get(index * 3 + edge) ?? [])]);
@@ -190,14 +191,17 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
 export async function exportStl(geometry: Geom3, filename: string, verifyClosed = false): Promise<STLExportResult> {
   const raw = new Blob(stlSerializer.serialize({ binary: true }, geometry), { type: "application/sla" });
   if (raw.size <= HEADER_BYTES) throw new Error(`零件 ${filename} 没有可导出的三角面`);
-  let checked = await closeStlMesh(raw);
-  if (!checked) {
-    // 默认吸附步长随模型变大。重试时按 JSCAD 的接缝精度吸附，直接写二进制以免二次粗化。
-    const polygons = snapPolygons(1e-5, geometries.geom3.toPolygons(geometry));
-    const mesh = triangulate({ triangulate: true }, geometries.geom3.create(polygons));
-    checked = await closeStlMesh(new Blob(serializeBinary([mesh], {}), { type: raw.type }));
-  }
+  const checked = await closeStlMesh(raw);
   if (checked) return { blob: checked, filename };
+  // 大模型的默认步长可能超过接缝容差，而过细的网格又会在写入单精度时产生薄片。
+  const steps = measurements.measureEpsilon(geometry) > JOIN_TOLERANCE ? [0.001, 1e-5] : [1e-5];
+  for (const step of steps) {
+    const polygons = snapPolygons(step, geometries.geom3.toPolygons(geometry));
+    // 中心点也要沿用同一精度，否则三角化时会再次按外形尺寸粗化。
+    const mesh = geometries.geom3.create(triangulatePolygons(step, insertTjunctions(polygons)));
+    const blob = await closeStlMesh(new Blob(serializeBinary([mesh], {}), { type: raw.type }));
+    if (blob) return { blob, filename };
+  }
   if (verifyClosed) throw new Error(`零件 ${filename} 的 STL 网格未闭合，请检查底座轮廓或分割线后重试`);
   return { blob: raw, filename, meshWarning: true };
 }

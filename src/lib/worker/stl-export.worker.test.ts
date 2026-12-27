@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { geometries } from "@jscad/modeling";
 import { CUSTOM_LAYOUT_DEFAULTS } from "../custom-config";
-import { closeStlMesh } from "../stl-export";
+import { closeStlMesh, exportStl } from "../stl-export";
 import { createFreeSlotInstance } from "../slot-instance-factory";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 
@@ -50,16 +50,34 @@ it("真实 Worker 整件导出为圆槽与椭圆槽补齐顶面接缝，不改�
     expect(result.meshWarning).toBeUndefined();
     const size = await checkClosed(result.blob);
     [101, 45.9, 6].forEach((n, i) => expect(size[i]).toBeCloseTo(n, 2));
-
-    // 默认 0.01 mm 吸附会把斜边的中间点推离直线约 0.00485 mm，超过接缝容差。
-    const [a, b, c, d, p]: [number, number, number][] = [[0, 0, 0], [1200, 300, 0], [0, 900, 0], [0, 0, 900], [148.14, 37.035, 0]];
-    const large = geometries.geom3.fromPoints([[a, p, c], [p, b, c], [a, d, b], [b, d, c], [c, d, a]]);
-    const retry = await send({ type: "EXPORT_STL", requestId: "large", filename: "large.stl", geometry: large, verifyClosed: true });
-    if (retry.type !== "EXPORT_SUCCESS") throw new Error(JSON.stringify(retry));
-    expect(await checkClosed(retry.blob)).toEqual([1200, 900, 900]);
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出容差的缺口", async () => {
+  // 默认 0.01 mm 吸附会把斜边的中间点推离直线约 0.00485 mm，超过接缝容差。
+  const [a, b, c, d, p]: [number, number, number][] = [[0, 0, 0], [1200, 300, 0], [0, 900, 0], [0, 0, 900], [148.14, 37.035, 0]];
+  // 五边形底面需要新增中心点，其高度不应被模型默认的粗网格吸附。
+  const base = [[1000, 700], [1000, 710], [1010, 720], [1020, 710], [1020, 700]]
+    .map(([x, y]): [number, number, number] => [x, y, 1.234]);
+  const tip: [number, number, number] = [1010, 710, 10];
+  const large = geometries.geom3.fromPoints([
+    [a, p, c], [p, b, c], [a, d, b], [b, d, c], [c, d, a],
+    base, ...base.map((v, i) => [base[(i + 1) % base.length], v, tip]),
+  ]);
+  const retry = await exportStl(large, "large.stl", true);
+  expect(await checkClosed(retry.blob)).toEqual([1200, 900, 900]);
+  const view = new DataView(await retry.blob.arrayBuffer());
+  const heights = new Set<number>();
+  for (let i = 84; i < view.byteLength; i += 50) {
+    for (let z = i + 20; z <= i + 44; z += 12) heights.add(view.getFloat32(z, true));
+  }
+  expect([...heights].filter(z => z > 1 && z < 2)).toEqual([Math.fround(1.234)]);
+
+  const gap: [number, number, number] = [148.14, 37.044, 0];
+  const broken = geometries.geom3.fromPoints([[a, gap, c], [gap, b, c], [a, d, b], [b, d, c], [c, d, a]]);
+  await expect(exportStl(broken, "broken.stl", true)).rejects.toThrow("STL 网格未闭合");
 });
 
 function tetrahedra(copies: number, offset: number) {
