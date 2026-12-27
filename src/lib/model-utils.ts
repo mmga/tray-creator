@@ -15,7 +15,7 @@ import {
     type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
 
-const { subtract } = booleans;
+const { subtract, union } = booleans;
 const { roundedRectangle, cylinder, ellipse } = primitives;
 const { translate } = transforms;
 const { extrudeLinear, extrudeFromSlices, slice } = extrusions;
@@ -24,6 +24,12 @@ const { mat4 } = maths;
 const BASE_HOLE_WALL_EPSILON = 1e-6;
 
 // ── 共享建模工具 ──────────────────────────
+
+/** 同一工序先合并切体，避免 JSCAD 为每一个孔重新构造整块托盘的空间分区。 */
+export function subtractCutters(body: Geom3, cutters: Geom3[]): Geom3 {
+    if (!cutters.length) return body;
+    return subtract(body, cutters.length === 1 ? cutters[0] : union(...cutters));
+}
 
 /** 凹槽中心坐标 */
 export interface SlotCenter {
@@ -87,7 +93,7 @@ export function subtractBaseHoleConstructionPlan(
             }),
         );
     });
-    return subtract(tray, ...solids);
+    return subtractCutters(tray, solids);
 }
 
 /**
@@ -181,9 +187,7 @@ export function subtractBaseHoles(
         );
     });
 
-    if (baseHoles.length === 0) return tray;
-
-    return subtract(tray, ...baseHoles);
+    return subtractCutters(tray, baseHoles);
 }
 
 /**

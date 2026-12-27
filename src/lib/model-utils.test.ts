@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { measurements } from "@jscad/modeling";
-import { createBaseBody } from "@/lib/model-utils";
+import { booleans, measurements, primitives } from "@jscad/modeling";
+import { createBaseBody, subtractCutters } from "@/lib/model-utils";
+
+it("切削空列表、单体以及相交和分离的切体时保持原有体积与外形", () => {
+  const body = primitives.cuboid({ size: [20, 10, 4] });
+  const cutters = [-5, -3, 6].map(x => primitives.cuboid({ center: [x, 0, 2], size: [4, 4, 4] }));
+  expect(subtractCutters(body, [])).toBe(body);
+  expect(measurements.measureVolume(subtractCutters(body, [cutters[0]]))).toBeCloseTo(768, 6);
+  const actual = subtractCutters(body, cutters);
+  const reference = booleans.subtract(body, ...cutters);
+  expect(measurements.measureVolume(actual)).toBeCloseTo(720, 6);
+  expect(measurements.measureVolume(actual)).toBeCloseTo(measurements.measureVolume(reference), 6);
+  expect(measurements.measureBoundingBox(actual)).toEqual(measurements.measureBoundingBox(reference));
+  expect(measurements.measureVolume(body)).toBeCloseTo(800, 6);
+});
 
 describe("createBaseBody", () => {
   it("lofts a sharp-cornered bevel as an exact rectangular frustum", () => {

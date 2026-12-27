@@ -5,6 +5,7 @@ import { RENDER_CONFIG } from "@/lib/config";
 import {
   createBaseBody,
   subtractBaseHoleConstructionPlan,
+  subtractCutters,
 } from "@/lib/model-utils";
 import { planGridTrayConstruction, type FlatTrayGroove } from "@/lib/flat-tray-construction";
 import {
@@ -24,7 +25,7 @@ export {
   shouldRemoveGridIslands,
 } from "@/lib/grid-layout-math";
 
-const { intersect, subtract, union } = booleans;
+const { intersect, union } = booleans;
 const { cuboid, cylinder } = primitives;
 const { translate } = transforms;
 
@@ -78,7 +79,7 @@ function createStackableBoxGridModel(params: TrayParams, box: StackableBoxParams
     trayTopZ: height,
     xyFitClearance: box.xyFitClearance,
   });
-  return subtractBaseHoleConstructionPlan(grooves.length ? subtract(body, ...grooves.map(realizeGridGroove)) : body, baseHoles);
+  return subtractBaseHoleConstructionPlan(subtractCutters(body, grooves.map(realizeGridGroove)), baseHoles);
 }
 
 export function createTrayModel(params: TrayParams, captureSplitSource?: (source: FlatTrayCutSource) => void): Geom3 {
@@ -88,7 +89,7 @@ export function createTrayModel(params: TrayParams, captureSplitSource?: (source
   }
   const source = prepareGridTrayCutSource(params);
   captureSplitSource?.(source);
-  const tray = source.grooves.length ? subtract(source.body, ...source.grooves) : source.body;
+  const tray = subtractCutters(source.body, source.grooves);
   return subtractBaseHoleConstructionPlan(tray, source.baseHoles);
 }
 

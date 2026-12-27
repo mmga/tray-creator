@@ -1,5 +1,4 @@
 import {
-  booleans,
   extrusions,
   geometries,
   maths,
@@ -11,8 +10,7 @@ import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import generalizeModule from "@jscad/modeling/src/operations/modifiers/generalize";
 import type { Vec3 } from "@jscad/modeling/src/maths/types";
 import { RENDER_CONFIG } from "@/lib/config";
-import { createOffsetSlotShape } from "@/lib/model-utils";
-import { subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
+import { createOffsetSlotShape, subtractBaseHoleConstructionPlan, subtractCutters } from "@/lib/model-utils";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import {
   STORAGE_STEPPED_BODY_PART_ID,
@@ -30,7 +28,6 @@ import {
 } from "@/lib/storage-stepped-plan";
 import type { StorageSteppedParams, StorageSteppedTrayConfig } from "@/types/storage-stepped";
 
-const { subtract } = booleans;
 const { geom2, geom3, poly3 } = geometries;
 const { mat4 } = maths;
 const { measureBoundingBox, measureVolume } = measurements;
@@ -255,12 +252,8 @@ export function createStorageSteppedBodyModel(
     }
   }
 
-  const hollowed = cavityOpenings.length > 0
-    ? subtract(body, ...cavityOpenings)
-    : body;
-  const notched = fingerPulls.length > 0
-    ? subtract(hollowed, ...fingerPulls)
-    : hollowed;
+  const hollowed = subtractCutters(body, cavityOpenings);
+  const notched = subtractCutters(hollowed, fingerPulls);
   return finalizeStorageSteppedGeometry(notched);
 }
 
@@ -323,7 +316,7 @@ export function createStorageSteppedTrayModel(
     cuboid({ size: [width, depth, plan.trayThickness] }),
   );
   const grooves = createTrayGrooveCutters(tray, width, depth, plan.trayThickness);
-  const withGrooves = grooves.length > 0 ? subtract(body, ...grooves) : body;
+  const withGrooves = subtractCutters(body, grooves);
   return finalizeStorageSteppedGeometry(
     subtractBaseHoleConstructionPlan(withGrooves, baseHoles.plan),
   );

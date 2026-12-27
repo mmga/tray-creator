@@ -11,6 +11,7 @@ import type { SteppedSplitPartResult } from "@/lib/model-ports";
 import {
   createMagnetPostHoleSolid,
   subtractBaseHoles,
+  subtractCutters,
 } from "@/lib/model-utils";
 import type {
   SteppedCadBaseHoleFeature,
@@ -33,7 +34,7 @@ import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
 import generalizeModule from "@jscad/modeling/src/operations/modifiers/generalize";
 
-const { intersect, subtract, union } = booleans;
+const { intersect, union } = booleans;
 const { extrudeLinear } = extrusions;
 const { geom3 } = geometries;
 const { measureBoundingBox, measureVolume } = measurements;
@@ -698,8 +699,7 @@ function applyAdditions(body: Geom3, recipes: readonly CadSolidRecipe[]) {
 }
 
 function applyCuts(body: Geom3, recipes: readonly CadSolidRecipe[]) {
-  const solids = realizeRecipes(recipes);
-  return solids.length > 0 ? (subtract(body, ...solids) as Geom3) : body;
+  return subtractCutters(body, realizeRecipes(recipes));
 }
 
 function applyBaseCuts(body: Geom3, plan: CadBaseCutPlan) {
@@ -711,11 +711,8 @@ function applyBaseCuts(body: Geom3, plan: CadBaseCutPlan) {
       plan.fallbackSize,
     );
   }
-  if (plan.kind === "magnet-post-hole" && plan.holes.length > 0) {
-    return subtract(
-      body,
-      ...plan.holes.map(buildMagnetPostHoleSolid),
-    ) as Geom3;
+  if (plan.kind === "magnet-post-hole") {
+    return subtractCutters(body, plan.holes.map(buildMagnetPostHoleSolid));
   }
   return body;
 }

@@ -31,6 +31,7 @@ import {
   createBaseBody,
   createOffsetSlotShape,
   subtractBaseHoleConstructionPlan,
+  subtractCutters,
 } from "@/lib/model-utils";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { createStackableBoxBody } from "@/lib/stackable-box-model";
@@ -90,13 +91,14 @@ function realizeCustomTrayCuts(
   source: FlatTrayCutSource,
   bottomHollowing: CustomBottomHollowingLayout | undefined,
 ): Geom3 {
-  let tray = source.grooves.length ? subtract(source.body, ...source.grooves) : source.body;
+  let tray = subtractCutters(source.body, source.grooves);
   if (bottomHollowing?.enabled && !bottomHollowing.blocked) {
     const regions = buildHollowingRegions(bottomHollowing);
     const cutters = [
       ...realizeHollowingCutters(regions, bottomHollowing.baseThickness),
       ...(bottomHollowing.config.magnetPostHoles ? [] : realizeMagnetHoleCutters(bottomHollowing.holes)),
     ];
+    // 贯通镂空和盲孔的切深不同，保留原切序，避免薄筋附近的几何基准漂移。
     if (cutters.length > 0) tray = subtract(tray, ...cutters);
   }
   return subtractBaseHoleConstructionPlan(tray, source.baseHoles);
