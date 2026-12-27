@@ -309,6 +309,7 @@ const {
       saveSnapshot: vi.fn(),
       cancelContinuousEdit: vi.fn(),
       outlinePreview,
+      setContouredWorkingPreviewEnabled: vi.fn(),
       pauseOutlinePreview: vi.fn(),
       resumeOutlinePreview: vi.fn(),
       optimizationProposals,
@@ -959,7 +960,9 @@ describe("Home page", { timeout: 15000 }, () => {
     expect(steppedModelMock.setActiveGroup).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "开始编辑" }));
+    expect(steppedModelMock.setContouredWorkingPreviewEnabled).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole("button", { name: "结束编辑" }));
+    expect(steppedModelMock.setContouredWorkingPreviewEnabled).toHaveBeenLastCalledWith(true);
     expect(steppedModelMock.pauseOutlinePreview).toHaveBeenCalledTimes(1);
     expect(steppedModelMock.resumeOutlinePreview).toHaveBeenCalledTimes(1);
 

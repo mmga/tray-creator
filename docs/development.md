@@ -32,7 +32,9 @@
 
 在自定义阶梯模式打开 `?perf=1`，依次加载 20 与 50 槽压力样本，等待初始化后分别做 3–5 秒单选和多选拖拽。抄录状态栏 `MOVE`（指针移动）、`COLL`（碰撞分析）、`OUTL`（阶梯分组轮廓预览）的最近值、均值和峰值。换样本前清空采样，使用 `?perf=0` 关闭采样。记录设备、浏览器、显示缩放和构建方式，比较时保持环境一致。当前入口和样本见[性能采样](../src/lib/perf.ts)与[压力样本](../src/lib/stepped-perf-fixtures.ts)。
 
-直边包络的 Node 构造基准可由[性能用例](../src/lib/contoured-footprint.performance.test.ts)复跑。浏览器主线程耗时和连续拖动仍待实测。轮廓结果统一重构已收尾，历史回归见 Git 提交 `22226a0` 与 `adbf497`。
+先点选再拖动，或使用「全选凹槽」。画布拖动期间冻结阶梯外轮廓，槽位、吸附和碰撞继续更新。清空采样后，`OUTL` 应在松手且位置变化时才出现。贴合和直边样式记录分组几何构造，矩形样式记录分组预览派生。单次撤销应回到拖动前的坐标。
+
+Node 基准覆盖[轮廓构造](../src/lib/contoured-footprint.performance.test.ts)和[画布与收纳校验](../src/lib/layout-editing.performance.test.ts)。浏览器与 Node 的测量方式和结果见[大布局编辑与草稿管理](layout-and-drafts-improvements.md)。
 
 ## 底盘校准
 

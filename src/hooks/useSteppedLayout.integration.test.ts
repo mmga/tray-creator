@@ -361,6 +361,41 @@ describe("useSteppedLayout", () => {
     ]);
   });
 
+  it("画布暂停构造时只移动槽位，提交才换轮廓，取消和撤销保留原尺寸", () => {
+    randomIdFactoryMock.createId.mockReturnValueOnce("a").mockReturnValueOnce("b");
+    const { result } = renderHook(() => useSteppedLayout());
+    act(() => {
+      result.current.addSlot(25);
+      result.current.addSlot(25);
+      result.current.updateSlotPosition("b", 175, 130);
+    });
+    const committed = result.current.contouredFootprintState;
+    const original = result.current.effectiveDimensions;
+    act(() => {
+      result.current.setContouredWorkingPreviewEnabled(false);
+      result.current.updateMultipleSlotsLive([{ id: "b", x: 207, y: 130 }]);
+    });
+    expect(result.current.params.slots[1].x).toBe(207);
+    expect(result.current.workingContouredFootprintState.status).toBe("inactive");
+    expect(result.current.contouredFootprintState).toBe(committed);
+    expect(result.current.effectiveDimensions).toBe(original);
+    act(() => result.current.cancelContinuousEdit());
+    expect(result.current.params.slots[1].x).toBe(175);
+    expect(result.current.contouredFootprintState).toBe(committed);
+    act(() => {
+      result.current.setContouredWorkingPreviewEnabled(true);
+      result.current.updateMultipleSlotsLive([{ id: "b", x: 210, y: 130 }]);
+    });
+    expect(result.current.workingContouredFootprintState.status).toBe("ready");
+    expect(result.current.effectiveDimensions).toBe(original);
+    act(() => result.current.commitContinuousEdit());
+    expect(result.current.effectiveDimensions.width).toBeGreaterThan(original.width);
+    expect(result.current.contouredFootprintState).not.toBe(committed);
+    act(() => result.current.undo());
+    expect(result.current.params.slots[1].x).toBe(175);
+    expect(result.current.effectiveDimensions).toEqual(original);
+  });
+
   it("generates optimization proposals, applies them, and clears stale results", async () => {
     randomIdFactoryMock.createId
       .mockReturnValueOnce("group-2")

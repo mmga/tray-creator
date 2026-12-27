@@ -319,13 +319,8 @@ export function useSteppedLayoutController({
   }, [baseHoleFitBlockingReason, exportSTL]);
 
   const effectiveDimensions = useMemo(
-    () => calculateSteppedEffectiveDimensions(
-      params,
-      workingContouredFootprintState.status !== "inactive"
-        ? workingContouredFootprintState
-        : contouredFootprintState,
-    ),
-    [contouredFootprintState, params, workingContouredFootprintState],
+    () => calculateSteppedEffectiveDimensions(persistedParams, contouredFootprintState),
+    [contouredFootprintState, persistedParams],
   );
 
   const edit = useCallback((intent: SteppedEditIntent): SteppedEditResult => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import { measurePerf } from "@/lib/perf";
 import {
   useContouredFootprintLifecycle,
   type ActiveContouredFootprintState,
@@ -17,7 +18,7 @@ import type { SteppedLayoutParams } from "@/types/custom-tray";
 function constructSteppedState(
   input: SteppedContouredFootprintInput,
 ): ActiveContouredFootprintState<ConstructedSteppedContouredFootprints> {
-  const outcome = constructSteppedContouredFootprintsOutcome(input);
+  const outcome = measurePerf("stepped.outline", () => constructSteppedContouredFootprintsOutcome(input));
   return outcome.ok
     ? { status: "ready", value: outcome.value }
     : { status: "failed", error: outcome.error };

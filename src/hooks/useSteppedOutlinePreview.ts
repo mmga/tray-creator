@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { buildSteppedOutlinePreview } from "@/lib/stepped-outline-preview";
+import { measurePerf } from "@/lib/perf";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type {
@@ -27,6 +28,9 @@ export function useSteppedOutlinePreview(
     () => {
       void sessionEpoch;
       if (isOutlinePreviewPaused) return frozenOutlinePreview;
+      if (params.footprintStyle === "rectangular") {
+        return measurePerf("stepped.outline", () => buildSteppedOutlinePreview(params, contouredState));
+      }
       return buildSteppedOutlinePreview(params, contouredState);
     },
     // sessionEpoch 明确使 session 替换失效，即使导入内容与当前内容完全相同。
@@ -46,6 +50,7 @@ export function useSteppedOutlinePreview(
 
   const resumeOutlinePreview = useCallback(() => {
     setIsOutlinePreviewPaused(false);
+    setFrozenOutlinePreview(null);
   }, []);
 
   return {

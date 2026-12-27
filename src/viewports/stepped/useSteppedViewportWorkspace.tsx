@@ -49,14 +49,22 @@ export function useSteppedViewportWorkspace({
     resetInteractionState,
   } = interactionState;
   const persistedParams = model.persistedParams ?? model.params;
+  const editInteractionChanged = useCallback((isInteracting: boolean) => {
+    // 拖动时轮廓已冻结，只更新槽位、吸附和碰撞，避免逐帧重建隐藏的几何。
+    model.setContouredWorkingPreviewEnabled?.(rightView === "2d" && !isInteracting);
+    if (isInteracting) model.pauseOutlinePreview();
+    else model.resumeOutlinePreview();
+  }, [model, rightView]);
   const deactivate = useCallback(() => {
     model.cancelContinuousEdit();
+    editInteractionChanged(false);
     resetInteractionState();
-  }, [model, resetInteractionState]);
+  }, [editInteractionChanged, model, resetInteractionState]);
   const resetForSessionReplacement = useCallback(() => {
+    editInteractionChanged(false);
     resetInteractionState();
     setRightView("2d");
-  }, [resetInteractionState]);
+  }, [editInteractionChanged, resetInteractionState]);
 
   useEffect(() => {
     if (selectedSlotIds.length === 0) {
@@ -102,17 +110,11 @@ export function useSteppedViewportWorkspace({
           commitContinuousEdit: model.commitContinuousEdit,
           cancelContinuousEdit: model.cancelContinuousEdit,
           selectionChanged: setSelectedSlotIds,
-          editInteractionChanged: (isInteracting) => {
-            if (isInteracting) {
-              model.pauseOutlinePreview();
-            } else {
-              model.resumeOutlinePreview();
-            }
-          },
+          editInteractionChanged,
         }}
       />
     ),
-    [activeSteppedGroupId, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
+    [activeSteppedGroupId, editInteractionChanged, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
   );
 
   const viewport = useMemo(

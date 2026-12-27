@@ -53,5 +53,7 @@ describe("useSteppedViewportWorkspace", () => {
 
     expect(cancelContinuousEdit).toHaveBeenCalledTimes(1);
     expect(resetInteractionState).toHaveBeenCalledTimes(1);
+    expect(model.resumeOutlinePreview).toHaveBeenCalledOnce();
+    expect(model.setContouredWorkingPreviewEnabled).toHaveBeenLastCalledWith(true);
   });
 });
