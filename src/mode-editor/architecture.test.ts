@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const projectFile = (path: string) => resolve(process.cwd(), path);
 const readProjectFile = (path: string) =>
-  readFileSync(projectFile(path), "utf8");
+  readFileSync(projectFile(path), "utf8").replaceAll("\r\n", "\n");
 
 describe("Mode Editor 架构守卫", () => {
   it("页面只负责延迟启动，Runtime 只消费 active + perform", () => {
