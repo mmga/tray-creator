@@ -265,6 +265,26 @@ describe("Storage Stepped 参数校验", () => {
     }));
   });
 
+  it("收纳托盘按椭圆真实法向而非采样边判断间距", () => {
+    const params = createDefaultStorageSteppedParams();
+    const a = { id: "a", shape: "ellipse" as const, x: 60, y: 28, width: 40, height: 20,
+      rotation: 0, profileExponent: 2, outerOffset: 0.2 };
+    const t = Math.PI / 192;
+    const nx = Math.cos(t) / 20, ny = Math.sin(t) / 10;
+    const errors = (gap: number) => {
+      const offset = (gap + 0.4) / Math.hypot(nx, ny);
+      params.trays[0].slots = [a, { ...a, id: "b",
+        x: a.x + 40 * Math.cos(t) + offset * nx,
+        y: a.y + 20 * Math.sin(t) + offset * ny,
+      }];
+      return validateStorageSteppedParams(params).errors;
+    };
+    expect(errors(params.slotSpacing)).toEqual([]);
+    expect(errors(params.slotSpacing - 0.001)).toContainEqual(expect.objectContaining({
+      partId: "tray-1", slotIds: ["a", "b"],
+    }));
+  });
+
   it("槽位越界与间距不足分别报告到所属托盘", () => {
     const outOfBounds = createDefaultStorageSteppedParams();
     outOfBounds.trays[0] = {

@@ -1,6 +1,5 @@
 import { createSlotSpacingCheck } from "@/lib/collision";
 import type { FreeSlot } from "@/types/custom-tray";
-import { getEllipseBoundingBox } from "./canvas-slot-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 
 export interface CanvasCollisionInfo {
@@ -56,14 +55,11 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
       const profile = getFreeSlotProfileGeometry(slot);
       const broadPhaseSpacing = spacingOptions?.maxSpacing ?? spacing;
       const margin = broadPhaseSpacing / 2 + profile.outerOffset;
-      const { halfW, halfH } = getEllipseBoundingBox(
-        profile.width,
-        profile.height,
-        slot.rotation,
-        slot.shape,
-        profile.profileExponent ?? ellipseProfileExponent,
-        profile.outerOffset,
-      );
+      // 粗筛用旋转外接矩形保守包住整个槽形，采样极值可能漏掉临界欠距。
+      const angle = slot.shape === "circle" ? 0 : slot.rotation * Math.PI / 180;
+      const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+      const halfW = (profile.width * cos + profile.height * sin) / 2;
+      const halfH = (profile.width * sin + profile.height * cos) / 2;
 
       return {
         slot,

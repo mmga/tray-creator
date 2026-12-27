@@ -99,11 +99,15 @@ describe("布局定位和选区操作", () => {
     expect(screen.getByText("要求 ≥ 6 mm")).toBeInTheDocument();
   });
 
-  it("含椭圆时明确显示包围盒间距，不把它当作曲线净距", () => {
-    const { svg } = setup([circle("a", 45, 50), {
-      ...circle("b", 100, 70), shape: "ellipse", height: 12, rotation: 32,
-    }]);
+  it("混合选区显示轮廓净距，重叠时不显示虚假的负距离", () => {
+    const a = circle("a", 45, 50);
+    const b = { ...circle("b", 75, 50), shape: "ellipse" as const, height: 12, rotation: 90 };
+    const { svg, replace } = setup([a, b]);
     fireEvent.keyDown(svg, { key: "a", ctrlKey: true });
+    expect(screen.getByText("轮廓净距 13.8 mm")).toBeInTheDocument();
+    replace([a, { ...b, x: 50 }]);
+    expect(screen.getByText("槽位轮廓重叠")).toBeInTheDocument();
+    replace([a, { ...b, profileExponent: 1 }]);
     expect(screen.getByText(/包围盒间距/)).toBeInTheDocument();
   });
 });

@@ -17,8 +17,14 @@ function measure(label: string, run: () => unknown) {
   console.info(`${label}，每次中位耗时 ${samples[3].toFixed(3)} ms`);
 }
 
-it.each(STEPPED_PERF_FIXTURE_SIZES)("%i 槽拖动时计算吸附、碰撞和有效底板", count => {
-  const { slots, spacing, trayWidth, trayDepth } = buildSteppedPerfFixture(count);
+it.each([
+  ...STEPPED_PERF_FIXTURE_SIZES.map(count => ({ count, mixed: false })),
+  { count: 50 as const, mixed: true },
+])("$count 槽拖动时计算吸附、碰撞和有效底板，含椭圆 $mixed", ({ count, mixed }) => {
+  const { slots: original, spacing, trayWidth, trayDepth } = buildSteppedPerfFixture(count);
+  const slots = mixed ? original.map((slot, i) => i % 2 ? slot : {
+    ...slot, shape: "ellipse" as const, width: 36, height: 18, rotation: i * 13, profileExponent: 2.6,
+  }) : original;
   const [first] = slots;
   const dragOrigins = new Map([[first.id, first]]);
   const run = () => {
@@ -36,7 +42,7 @@ it.each(STEPPED_PERF_FIXTURE_SIZES)("%i 槽拖动时计算吸附、碰撞和有�
   const { collisions, bounds } = run();
   expect(collisions.collisionMap.size).toBe(count);
   expect(bounds.width).toBeGreaterThan(0);
-  measure(`${count} 槽拖动计算`, run);
+  measure(`${count} ${mixed ? "混合" : "圆"}槽拖动计算`, run);
 });
 
 it("收纳托盘交错布局的完整参数校验", () => {

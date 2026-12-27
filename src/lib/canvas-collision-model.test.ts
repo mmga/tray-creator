@@ -2,6 +2,40 @@ import { describe, expect, it } from "vitest";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
 
 describe("canvas collision model", () => {
+  it.each([2, 2.6, 4])("旋转超椭圆按真实切点检测 0.001 mm 欠距，指数 %s", profileExponent => {
+    const first = {
+      id: "a", x: 60, y: 40, shape: "ellipse" as const,
+      width: 40, height: 20, rotation: 17, outerOffset: 0.2, profileExponent,
+    };
+    // 在相邻两个旧采样点的正中取切点，沿该点的单位外法线放第二个槽。
+    const t = Math.PI / 12, angle = first.rotation * Math.PI / 180;
+    const x = 20 * Math.cos(t) ** (2 / profileExponent);
+    const y = 10 * Math.sin(t) ** (2 / profileExponent);
+    const nx = (x / 20) ** (profileExponent - 1) / 20;
+    const ny = (y / 10) ** (profileExponent - 1) / 10;
+    const probe = (gap: number) => {
+      const dx = 2 * x + (gap + 0.4) * nx / Math.hypot(nx, ny);
+      const dy = 2 * y + (gap + 0.4) * ny / Math.hypot(nx, ny);
+      const second = { ...first, id: "b",
+        x: first.x + dx * Math.cos(angle) - dy * Math.sin(angle),
+        y: first.y + dx * Math.sin(angle) + dy * Math.cos(angle),
+      };
+      return buildCanvasCollisionState([first, second], 5).collisionErrorCount;
+    };
+    expect(probe(5)).toBe(0);
+    expect(probe(4.999)).toBe(1);
+  });
+
+  it("外扩为零的旋转长椭圆轴向极值落在采样点之间时不会漏掉冲突", () => {
+    const a = { id: "a", x: 0, y: 0, shape: "ellipse" as const,
+      width: 60, height: 20, rotation: 27, profileExponent: 2, outerOffset: 0 };
+    const angle = a.rotation * Math.PI / 180;
+    const half = Math.hypot(30 * Math.cos(angle), 10 * Math.sin(angle));
+    const y = (30 ** 2 - 10 ** 2) * Math.sin(angle) * Math.cos(angle) / half;
+    const b = { ...a, x: 2 * half + 3 - 0.001, y: 2 * y, id: "b" };
+    expect(buildCanvasCollisionState([a, b], 3).collisionErrorCount).toBe(1);
+  });
+
   it("按圆槽成品快照识别斜向欠距，允许恰好相切", () => {
     const first = {
       id: "a", x: 0, y: 0, shape: "circle" as const,

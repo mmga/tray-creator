@@ -40,8 +40,80 @@ export function getCircleSlotGap(a: CollisionSlot, b: CollisionSlot): number | n
   return Math.hypot(a.x - b.x, a.y - b.y) - diameterSum / 2;
 }
 
+const GAP_EPSILON = 1e-6;
+
+function convexProfile(slot: CollisionSlot) {
+  const profile = getFreeSlotProfileGeometry(slot);
+  if (slot.shape === "circle") return { radius: profile.width / 2, ellipse: null };
+  const p = profile.profileExponent;
+  if (!p || p <= 1 || profile.outerOffset < 0) return null;
+  const angle = slot.rotation * Math.PI / 180;
+  return {
+    radius: profile.outerOffset,
+    ellipse: {
+      rx: profile.width / 2, ry: profile.height / 2, cos: Math.cos(angle), sin: Math.sin(angle),
+      power: 1 / (p - 1),
+    },
+  };
+}
+
+type ConvexProfile = NonNullable<ReturnType<typeof convexProfile>>;
+
+/** 求凸槽之间的正净距。负值只表示相交，指定阈值时判定充分即可停止。 */
+function projectedGap(dx: number, dy: number, a: ConvexProfile, b: ConvexProfile, threshold?: number) {
+  const margin = a.radius + b.radius;
+  const ellipses = [a.ellipse, b.ellipse];
+  let angle = Math.atan2(dy, dx);
+  let halfArc = Math.PI / 2;
+  let best = -Infinity;
+  for (let i = 0; i < 40; i++) {
+    const nx = Math.cos(angle), ny = Math.sin(angle);
+    let x = dx, y = dy;
+    for (const ellipse of ellipses) {
+      if (!ellipse) continue;
+      // 超椭圆的支撑点。先按较大的投影归一化，避免指数接近 1 时溢出。
+      const { rx, ry, cos, sin, power } = ellipse;
+      const u = rx * (cos * nx + sin * ny);
+      const v = ry * (cos * ny - sin * nx);
+      const scale = Math.max(Math.abs(u), Math.abs(v));
+      const ax = Math.abs(u) / scale, ay = Math.abs(v) / scale;
+      const norm = (ax ** (power + 1) + ay ** (power + 1)) ** (power / (power + 1));
+      const sx = rx * Math.sign(u) * ax ** power / norm;
+      const sy = ry * Math.sign(v) * ay ** power / norm;
+      x -= cos * sx - sin * sy;
+      y -= sin * sx + cos * sy;
+    }
+    const normal = x * nx + y * ny;
+    const tangent = y * nx - x * ny;
+    best = Math.max(best, normal - margin);
+    if (threshold !== undefined && best >= threshold) break;
+    // 切点间向量在任一方向的投影都是该方向间隔的上界。
+    const upper = (normal >= 0 ? Math.hypot(x, y)
+      : normal * Math.cos(halfArc) + Math.abs(tangent) * Math.sin(halfArc)) - margin;
+    if (upper < (threshold ?? -GAP_EPSILON) || upper - best < 1e-9) break;
+    // 与切向分量反向的半区不可能得到更大的正间隔。
+    halfArc /= 2;
+    angle += tangent > 0 ? halfArc : -halfArc;
+  }
+  return best;
+}
+
+export function getSlotClearance(a: CollisionSlot, b: CollisionSlot) {
+  const circleGap = getCircleSlotGap(a, b);
+  if (circleGap !== null) return circleGap;
+  const left = convexProfile(a), right = convexProfile(b);
+  if (!left || !right) return null;
+  const gap = projectedGap(b.x - a.x, b.y - a.y, left, right);
+  return gap < -GAP_EPSILON ? "overlap" : Math.max(0, gap);
+}
+
 /** 同一次检测内复用外扩轮廓，镜像副本与原槽即使共用来源 ID 也各自采样。 */
 export function createSlotSpacingCheck(steps = 12, ellipseProfileExponent?: number) {
+  const profiles = new Map<CollisionSlot, ConvexProfile | null>();
+  function profileOf(slot: CollisionSlot) {
+    if (!profiles.has(slot)) profiles.set(slot, convexProfile(slot));
+    return profiles.get(slot);
+  }
   const cache = new Map<CollisionSlot, { spacing: number; points: Point[] }>();
   function expanded(slot: CollisionSlot, spacing: number) {
     const cached = cache.get(slot);
@@ -57,7 +129,10 @@ export function createSlotSpacingCheck(steps = 12, ellipseProfileExponent?: numb
   }
   return (a: CollisionSlot, b: CollisionSlot, spacing: number) => {
     const gap = getCircleSlotGap(a, b);
-    if (gap !== null) return gap < spacing - 1e-6;
+    const threshold = spacing - GAP_EPSILON;
+    if (gap !== null) return gap < threshold;
+    const left = profileOf(a), right = profileOf(b);
+    if (left && right) return projectedGap(b.x - a.x, b.y - a.y, left, right, threshold) < threshold;
     return polygonsIntersect(expanded(a, spacing), expanded(b, spacing));
   };
 }

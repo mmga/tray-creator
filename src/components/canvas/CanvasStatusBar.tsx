@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { FreeSlot } from "@/types/custom-tray";
 import { getSlotBounds } from "@/lib/canvas-slot-geometry";
-import { getCircleSlotGap } from "@/lib/collision";
+import { getSlotClearance } from "@/lib/collision";
 import {
     getPerfMetricsSnapshot,
     subscribePerfMetrics,
@@ -37,11 +37,12 @@ function getTwoSlotBoundaryDistance(slots: FreeSlot[]) {
     const second = getSlotBounds(b);
     const gapX = Math.max(0, Math.abs(a.x - b.x) - first.halfW - second.halfW);
     const gapY = Math.max(0, Math.abs(a.y - b.y) - first.halfH - second.halfH);
-    const circleGap = getCircleSlotGap(a, b);
+    const clearance = getSlotClearance(a, b);
     return {
         gapX, gapY,
-        distance: circleGap ?? Math.hypot(gapX, gapY),
-        label: circleGap === null ? "包围盒间距" : "圆槽净距",
+        distance: clearance ?? Math.hypot(gapX, gapY),
+        label: clearance === null ? "包围盒间距"
+            : a.shape === "circle" && b.shape === "circle" ? "圆槽净距" : "轮廓净距",
     };
 }
 
@@ -101,7 +102,9 @@ export function CanvasStatusBar({
                 )}
                 {boundaryDistance && (
                     <span className="flex flex-wrap gap-x-2 rounded-sm bg-[#12110e]/90 px-1 text-orange-300">
-                        <span>{boundaryDistance.label} {Number(boundaryDistance.distance.toFixed(3))} mm</span>
+                        <span>{typeof boundaryDistance.distance === "number"
+                            ? `${boundaryDistance.label} ${Number(boundaryDistance.distance.toFixed(3))} mm`
+                            : "槽位轮廓重叠"}</span>
                         <span>要求 ≥ {Number(requiredSpacing.toFixed(3))} mm</span>
                         <span className="hidden sm:inline">投影 X:{boundaryDistance.gapX.toFixed(1)} Y:{boundaryDistance.gapY.toFixed(1)}</span>
                     </span>
