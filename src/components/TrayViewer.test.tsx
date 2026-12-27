@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import TrayViewer from "@/components/TrayViewer";
+import StorageSteppedViewer from "@/components/StorageSteppedViewer";
 
 const {
   useThreeState,
@@ -29,7 +30,7 @@ const {
   };
 
   return {
-    useThreeState: { camera, controls, gl },
+    useThreeState: { camera, controls, gl, invalidate: vi.fn() },
     orbitControlsPropsSpy: vi.fn(),
     canvasRenderSpy: vi.fn(),
     canvasCreatedGlSpy: gl,
@@ -44,11 +45,13 @@ vi.mock("@react-three/fiber", async () => {
     Canvas({
       children,
       onCreated,
+      frameloop,
     }: {
       children: React.ReactNode;
       onCreated?: (state: { gl: typeof canvasCreatedGlSpy }) => void;
+      frameloop?: string;
     }) {
-      canvasRenderSpy();
+      canvasRenderSpy(frameloop);
       ReactModule.useEffect(() => {
         onCreated?.({ gl: canvasCreatedGlSpy });
       }, [onCreated]);
@@ -76,6 +79,7 @@ function createGeometry() {
 
 describe("TrayViewer", { timeout: 15000 }, () => {
   beforeEach(() => {
+    useThreeState.invalidate.mockReset();
     useThreeState.camera.position.set.mockReset();
     useThreeState.controls.target.copy.mockReset();
     useThreeState.controls.update.mockReset();
@@ -101,7 +105,8 @@ describe("TrayViewer", { timeout: 15000 }, () => {
         onRegenerate={onRegenerate}
       />,
     );
-    expect(container.firstElementChild).toHaveClass("min-h-0", "md:min-h-[400px]");
+    expect(container.firstElementChild).toHaveClass("h-full", "min-h-0");
+    expect(container.firstElementChild).not.toHaveClass("md:min-h-[400px]");
 
     fireEvent.click(screen.getByText("FORGE VIEW"));
     expect(onRegenerate).not.toHaveBeenCalled();
@@ -194,7 +199,7 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     vi.useRealTimers();
   });
 
-  it("fits the camera and wires context listeners when geometry is available", () => {
+  it("模型就绪后按需绘制，定位相机并监听 WebGL 上下文", () => {
     render(
       <TrayViewer
         geometry={createGeometry()}
@@ -205,6 +210,7 @@ describe("TrayViewer", { timeout: 15000 }, () => {
 
     expect(screen.getByTestId("mock-canvas")).toBeInTheDocument();
     expect(screen.getByTestId("orbit-controls")).toBeInTheDocument();
+    expect(canvasRenderSpy).toHaveBeenCalledWith("demand");
     expect(useThreeState.camera.position.set).toHaveBeenCalledTimes(1);
     expect(useThreeState.controls.target.copy).toHaveBeenCalledTimes(1);
     expect(useThreeState.controls.update).toHaveBeenCalledTimes(1);
@@ -299,7 +305,7 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     expect(useThreeState.camera.position.set).toHaveBeenCalledTimes(2);
   });
 
-  it("prevents default on context loss and removes listeners on unmount", () => {
+  it("丢失上下文后允许恢复，恢复时唤醒按需绘制，卸载后移除监听", () => {
     const { unmount } = render(
       <TrayViewer
         geometry={createGeometry()}
@@ -324,6 +330,11 @@ describe("TrayViewer", { timeout: 15000 }, () => {
 
     lostHandler?.({ preventDefault } as unknown as Event);
     expect(preventDefault).toHaveBeenCalledTimes(1);
+    useThreeState.invalidate.mockClear();
+    canvasCreatedGlSpy.setClearColor.mockClear();
+    restoredHandler?.();
+    expect(canvasCreatedGlSpy.setClearColor).toHaveBeenCalledWith("#3d3b38");
+    expect(useThreeState.invalidate).toHaveBeenCalledTimes(1);
 
     unmount();
 
@@ -337,7 +348,29 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     );
   });
 
-  it("releases derived edge geometry on unmount", () => {
+  it("收纳托盘按需绘制，提起和单件预览时分别根据装配坐标和原点定位", () => {
+    const props = {
+      parts: [{
+        partId: "tray-1", label: "第一阶", kind: "tray" as const, stepIndex: 0,
+        threeGeometry: createGeometry(), assemblyOffset: [2, 3, 4] as [number, number, number],
+        color: "#abc", volume: 6000, stale: false, blockingReason: null,
+      }],
+      viewMode: "assembly" as const, selectedPartId: "tray-1", liftedStepIndex: null,
+      onLiftChange: vi.fn(), onViewModeChange: vi.fn(), onSelectPart: vi.fn(),
+      isStale: false, isGenerating: false, onGenerate: vi.fn(), missingPartLabels: [],
+    };
+    const { rerender } = render(<StorageSteppedViewer {...props} />);
+    expect(canvasRenderSpy).toHaveBeenCalledWith("demand");
+    expect(orbitControlsPropsSpy).toHaveBeenCalledWith(expect.objectContaining({ maxDistance: 1200 }));
+    const focus = useThreeState.controls.target.copy;
+    expect(focus).toHaveBeenLastCalledWith(new THREE.Vector3(2, 4, -3));
+    rerender(<StorageSteppedViewer {...props} liftedStepIndex={0} />);
+    expect(focus).toHaveBeenLastCalledWith(new THREE.Vector3(2, 44, -3));
+    rerender(<StorageSteppedViewer {...props} viewMode="single" />);
+    expect(focus).toHaveBeenLastCalledWith(new THREE.Vector3());
+  });
+
+  it("卸载后释放派生的描边几何", () => {
     const disposeSpy = vi.spyOn(THREE.EdgesGeometry.prototype, "dispose");
     const { unmount } = render(
       <TrayViewer geometry={createGeometry()} />,

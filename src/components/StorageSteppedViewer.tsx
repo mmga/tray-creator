@@ -1,17 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { useCallback, useMemo } from "react";
 import { Boxes, Layers, Loader2 } from "lucide-react";
-import * as THREE from "three";
-import { RENDER_CONFIG } from "@/lib/config";
+import { ModelPreviewCanvas, type PreviewPart } from "@/components/ModelPreviewCanvas";
 import type { StorageSteppedViewPart } from "@/hooks/useStorageStepped";
 
-const MODEL_ROTATION = new THREE.Euler(-Math.PI / 2, 0, 0);
-const MODEL_ROTATION_MATRIX = new THREE.Matrix4().makeRotationFromEuler(
-  MODEL_ROTATION,
-);
 const LIFT_HEIGHT = 40;
 
 interface StorageSteppedViewerProps {
@@ -36,82 +29,6 @@ function modelOffsetToWorld(
   return [offset[0], offset[2] + lift, -offset[1]];
 }
 
-function PartMesh({
-  geometry,
-  color,
-  position,
-}: {
-  geometry: THREE.BufferGeometry;
-  color: string;
-  position: [number, number, number];
-}) {
-  const edgesGeometry = useMemo(
-    () => new THREE.EdgesGeometry(geometry, RENDER_CONFIG.edgeThreshold),
-    [geometry],
-  );
-  useEffect(() => () => edgesGeometry.dispose(), [edgesGeometry]);
-
-  return (
-    <group rotation={MODEL_ROTATION} position={position}>
-      <mesh geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial
-          color={color}
-          metalness={0.15}
-          roughness={0.75}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <lineSegments geometry={edgesGeometry}>
-        <lineBasicMaterial color="#3a342b" transparent opacity={0.75} />
-      </lineSegments>
-    </group>
-  );
-}
-
-function CameraAutoFit({
-  items,
-}: {
-  items: { geometry: THREE.BufferGeometry; position: [number, number, number] }[];
-}) {
-  const { camera, controls } = useThree();
-  const fittedRef = useRef(false);
-
-  useEffect(() => {
-    if (fittedRef.current) return;
-    const sceneBox = new THREE.Box3();
-    for (const item of items) {
-      if (!item.geometry.boundingBox) item.geometry.computeBoundingBox();
-      const box = item.geometry.boundingBox;
-      if (!box) continue;
-      sceneBox.union(
-        box
-          .clone()
-          .applyMatrix4(MODEL_ROTATION_MATRIX)
-          .translate(new THREE.Vector3(...item.position)),
-      );
-    }
-    if (sceneBox.isEmpty()) return;
-    const sphere = sceneBox.getBoundingSphere(new THREE.Sphere());
-    const fov = (camera as THREE.PerspectiveCamera).fov;
-    const distance = (sphere.radius / Math.sin((fov * Math.PI) / 360)) * 0.85;
-    const angle = Math.PI / 4;
-    camera.position.set(
-      sphere.center.x + distance * Math.cos(angle),
-      sphere.center.y + distance * Math.sin(angle),
-      sphere.center.z + distance * Math.cos(angle),
-    );
-    if (controls) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const orbit = controls as any;
-      orbit.target.copy(sphere.center);
-      orbit.update();
-    }
-    fittedRef.current = true;
-  }, [items, camera, controls]);
-
-  return null;
-}
-
 export default function StorageSteppedViewer({
   parts,
   viewMode,
@@ -133,41 +50,20 @@ export default function StorageSteppedViewer({
   const selectedTrayLifted =
     selectedTrayStep !== null && liftedStepIndex === selectedTrayStep;
 
-  const visibleParts = useMemo(() => {
-    if (viewMode === "single") {
-      return selectedPart ? [selectedPart] : [];
-    }
-    return parts;
-  }, [parts, selectedPart, viewMode]);
-
-  const fitItems = useMemo(
-    () =>
-      visibleParts.map((part) => {
-        if (viewMode === "single") {
-          return {
-            geometry: part.threeGeometry,
-            position: [0, 0, 0] as [number, number, number],
-          };
-        }
-        const lift =
-          liftedStepIndex !== null && part.stepIndex === liftedStepIndex
-            ? LIFT_HEIGHT
-            : 0;
-        return {
-          geometry: part.threeGeometry,
-          position: modelOffsetToWorld(part.assemblyOffset, lift),
-        };
-      }),
-    [liftedStepIndex, viewMode, visibleParts],
-  );
-
-  const fitKey = useMemo(
-    () =>
-      `${viewMode}-${visibleParts
-        .map((part) => `${part.partId}:${part.threeGeometry.uuid}`)
-        .join("-")}-${liftedStepIndex ?? "none"}`,
-    [liftedStepIndex, viewMode, visibleParts],
-  );
+  const visibleParts = useMemo<PreviewPart[]>(() => {
+    const visible = viewMode === "assembly" ? parts : selectedPart ? [selectedPart] : [];
+    return visible.map((part) => ({
+      id: part.partId,
+      color: part.color,
+      geometry: part.threeGeometry,
+      position: viewMode === "single"
+        ? [0, 0, 0]
+        : modelOffsetToWorld(
+            part.assemblyOffset,
+            liftedStepIndex !== null && part.stepIndex === liftedStepIndex ? LIFT_HEIGHT : 0,
+          ),
+    }));
+  }, [parts, selectedPart, viewMode, liftedStepIndex]);
 
   const noParts = visibleParts.length === 0;
   const selectedBlocking = selectedPart?.blockingReason ?? null;
@@ -319,59 +215,11 @@ export default function StorageSteppedViewer({
         ) : null}
       </div>
 
-      <Canvas
-        camera={{
-          position: RENDER_CONFIG.camera.position as [number, number, number],
-          fov: RENDER_CONFIG.camera.fov,
-          near: 0.1,
-          far: 3000,
-        }}
-        gl={{
-          antialias: true,
-          alpha: false,
-          powerPreference: "default",
-          failIfMajorPerformanceCaveat: false,
-        }}
-        onCreated={({ gl }) => {
-          gl.setClearColor(new THREE.Color("#3d3b38"));
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.2;
-        }}
-      >
-        <ambientLight intensity={0.28} color="#ffeecc" />
-        <directionalLight position={[40, 120, 60]} intensity={1.5} color="#fff8f0" castShadow />
-        <directionalLight position={[-60, 60, 20]} intensity={0.6} color="#ffeedd" />
-        <directionalLight position={[0, -20, 80]} intensity={0.35} color="#ffe8cc" />
-        <directionalLight position={[-20, 20, -60]} intensity={0.2} color="#ccddff" />
-
-        {visibleParts.length > 0 ? (
-          <>
-            {visibleParts.map((part, index) => (
-              <PartMesh
-                key={part.partId}
-                geometry={part.threeGeometry}
-                color={part.color}
-                position={fitItems[index].position}
-              />
-            ))}
-            <CameraAutoFit key={fitKey} items={fitItems} />
-          </>
-        ) : null}
-
-        <OrbitControls
-          makeDefault
-          enableDamping
-          dampingFactor={0.1}
-          mouseButtons={{
-            LEFT: THREE.MOUSE.ROTATE,
-            MIDDLE: THREE.MOUSE.PAN,
-            RIGHT: THREE.MOUSE.PAN,
-          }}
-          minDistance={10}
-          maxDistance={1200}
-          maxPolarAngle={Math.PI / 1.5}
-        />
-      </Canvas>
+      <ModelPreviewCanvas
+        parts={visibleParts}
+        viewKey={`${viewMode}-${liftedStepIndex ?? "none"}`}
+        storage
+      />
 
       {noParts && !isGenerating ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">

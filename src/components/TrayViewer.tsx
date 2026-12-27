@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useEffect, useCallback, useMemo, useState } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { useEffect, useMemo, useState } from "react";
 import { Layers, Loader2 } from "lucide-react";
-import * as THREE from "three";
-import { RENDER_CONFIG, VIEW_PALETTE } from "@/lib/config";
+import type * as THREE from "three";
+import { VIEW_PALETTE } from "@/lib/config";
+import { ModelPreviewCanvas, type PreviewPart } from "@/components/ModelPreviewCanvas";
 
 export interface TrayViewerSplitPart {
   index: number;
@@ -31,56 +30,6 @@ interface TrayViewerProps {
 // 拆件预览零件配色与阶梯模式分组色共用同一调色板，保持视图颜色一致
 const SPLIT_PART_COLORS = VIEW_PALETTE;
 
-const MODEL_ROTATION = new THREE.Euler(-Math.PI / 2, 0, 0);
-const MODEL_ROTATION_MATRIX = new THREE.Matrix4().makeRotationFromEuler(
-  MODEL_ROTATION,
-);
-
-function TrayMesh({
-  geometry,
-  color = RENDER_CONFIG.modelColor,
-  position = [0, 0, 0],
-}: {
-  geometry: THREE.BufferGeometry;
-  color?: string;
-  position?: [number, number, number];
-}) {
-  const meshRef = useRef<THREE.Mesh>(null);
-
-  const edgesGeometry = useMemo(() => {
-    return new THREE.EdgesGeometry(geometry, RENDER_CONFIG.edgeThreshold);
-  }, [geometry]);
-
-  useEffect(
-    () => () => {
-      edgesGeometry.dispose();
-    },
-    [edgesGeometry],
-  );
-
-  useEffect(() => {
-    if (meshRef.current && geometry) {
-      meshRef.current.geometry = geometry;
-    }
-  }, [geometry]);
-
-  return (
-    <group rotation={MODEL_ROTATION} position={position}>
-      <mesh ref={meshRef} geometry={geometry} castShadow receiveShadow>
-        <meshStandardMaterial
-          color={color}
-          metalness={0.15}
-          roughness={0.75}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <lineSegments geometry={edgesGeometry}>
-        <lineBasicMaterial color="#3a342b" transparent opacity={0.75} />
-      </lineSegments>
-    </group>
-  );
-}
-
 function getSplitPartOffset(
   index: number,
   count: number,
@@ -89,99 +38,6 @@ function getSplitPartOffset(
   if (count <= 1) return [0, 0, 0];
   const centeredIndex = index - (count - 1) / 2;
   return [0, centeredIndex * explosionDistance, 0];
-}
-
-/**
- * 几何体变化时自动调整摄像机距离，保证模型完整可见
- */
-function CameraAutoFit({
-  items,
-  minimumDistance = 0,
-}: {
-  items: { geometry: THREE.BufferGeometry; offset?: [number, number, number] }[];
-  minimumDistance?: number;
-}) {
-  const { camera, controls } = useThree();
-  const hasFittedRef = useRef(false);
-
-  useEffect(() => {
-    if (hasFittedRef.current) return;
-
-    const sceneBox = new THREE.Box3();
-    for (const item of items) {
-      if (!item.geometry.boundingBox) item.geometry.computeBoundingBox();
-      const box = item.geometry.boundingBox;
-      if (!box) continue;
-      const offset = item.offset ?? [0, 0, 0];
-      sceneBox.union(
-        box
-          .clone()
-          .applyMatrix4(MODEL_ROTATION_MATRIX)
-          .translate(new THREE.Vector3(offset[0], offset[1], offset[2])),
-      );
-    }
-
-    if (sceneBox.isEmpty()) return;
-
-    const sphere = sceneBox.getBoundingSphere(new THREE.Sphere());
-
-    const fov = (camera as THREE.PerspectiveCamera).fov;
-    const fovRad = (fov * Math.PI) / 180;
-    const center = sphere.center;
-    const distance = Math.max(
-      (sphere.radius / Math.sin(fovRad / 2)) * 0.8,
-      minimumDistance,
-    );
-
-    // 从 45° 仰角观察
-    const angle = Math.PI / 4;
-    camera.position.set(
-      center.x + distance * Math.cos(angle),
-      center.y + distance * Math.sin(angle),
-      center.z + distance * Math.cos(angle),
-    );
-
-    if (controls) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (controls as any).target.copy(center);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (controls as any).update();
-    }
-
-    hasFittedRef.current = true;
-  }, [items, minimumDistance, camera, controls]);
-
-  return null;
-}
-
-/**
- * 监听 WebGL context lost / restored 事件，自动恢复
- */
-function ContextLostHandler() {
-  const { gl } = useThree();
-
-  const handleContextLost = useCallback(
-    (event: Event) => {
-      event.preventDefault();
-    },
-    []
-  );
-
-  const handleContextRestored = useCallback(() => {
-    // 恢复后无需额外操作，R3F 会自动重建渲染管线
-  }, []);
-
-  useEffect(() => {
-    const canvas = gl.domElement;
-    canvas.addEventListener("webglcontextlost", handleContextLost);
-    canvas.addEventListener("webglcontextrestored", handleContextRestored);
-    return () => {
-      canvas.removeEventListener("webglcontextlost", handleContextLost);
-      canvas.removeEventListener("webglcontextrestored", handleContextRestored);
-    };
-  }, [gl, handleContextLost, handleContextRestored]);
-
-  return null;
 }
 
 function ViewerLoadingBar({ kind }: { kind: "model" | "split" }) {
@@ -248,21 +104,20 @@ export default function TrayViewer({
   const canShowSplitPreview = Boolean(splitParts && splitParts.length > 0);
   const hasSplitMode = Boolean(onGenerateSplitPreview || canShowSplitPreview);
   const showSplitPreview = viewerMode === "split" && canShowSplitPreview;
-  const visibleParts = useMemo(() => {
-    if (!splitParts) return [];
+  const parts = useMemo<PreviewPart[]>(() => {
+    if (!showSplitPreview || !splitParts) return geometry ? [{ id: "solid", geometry }] : [];
     const focused = manualSplitControls && splitParts.some((part) => part.label === focusedPart);
     return splitParts.flatMap((part, index) => !focused || part.label === focusedPart ? [{
-      part, index,
-      offset: getSplitPartOffset(index, splitParts.length, focused ? 0 : explosionDistance),
+      id: `${part.index}-${part.label}`,
+      geometry: part.threeGeometry,
+      color: SPLIT_PART_COLORS[index % SPLIT_PART_COLORS.length],
+      position: getSplitPartOffset(index, splitParts.length, focused ? 0 : explosionDistance),
     }] : []);
-  }, [splitParts, manualSplitControls, focusedPart, explosionDistance]);
-  const splitFitItems = useMemo(() => visibleParts.map(({ part, offset }) => ({
-    geometry: part.threeGeometry, offset,
-  })), [visibleParts]);
+  }, [showSplitPreview, splitParts, geometry, manualSplitControls, focusedPart, explosionDistance]);
 
   return (
     <div
-      className="relative w-full h-full min-h-0 overflow-hidden forged-viewport md:min-h-[400px]"
+      className="relative w-full h-full min-h-0 overflow-hidden forged-viewport"
       style={{ backgroundColor: '#3d3b38' }}
     >
       {/* Loading bar */}
@@ -399,82 +254,11 @@ export default function TrayViewer({
         </div>
       ) : null}
 
-      <Canvas
-        camera={{
-          position: RENDER_CONFIG.camera.position as [number, number, number],
-          fov: RENDER_CONFIG.camera.fov,
-          near: 0.1,
-          far: 2000
-        }}
-        gl={{
-          antialias: true,
-          alpha: false,
-          powerPreference: "default",
-          failIfMajorPerformanceCaveat: false,
-        }}
-        onCreated={({ gl }) => {
-          gl.setClearColor(new THREE.Color("#3d3b38"));
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.2;
-        }}
-      >
-        <ContextLostHandler />
-
-        {/* 灯光 — 调整为凹槽清晰可见 */}
-        {/* 环境光适当降低，让阴影更明显 */}
-        <ambientLight intensity={0.25} color="#ffeecc" />
-        {/* 主光：斜上方强光，打出凹槽内部阴影 */}
-        <directionalLight position={[40, 120, 60]} intensity={1.5} color="#fff8f0" castShadow />
-        {/* 侧补光：左侧，增加凹槽内壁的层次感 */}
-        <directionalLight position={[-60, 60, 20]} intensity={0.6} color="#ffeedd" />
-        {/* 前下补光：从前下方打亮，防止整体过暗 */}
-        <directionalLight position={[0, -20, 80]} intensity={0.4} color="#ffe8cc" />
-        {/* 背光：让托盘背面轮廓可见 */}
-        <directionalLight position={[-20, 20, -60]} intensity={0.2} color="#ccddff" />
-
-        {/* 托盘模型 */}
-        {showSplitPreview ? (
-          <>
-            {visibleParts.map(({ part, index, offset }) => (
-              <TrayMesh
-                key={`${part.index}-${part.label}`}
-                geometry={part.threeGeometry}
-                color={SPLIT_PART_COLORS[index % SPLIT_PART_COLORS.length]}
-                position={offset}
-              />
-            ))}
-            <CameraAutoFit
-              key={`split-${visibleParts.map(({ part }) => part.threeGeometry.uuid).join("-")}`}
-              items={splitFitItems}
-              minimumDistance={minimumCameraDistance}
-            />
-          </>
-        ) : geometry ? (
-          <>
-            <TrayMesh geometry={geometry} />
-            <CameraAutoFit
-              key={`solid-${geometry.uuid}`}
-              items={[{ geometry }]}
-              minimumDistance={minimumCameraDistance}
-            />
-          </>
-        ) : null}
-
-        {/* 交互控制 */}
-        <OrbitControls
-          makeDefault
-          enableDamping
-          dampingFactor={0.1}
-          mouseButtons={{
-            LEFT: THREE.MOUSE.ROTATE,
-            MIDDLE: THREE.MOUSE.PAN,
-            RIGHT: THREE.MOUSE.PAN,
-          }}
-          minDistance={10}
-          maxDistance={900}
-          maxPolarAngle={Math.PI / 1.5}
-        />
-      </Canvas>
+      <ModelPreviewCanvas
+        parts={parts}
+        viewKey={showSplitPreview ? "split" : "solid"}
+        minimumDistance={minimumCameraDistance}
+      />
     </div>
   );
 }
