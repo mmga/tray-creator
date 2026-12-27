@@ -92,7 +92,7 @@ export function useTrayModel(): UseTrayModelReturn {
     generatePreview: async (snapshot) =>
       generateGridPreview(snapshot.params, trayWorkerService!),
     exportModel: async (snapshot, geometry) => {
-      await exportGridModelFiles(
+      return exportGridModelFiles(
         snapshot,
         geometry,
         trayWorkerService!,

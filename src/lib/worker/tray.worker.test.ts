@@ -348,20 +348,23 @@ describe("tray worker", () => {
 
   it("serializes STL exports into a blob response", async () => {
     const workerSelf = await loadWorkerModule();
-    serialize.mockReturnValue([new Uint8Array([1, 2, 3])]);
+    const { primitives } = await import("@jscad/modeling");
+    const serializer = await vi.importActual<typeof import("@jscad/stl-serializer")>("@jscad/stl-serializer");
+    const geometry = primitives.cuboid();
+    serialize.mockReturnValue(serializer.default.serialize({ binary: true }, geometry));
 
     await workerSelf.onmessage?.({
       data: {
         type: "EXPORT_STL",
         requestId: "req-export",
-        geometry: { id: "geom" },
+        geometry,
         filename: "tray.stl",
       },
     } as MessageEvent);
 
     expect(serialize).toHaveBeenCalledWith(
       { binary: true },
-      { id: "geom" },
+      geometry,
     );
     expect(workerSelf.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -371,6 +374,14 @@ describe("tray worker", () => {
         blob: expect.any(Blob),
       }),
     );
+
+    serialize.mockReturnValue([new ArrayBuffer(84)]);
+    await workerSelf.onmessage?.({
+      data: { type: "EXPORT_STL", geometry, requestId: "empty", filename: "empty.stl" },
+    } as MessageEvent);
+    expect(workerSelf.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "ERROR", requestId: "empty", message: expect.stringContaining("没有可导出的三角面"),
+    }));
   });
 
   it("posts structured errors for thrown failures", async () => {

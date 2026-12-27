@@ -33,7 +33,7 @@ interface UseEditableParamsOptions<P, S, E> {
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
   generatePreview: (snapshot: S) => Promise<PreviewLifecycleResult | null>;
-  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<void>;
+  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   /**
    * 可选守卫：返回 false 时 generatePreview/exportModel 不执行
@@ -147,7 +147,7 @@ export function useEditableParams<P, S, E>({
     [generatePreview, guard],
   );
   const guardedExportModel = useCallback(
-    async (snapshot: S, geometry: Geom3, context: E): Promise<void> => {
+    async (snapshot: S, geometry: Geom3, context: E) => {
       if (guard && !guard()) return;
       return exportModel(snapshot, geometry, context);
     },

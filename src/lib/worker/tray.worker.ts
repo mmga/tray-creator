@@ -7,7 +7,6 @@ import {
 } from "../stepped-cad-construction";
 import { buildSteppedOutlinePreview } from "../stepped-outline-preview";
 import { createStorageSteppedPartModel } from "../storage-stepped-model";
-import stlSerializer from "@jscad/stl-serializer";
 import { measureVolume } from "@jscad/modeling/src/measurements";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type {
@@ -29,11 +28,12 @@ import {
 import type { ContouredFootprintState } from "../contoured-footprint-state";
 import { resolveStackableBoxParams } from "../stackable-box";
 import { createManualSplitScene, orientManualPrintPart, realizeManualSplitParts } from "../manual-split-cad";
-import { closeManualSplitStl } from "../manual-split-stl";
+import { exportStl } from "../stl-export";
 import { validateManualSplitSettings, type ManualSplitScene } from "../manual-split-plan";
 import { planManualSplitRoutes, type ManualSplitRoute } from "../manual-split-routes";
 import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometry";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
+import type { STLExportResult } from "../model-ports";
 import {
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
@@ -189,7 +189,7 @@ export type WorkerResponse =
       volume: number;
       assemblyOffset: [number, number, number];
     }
-  | { type: "EXPORT_SUCCESS"; requestId: string; blob: Blob; filename: string }
+  | ({ type: "EXPORT_SUCCESS"; requestId: string } & STLExportResult)
   | { type: "ERROR"; requestId: string; message: string };
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
@@ -371,16 +371,12 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         assemblyOffset: part.assemblyOffset,
       } satisfies WorkerResponse);
     } else if (req.type === "EXPORT_STL") {
-      const rawData = stlSerializer.serialize({ binary: true }, req.geometry);
-      const raw = new Blob(rawData as BlobPart[], { type: "application/sla" });
-      const blob = req.verifyClosed ? await closeManualSplitStl(raw) : raw;
-      if (!blob) throw new Error(`零件 ${req.filename} 的 STL 网格未闭合，请检查底座轮廓或分割线后重试`);
+      const result = await exportStl(req.geometry, req.filename, req.verifyClosed);
       self.postMessage({
         type: "EXPORT_SUCCESS",
         requestId,
-        blob,
-        filename: req.filename,
-      });
+        ...result,
+      } satisfies WorkerResponse);
     }
   } catch (err: unknown) {
     self.postMessage({

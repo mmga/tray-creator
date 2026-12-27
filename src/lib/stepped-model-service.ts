@@ -60,9 +60,9 @@ export async function exportSteppedModelFiles(
   workerPort: SteppedWorkerPort,
   downloadPort: DownloadPort,
   effectiveDimensions: SteppedLayoutExtents,
-): Promise<void> {
+): Promise<string | void> {
   const stlFilename = getSteppedSTLFilename(snapshot.params, effectiveDimensions);
-  await exportModelArtifactBundle(
+  return exportModelArtifactBundle(
     snapshot,
     async () => ({
       files: [await workerPort.exportSTL(geometry, stlFilename)],
@@ -103,7 +103,7 @@ export async function exportSteppedSplitPartFiles(
   workerPort: SteppedWorkerPort,
   downloadPort: DownloadPort,
   effectiveDimensions: SteppedLayoutExtents,
-): Promise<void> {
+): Promise<string | void> {
   const { params } = snapshot;
   const { parts } = await workerPort.generateSteppedSplitParts(params);
   if (parts.length === 0) {
@@ -111,7 +111,7 @@ export async function exportSteppedSplitPartFiles(
   }
 
   const baseFilename = getSteppedSplitBaseFilename(params, effectiveDimensions);
-  await exportModelArtifactBundle(
+  return exportModelArtifactBundle(
     snapshot,
     async () => {
       const stlFiles = await Promise.all(

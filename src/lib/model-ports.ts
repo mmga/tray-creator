@@ -11,6 +11,7 @@ import type { TrayParams } from "@/types/tray";
 export interface STLExportResult {
   blob: Blob;
   filename: string;
+  meshWarning?: boolean;
 }
 
 export interface SteppedSplitPartResult {

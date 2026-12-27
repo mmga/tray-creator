@@ -57,7 +57,7 @@ export async function exportBaseConverterModelFiles(
   downloadPort: DownloadPort,
 ) {
   const stlFilename = getBaseConverterSTLFilename(snapshot.params);
-  await exportModelArtifactBundle(
+  return exportModelArtifactBundle(
     snapshot,
     async () => ({
       files: [await workerPort.exportSTL(geometry, stlFilename)],

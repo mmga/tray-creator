@@ -18,3 +18,13 @@ declare module "@jscad/stl-serializer" {
 
   export default serializer;
 }
+
+declare module "@jscad/modeling/src/operations/modifiers/snapPolygons" {
+  import type { Poly3 } from "@jscad/modeling/src/geometries/types";
+  export default function snapPolygons(epsilon: number, polygons: Poly3[]): Poly3[];
+}
+
+declare module "@jscad/stl-serializer/CSGToStlb" {
+  import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+  export function serializeBinary(objects: Geom3[], options: object): ArrayBuffer[];
+}

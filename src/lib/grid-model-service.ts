@@ -52,7 +52,7 @@ export async function exportGridModelFiles(
   geometry: Geom3,
   workerPort: GridWorkerPort,
   downloadPort: DownloadPort,
-): Promise<void> {
+): Promise<string | void> {
   const box = resolveStackableBoxParams(snapshot.params.stackableBox);
   if (box.enabled) {
     const parts = await workerPort.generateGridBoxParts!(snapshot.params);
@@ -72,7 +72,7 @@ export async function exportGridModelFiles(
       snapshot.params.rows,
       "lid",
     );
-    await exportModelArtifactBundle(
+    return exportModelArtifactBundle(
       snapshot,
       async () => {
         const [bodyStl, lidStl] = await Promise.all([
@@ -86,11 +86,10 @@ export async function exportGridModelFiles(
       },
       downloadPort,
     );
-    return;
   }
 
   const stlFilename = getGridSTLFilename(snapshot.params);
-  await exportModelArtifactBundle(
+  return exportModelArtifactBundle(
     snapshot,
     async () => {
       const stlResult = await workerPort.exportSTL(geometry, stlFilename);

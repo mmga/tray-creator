@@ -22,7 +22,7 @@ interface UsePreviewLifecycleOptions<P, S, E> {
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
   generatePreview: (snapshot: S) => Promise<PreviewLifecycleResult | null>;
-  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<void>;
+  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   onInvalidate?: () => void;
 }
@@ -162,7 +162,8 @@ export function usePreviewLifecycle<P, S, E>({
     }
 
     try {
-      await exportModel(snapshot, geometry, exportContext);
+      const warning = await exportModel(snapshot, geometry, exportContext);
+      if (warning) toast("info", warning);
     } catch (err) {
       console.error("STL导出失败:", err);
       toast(

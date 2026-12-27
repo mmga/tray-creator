@@ -219,7 +219,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     generatePreview: async (snapshot) =>
       generateCustomPreview(snapshot.params, trayWorkerService!),
     exportModel: async (snapshot, geometry, effectiveDimensions) => {
-      await exportCustomModelFiles(
+      return exportCustomModelFiles(
         snapshot,
         geometry,
         trayWorkerService!,

@@ -298,10 +298,12 @@ describe("worker service", () => {
       requestId: exportRequest.requestId,
       blob,
       filename: "model.stl",
+      meshWarning: true,
     });
     await expect(exportPromise).resolves.toEqual({
       blob,
       filename: "model.stl",
+      meshWarning: true,
     });
 
     const errorPromise = service.generateGrid(DEFAULT_TRAY_PARAMS);

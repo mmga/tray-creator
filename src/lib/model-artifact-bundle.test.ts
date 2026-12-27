@@ -48,6 +48,25 @@ describe("Model Artifact Bundle", () => {
     expect(JSON.parse(await paramsBlob.text())).toMatchObject({ mode: "grid" });
   });
 
+  it("保留整批下载，只列出未经闭合确认的 STL", async () => {
+    const downloadBlob = vi.fn();
+    const warning = await exportModelArtifactBundle(
+      captureModeParamSnapshot("grid", DEFAULT_TRAY_PARAMS),
+      async () => ({
+        files: [
+          { blob: new Blob(), filename: "a.stl", meshWarning: true },
+          { blob: new Blob(), filename: "b.stl" },
+          { blob: new Blob(), filename: "c.stl", meshWarning: true },
+        ],
+        companionParamFilename: "params.json",
+      }),
+      { downloadBlob },
+    );
+    expect(downloadBlob).toHaveBeenCalledTimes(4);
+    expect(warning).toContain("a.stl、c.stl");
+    expect(warning).not.toContain("b.stl");
+  });
+
   it("一个下载触发失败后继续其余文件并汇总失败", async () => {
     const downloadBlob = vi.fn((_blob: Blob, filename: string) => {
       if (filename !== "second.stl") throw new Error(filename);

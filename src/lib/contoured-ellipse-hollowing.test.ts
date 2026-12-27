@@ -5,7 +5,7 @@ import fixture from "@/test/fixtures/contoured-ellipse-hollowing.json";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import { buildCustomContouredState } from "./custom-contoured-footprint";
 import { createCustomTrayModel } from "./custom-tray-model";
-import { closeManualSplitStl } from "./manual-split-stl";
+import { closeStlMesh } from "./stl-export";
 import { loadStepKernel } from "./step/step-kernel";
 import { prepareStepConstruction, realizeStepTray, validateStepSolid } from "./step/step-realization";
 
@@ -56,7 +56,7 @@ it("保持 60 mm 平滑半径导出样件的镂空实体", async () => {
   expect(maxChordLength).toBeLessThan(1.7);
   const shape = createCustomTrayModel(params, state);
   const binary = new Blob(stl.serialize({ binary: true }, shape));
-  expect(await closeManualSplitStl(binary)).not.toBeNull();
+  expect(await closeStlMesh(binary)).not.toBeNull();
   await loadStepKernel();
   const solid = realizeStepTray(prepareStepConstruction({ mode: "custom", params }));
   try {

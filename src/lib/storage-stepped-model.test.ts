@@ -4,7 +4,7 @@ import stlSerializer from "@jscad/stl-serializer";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import { describe, expect, it } from "vitest";
 import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
-import { closeManualSplitStl } from "@/lib/manual-split-stl";
+import { closeStlMesh } from "@/lib/stl-export";
 import {
   createDefaultStorageSteppedParams,
   storageSteppedTrayPartId,
@@ -152,7 +152,7 @@ describe("Storage Stepped 主体几何", () => {
     });
     for (const part of [body, ...trays]) {
       const stl = new Blob(stlSerializer.serialize({ binary: true }, part.geometry) as BlobPart[]);
-      expect(await closeManualSplitStl(stl), part.partId).not.toBeNull();
+      expect(await closeStlMesh(stl), part.partId).not.toBeNull();
     }
   });
 
@@ -290,7 +290,7 @@ describe("Storage Stepped 平板托盘几何", () => {
     expect(params.trays[0].slots).toHaveLength(count);
     const geometry = createStorageSteppedTrayModel(params, 0);
     const stl = new Blob(stlSerializer.serialize({ binary: true }, geometry) as BlobPart[]);
-    expect(await closeManualSplitStl(stl)).not.toBeNull();
+    expect(await closeStlMesh(stl)).not.toBeNull();
   });
 
   it("平板托盘外形为 235.4 × 75.4 × 6，打印底面 Z=0", () => {

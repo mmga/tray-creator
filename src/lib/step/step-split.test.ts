@@ -8,7 +8,7 @@ import { createManualSplitScene, orientManualPrintPart, realizeManualSplitParts 
 import { createCustomTrayModel, prepareCustomTrayCutSource } from "@/lib/custom-tray-model";
 import { createTrayModel, prepareGridTrayCutSource } from "@/lib/tray-model";
 import { MANUAL_SPLIT_DEFAULTS, planOrthogonalSplit, replayManualCuts, type FlatTraySnapshot, type ManualSplitCut } from "@/lib/manual-split-plan";
-import { closeManualSplitStl } from "@/lib/manual-split-stl";
+import { closeStlMesh } from "@/lib/stl-export";
 import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import { cutSplitRegion, ringEdges, splitBounds, type SplitPoint } from "@/lib/manual-split-geometry";
@@ -92,7 +92,7 @@ describe("STEP 分件", () => {
     for (const { id, geometry, size, rotation } of parts) {
       expect(rotation).not.toBeNull();
       const binary = new Blob(stlSerializer.serialize({ binary: true }, orientManualPrintPart(geometry, rotation!)) as BlobPart[]);
-      expect(await closeManualSplitStl(binary), id).not.toBeNull();
+      expect(await closeStlMesh(binary), id).not.toBeNull();
       stlSizes.set(id, rotation ? [size[1], size[0], size[2]] : size);
     }
     await verifyParts(restored, ids, stlSizes);

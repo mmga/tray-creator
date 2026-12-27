@@ -51,7 +51,7 @@ interface UseSteppedCadSplitOrchestrationOptions {
     workerPort: SteppedWorkerPort,
     downloadPort: DownloadPort,
     effectiveDimensions: ReturnType<typeof calculateSteppedEffectiveDimensions>,
-  ) => Promise<void>;
+  ) => Promise<string | void>;
 }
 
 export interface UseSteppedCadSplitOrchestrationReturn {
@@ -268,13 +268,14 @@ export function useSteppedCadSplitOrchestration(
     }
 
     try {
-      await exportSplitParts(
+      const warning = await exportSplitParts(
         captureModeParamSnapshot("stepped", currentParams),
         workerPort,
         browserDownloadPort,
         calculateSteppedEffectiveDimensions(currentParams, contouredFootprintState),
       );
-      toast("success", "阶梯分件文件已导出");
+      if (warning) toast("info", warning);
+      else toast("success", "阶梯分件文件已导出");
     } catch (err) {
       console.error("分件导出失败:", err);
       toast(

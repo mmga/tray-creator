@@ -37,7 +37,7 @@ describe("usePreviewLifecycle", () => {
         threeGeometry: { dispose: vi.fn() },
         volume: 2,
       });
-    const exportModel = vi.fn().mockResolvedValue(undefined);
+    const exportModel = vi.fn().mockResolvedValue("请检查网格闭合");
 
     const { result } = renderHook(() =>
       usePreviewLifecycle({
@@ -61,6 +61,7 @@ describe("usePreviewLifecycle", () => {
 
     expect(generatePreview).toHaveBeenCalledTimes(2);
     expect(generatePreview).toHaveBeenLastCalledWith({ rows: 2 });
+    expect(toastMock).toHaveBeenCalledWith("info", "请检查网格闭合");
     expect(exportModel).toHaveBeenCalledWith(
       { rows: 2 },
       secondGeometry,

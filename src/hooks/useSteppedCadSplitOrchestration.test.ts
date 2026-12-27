@@ -281,6 +281,10 @@ describe("useSteppedCadSplitOrchestration", () => {
       "success",
       "阶梯分件文件已导出",
     );
+
+    exportSplitPartsMock.mockResolvedValue("请检查分件网格");
+    await act(() => result.current.handleExportSplitParts());
+    expect(toastMock).toHaveBeenLastCalledWith("info", "请检查分件网格");
   });
 
   it("拒绝在少于两个分组时导出分件", async () => {

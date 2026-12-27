@@ -151,7 +151,7 @@ interface UseSteppedLayoutControllerOptions {
     workerPort: SteppedWorkerPort,
     downloadPort: DownloadPort,
     effectiveDimensions: SteppedLayoutExtents,
-  ) => Promise<void>;
+  ) => Promise<string | void>;
 }
 
 export function useSteppedLayoutController({
@@ -249,7 +249,7 @@ export function useSteppedLayoutController({
       if (!trayWorkerService) {
         return;
       }
-      await exportModel(
+      return exportModel(
         snapshot,
         geometry,
         trayWorkerService,

@@ -62,6 +62,8 @@ it("导出真实网格和自定义绕槽分件，只允许平台内的闭合 STL
     const blocked = await send({ type: "GENERATE_MANUAL_SPLIT_PARTS", requestId: "oversize", snapshot, forPrint: true });
     expect(blocked).toMatchObject({ type: "ERROR", message: expect.stringContaining("超出打印范围") });
     const openMesh = geometries.geom3.fromPoints([[[0, 0, 0], [1, 0, 0], [0, 1, 0]]]);
+    expect(await send({ type: "EXPORT_STL", requestId: "ordinary", geometry: openMesh, filename: "open.stl" }))
+      .toMatchObject({ type: "EXPORT_SUCCESS", meshWarning: true, filename: "open.stl" });
     expect(await send({ type: "EXPORT_STL", requestId: "open", geometry: openMesh, filename: "open.stl", verifyClosed: true }))
       .toMatchObject({ type: "ERROR", message: expect.stringContaining("STL 网格未闭合") });
 

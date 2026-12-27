@@ -114,7 +114,7 @@ export function Toaster() {
                     aria-atomic="true"
                 >
                     <span aria-hidden="true" className="font-bold text-base leading-none mt-0.5">{typeIcons[t.type]}</span>
-                    <span className="flex-1 break-words">{t.message}</span>
+                    <span className="min-w-0 flex-1 break-words">{t.message}</span>
                     <button
                         type="button"
                         onClick={() => actions.dismiss(t.id)}

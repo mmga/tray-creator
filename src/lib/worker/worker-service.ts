@@ -9,6 +9,7 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
+import type { STLExportResult } from "../model-ports";
 
 let _nextId = 0;
 function generateRequestId(): string {
@@ -368,7 +369,7 @@ class TrayWorkerService {
     geometry: Geom3,
     filename: string,
     verifyClosed = false,
-  ): Promise<{ blob: Blob; filename: string }> {
+  ): Promise<STLExportResult> {
     return this.request(
       (requestId) => ({
         type: "EXPORT_STL",
@@ -381,7 +382,7 @@ class TrayWorkerService {
         if (data.type !== "EXPORT_SUCCESS") {
           throw new Error(`Unexpected worker response: ${data.type}`);
         }
-        return { blob: data.blob, filename: data.filename };
+        return { blob: data.blob, filename: data.filename, meshWarning: data.meshWarning };
       },
     );
   }

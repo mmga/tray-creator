@@ -6,6 +6,7 @@ import type { AppMode } from "@/types/custom-tray";
 export interface NamedModelArtifact {
   readonly blob: Blob;
   readonly filename: string;
+  readonly meshWarning?: boolean;
 }
 
 export interface PreparedModeModelArtifacts {
@@ -38,7 +39,7 @@ export async function exportModelArtifactBundle<M extends AppMode>(
     snapshot: ModeParamSnapshot<M>,
   ) => Promise<PreparedModeModelArtifacts>,
   downloadPort: DownloadPort,
-): Promise<void> {
+): Promise<string | void> {
   const prepared = await prepareModeArtifacts(snapshot);
   const files: readonly NamedModelArtifact[] = [
     ...prepared.files,
@@ -59,5 +60,9 @@ export async function exportModelArtifactBundle<M extends AppMode>(
 
   if (failures.length > 0) {
     throw new ModelArtifactDownloadError(failures);
+  }
+  const warnings = files.filter(file => file.meshWarning).map(file => file.filename);
+  if (warnings.length) {
+    return `已导出原始 STL，未能确认网格闭合。请在切片软件中检查 ${warnings.join("、")}`;
   }
 }

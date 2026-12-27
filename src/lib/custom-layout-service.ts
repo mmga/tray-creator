@@ -79,7 +79,7 @@ export async function exportCustomModelFiles(
   workerPort: CustomWorkerPort,
   downloadPort: DownloadPort,
   effectiveDimensions: LayoutExtents,
-): Promise<void> {
+): Promise<string | void> {
   const box = resolveStackableBoxParams(snapshot.params.stackableBox);
   if (box.enabled) {
     const parts = await workerPort.generateCustomBoxParts!(snapshot.params);
@@ -97,7 +97,7 @@ export async function exportCustomModelFiles(
       snapshot.params.slots.length,
       "lid",
     );
-    await exportModelArtifactBundle(
+    return exportModelArtifactBundle(
       snapshot,
       async () => {
         const [bodyStl, lidStl] = await Promise.all([
@@ -111,11 +111,10 @@ export async function exportCustomModelFiles(
       },
       downloadPort,
     );
-    return;
   }
 
   const stlFilename = getCustomSTLFilename(snapshot.params, effectiveDimensions);
-  await exportModelArtifactBundle(
+  return exportModelArtifactBundle(
     snapshot,
     async () => {
       const verifyClosed = resolveCustomFootprintStyle(snapshot.params) === "contoured" &&
