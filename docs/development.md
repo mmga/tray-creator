@@ -17,6 +17,8 @@
 
 左侧参数栏在结果摘要右侧提供固定的「参数目录」。目录按当前表单顺序列出可见分组和实时摘要，选择后按需展开分组、只滚动左栏并聚焦目标；手动展开或收起按模式记入 `tray-creator:parameter-sidebar:<mode>:v1`，目录跳转与功能自动展开只影响本次访问。锻造区出现可定位诊断时显示一条问题和「查看参数」，详情仍在参数区。实现入口见[目录组件](../src/components/ParameterSidebar.tsx)、[偏好读写](../src/lib/parameter-sidebar-prefs.ts)和[面板骨架](../src/components/PanelShell.tsx)。
 
+参数侧栏的摘要、参数和底部操作分区排列。长摘要在自身区域滚动，极矮的窗口允许整页滚动。调整布局时需检查 320 × 568 竖屏和 844 × 390 横屏，并在展开摘要后实际打开目录和导出菜单。
+
 ## 测试与构建
 
 | 命令 | 用途 |
@@ -36,7 +38,11 @@
 
 先点选再拖动，或使用「全选凹槽」。画布拖动期间冻结阶梯外轮廓，槽位、吸附和碰撞继续更新。清空采样后，`OUTL` 应在松手且位置变化时才出现。贴合和直边样式记录分组几何构造，矩形样式记录分组预览派生。单次撤销应回到拖动前的坐标。
 
-Node 基准覆盖[轮廓构造](../src/lib/contoured-footprint.performance.test.ts)和[画布与收纳校验](../src/lib/layout-editing.performance.test.ts)。浏览器与 Node 的测量方式和结果见[大布局编辑与草稿管理](layout-and-drafts-improvements.md)。
+### 三维与性能复测
+
+普通模型和收纳装配使用[同一预览画布](../src/components/ModelPreviewCanvas.tsx)，在场景、相机或尺寸改变时绘制。新增会直接修改 Three.js 对象的操作时，要确保触发重绘。使用大网格检查平板竖屏取景和缩放上限，旋转后切换横竖屏并复查观察方向。收纳模式另测单件、装配、提起及放下托盘。
+
+Node 基准覆盖[轮廓构造](../src/lib/contoured-footprint.performance.test.ts)、[画布与收纳校验](../src/lib/layout-editing.performance.test.ts)和[成批切削](../src/lib/tray-model.performance.test.ts)。浏览器与 Node 的测量方式和结果见[大布局编辑、草稿管理与模型输出](layout-and-drafts-improvements.md)。
 
 ## 底盘校准
 
