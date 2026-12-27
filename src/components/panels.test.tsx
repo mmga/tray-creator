@@ -82,16 +82,19 @@ vi.mock("@/components/ui/SectionHeader", () => ({
 
 vi.mock("@/components/BaseHoleConfig", () => ({
   BaseHoleConfig({
+    magneticBaseHoleTool,
     magnetPostHoleDiameter,
     magnetPostHoleDepth,
     updateParam,
   }: {
+    magneticBaseHoleTool?: React.ReactNode;
     magnetPostHoleDiameter: number;
     magnetPostHoleDepth: number;
     updateParam: (key: string, value: unknown) => void;
   }) {
     return (
       <div data-testid="base-hole-config">
+        {magneticBaseHoleTool}
         <button onClick={() => updateParam("baseHoleStructure", "none")}>无</button>
         <button onClick={() => updateParam("baseHoleStructure", "magnetic-base-hole")}>磁吸孔</button>
         <button onClick={() => updateParam("baseHoleStructure", "magnet-post-hole")}>磁铁桩孔</button>
@@ -545,6 +548,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
   });
 
   it("shows only full-slot and base-plate structures for Old World rectangles", () => {
+    const updateParam = vi.fn();
     render(
       <ParameterPanel
         params={{
@@ -558,7 +562,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
           rows: 1,
           halfCircleSlots: false,
         }}
-        updateParam={vi.fn()}
+        updateParam={updateParam}
         replaceParams={vi.fn()}
         isGenerating={false}
         volume={0}
@@ -568,6 +572,10 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(screen.getByRole("button", { name: "完整矩形槽" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "半圆槽" })).toBeNull();
     expect(screen.getByText("底盘间距")).toBeInTheDocument();
+    const toggle = screen.getByRole("switch", { name: "grid-dual-plates" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(updateParam).toHaveBeenCalledWith("dualMagneticBaseHoles", true);
   });
 
   it("shows the overall tolerance control only for zero-spacing rectangular slots", () => {

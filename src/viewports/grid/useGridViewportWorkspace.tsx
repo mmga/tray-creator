@@ -25,8 +25,8 @@ export function useGridViewportWorkspace({
   const resetForSessionReplacement = useCallback(() => { reset(); setRightView("2d"); }, [reset]);
 
   const twoDView = useMemo(
-    () => <GridLayoutPreview params={model.params} />,
-    [model.params],
+    () => <GridLayoutPreview params={model.params} baseHolePlan={model.baseHolePlan} />,
+    [model.params, model.baseHolePlan],
   );
   const viewport = useMemo(
     () => (

@@ -6,9 +6,9 @@ import {
 } from "@/lib/custom-layout-math";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
-import { getGridSlotGeometry } from "@/lib/grid-config";
 import {
   getGridBoundarySpacingAxes,
+  getGridCutGeometry,
   getGridSlotPitchAxes,
 } from "@/lib/grid-layout-math";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
@@ -132,7 +132,11 @@ function polygonBounds(
 
 export const gridBaseHoleAdapter = {
   project(params: TrayParams): BaseHoleProjectedSlot[] {
-    const slot = getGridSlotGeometry(params);
+    const slot = getGridCutGeometry(params);
+    const dual = params.dualMagneticBaseHoles === true &&
+      slot.shape === "rectangle" && slot.baseWidth !== slot.baseHeight;
+    const dx = slot.baseWidth > slot.baseHeight ? slot.baseWidth / 4 : 0;
+    const dy = slot.baseHeight > slot.baseWidth ? slot.baseHeight / 4 : 0;
     const { pitchX, pitchY } = getGridSlotPitchAxes(params);
     const { boundarySpacingX, boundarySpacingY } = getGridBoundarySpacingAxes(params);
     const topWidth = 2 * boundarySpacingX +
@@ -142,10 +146,10 @@ export const gridBaseHoleAdapter = {
     const bevel = Math.max(0, params.sideBevelWidth);
     const crossSection = getBeveledRoundedRectCrossSection({
       bottomBounds: {
-        minX: 0,
-        maxX: topWidth + bevel * 2,
-        minY: 0,
-        maxY: topDepth + bevel * 2,
+        minX: -topWidth / 2 - bevel,
+        maxX: topWidth / 2 + bevel,
+        minY: -topDepth / 2 - bevel,
+        maxY: topDepth / 2 + bevel,
       },
       cornerRadius: params.cornerRadius,
       sideBevelWidth: bevel,
@@ -157,10 +161,8 @@ export const gridBaseHoleAdapter = {
     const slots: BaseHoleProjectedSlot[] = [];
     for (let row = 0; row < params.rows; row += 1) {
       for (let column = 0; column < params.columns; column += 1) {
-        const x = bevel + boundarySpacingX + slot.slotWidth / 2 +
-          column * pitchX;
-        const y = bevel + boundarySpacingY + slot.slotHeight / 2 +
-          row * pitchY;
+        const x = (column - (params.columns - 1) / 2) * pitchX;
+        const y = (row - (params.rows - 1) / 2) * pitchY;
         slots.push({
           id: `grid-${row}-${column}`,
           shape: slot.shape,
@@ -168,12 +170,15 @@ export const gridBaseHoleAdapter = {
           nominalHeight: slot.baseHeight,
           finalWidth: slot.slotWidth,
           finalHeight: slot.slotHeight,
-          x: x - (topWidth + bevel * 2) / 2,
-          y: y - (topDepth + bevel * 2) / 2,
+          x,
+          y,
+          magneticHoleCenters: dual
+            ? [{ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy }]
+            : undefined,
           floorHeight: params.baseThickness,
-          containsExpandedHole: (radius) => circleFits(
-            x,
-            y,
+          containsExpandedHole: (radius, center) => circleFits(
+            center.x,
+            center.y,
             radius,
             (pointX, pointY) => isPointInRoundedRect(
               pointX,

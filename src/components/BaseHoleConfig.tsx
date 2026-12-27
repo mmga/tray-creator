@@ -24,6 +24,7 @@ import { ParamSlider } from "@/components/ui/ParamSlider";
 import type { ReactNode } from "react";
 
 interface BaseHoleConfigProps<TParams extends BaseHoleParams> {
+  magneticBaseHoleTool?: ReactNode;
   magnetPostHoleTool?: ReactNode;
   magnetPostHoleCount?: number;
   baseHoleStructure: BaseHoleStructure;
@@ -78,6 +79,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   collapsible = false,
   defaultOpen = true,
   dormantReason = null,
+  magneticBaseHoleTool,
   magnetPostHoleTool,
   magnetPostHoleCount,
   sectionId,
@@ -144,6 +146,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
                 每个 Slot Instance 按自身形状和名义尺寸自动匹配规格；同一托盘可混用规格。
               </div>
+              {magneticBaseHoleTool}
               <div className="space-y-1.5">
                 <label
                   htmlFor="base-hole-small-size"

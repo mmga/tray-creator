@@ -14,6 +14,38 @@ import { customContouredStateForTest } from "@/test/contoured-state";
 import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
 
 describe("Base-hole Construction Plan Interface", () => {
+  it("长方形双铁片按名义长边等分，零间距与仅底板模式均保留孔距", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 2, columns: 1, spacing: 0,
+      slotShape: "rectangle" as const, slotBaseWidth: 30, slotBaseHeight: 60 };
+    expect(createGridBaseHoleConstructionPlan(params).instructions).toMatchObject([
+      { x: 0, y: -30 }, { x: 0, y: 30 },
+    ]);
+    const dual = { ...params, dualMagneticBaseHoles: true };
+    for (const basePlateOnly of [false, true]) {
+      const plan = createGridBaseHoleConstructionPlan({ ...dual, basePlateOnly });
+      expect(plan.blocked).toBe(false);
+      expect(plan.instructions.map(({ x, y, diameter }) => [x, y, diameter])).toEqual(
+        [-45, -15, 15, 45].map((y) => [0, y, 25.2]),
+      );
+    }
+    expect(createGridBaseHoleConstructionPlan({ ...dual, rows: 1, slotBaseWidth: 60,
+      slotBaseHeight: 30 }).instructions).toMatchObject([{ x: -15, y: 0 }, { x: 15, y: 0 }]);
+    expect(createGridBaseHoleConstructionPlan({ ...dual, slotBaseHeight: 30 }).instructions).toHaveLength(2);
+    expect(createGridBaseHoleConstructionPlan({ ...dual, baseHoleStructure: "magnet-post-hole" })
+      .instructions).toHaveLength(2);
+  });
+
+  it("双铁片按实际孔心检查同槽隔墙和外侧壁", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, dualMagneticBaseHoles: true,
+      slotShape: "rectangle" as const, slotBaseWidth: 50, slotBaseHeight: 75 };
+    const plan = createGridBaseHoleConstructionPlan(params);
+    expect(plan.blocked).toBe(true);
+    expect(plan.violations[0].message).toContain("隔墙");
+    const tight = createGridBaseHoleConstructionPlan({ ...params, slotBaseHeight: 82,
+      spacing: 0, zeroSpacingTolerance: 0 });
+    expect(tight.violations[0].message).toContain("侧壁");
+  });
+
   it("按圆形直径或非圆形短边匹配磁吸孔", () => {
     expect(resolveMagneticBaseHolePreset("circle", 25, 25)).toBe("20");
     expect(resolveMagneticBaseHolePreset("circle", 25, 25, "25")).toBe("25");

@@ -92,6 +92,7 @@ describe("GridLayoutPreview", () => {
             width: 30,
             height: 60,
           }),
+          dualMagneticBaseHoles: true,
           rows: 1,
           columns: 2,
         }}
@@ -100,6 +101,10 @@ describe("GridLayoutPreview", () => {
 
     expect(container.querySelectorAll('circle[fill="#eab308"]')).toHaveLength(0);
     expect(container.querySelectorAll('rect[fill="#eab308"]')).toHaveLength(2);
+    const plates = container.querySelectorAll('[aria-label="内嵌铁片"] circle');
+    expect(plates).toHaveLength(4);
+    expect(Number(plates[0].getAttribute("cy")) - Number(plates[1].getAttribute("cy"))).toBeCloseTo(30);
+    expect(plates[0]).toHaveAttribute("r", "12.6");
   });
 
   it("uses box outer dimensions and renders its usable opening", () => {

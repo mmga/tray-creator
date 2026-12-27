@@ -523,6 +523,7 @@ describe("param-io", () => {
             width: 30,
             height: 60,
           }),
+          dualMagneticBaseHoles: true,
           halfCircleSlots: true,
         },
       },
@@ -532,6 +533,7 @@ describe("param-io", () => {
     expect(parsed).toMatchObject({
       slotShape: "rectangle",
       slotDefinitionId: "old-world-30x60",
+      dualMagneticBaseHoles: true,
       slotBaseWidth: 30,
       slotBaseHeight: 60,
       slotWidth: 30.4,

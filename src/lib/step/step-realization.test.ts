@@ -25,6 +25,8 @@ const cases: [string, FlatTraySnapshot][] = [
   ["零间距去岛", { mode: "grid", params: { ...grid, rows: 3, columns: 3, spacing: 0, boundarySpacingIndependent: true } }],
   ["网格矩形槽", { mode: "grid", params: { ...grid, slotShape: "rectangle",
     slotBaseWidth: 25, slotBaseHeight: 50, slotWidth: 25.4, slotHeight: 50.4, baseHoleStructure: "none" } }],
+  ["长方形槽双铁片", { mode: "grid", params: { ...grid, slotShape: "rectangle",
+    slotBaseWidth: 30, slotBaseHeight: 60, dualMagneticBaseHoles: true } }],
   ["带磁铁桩孔的底板", { mode: "grid", params: { ...grid, basePlateOnly: true, baseHoleStructure: "magnet-post-hole" } }],
   ["自定义圆槽", { mode: "custom", params: { ...custom,
     slots: [createFreeSlotInstance({ id: "a", x: 35, y: 40, width: 25 })] } }],

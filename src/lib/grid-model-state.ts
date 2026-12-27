@@ -103,6 +103,7 @@ export function normalizeGridParams(next: TrayParams): TrayParams {
     spacingX,
     spacingY,
     zeroSpacingTolerance,
+    dualMagneticBaseHoles: next.dualMagneticBaseHoles === true,
     boundarySpacingIndependent,
     boundarySpacing,
     ...slotSnapshot,

@@ -75,6 +75,8 @@ export interface TrayParams extends BaseHoleParams, StackableBoxCapableParams, M
   slotBaseWidth?: number;
   /** 矩形凹槽的名义深度 (mm)，仅 slotShape=rectangle 时生效 */
   slotBaseHeight?: number;
+  /** 长方形槽沿长边平分，每半区中心各放一枚内嵌铁片。 */
+  dualMagneticBaseHoles?: boolean;
   /** 矩形凹槽的最终宽度快照 (mm)，已内置公差 */
   slotWidth?: number;
   /** 矩形凹槽的最终深度快照 (mm)，已内置公差 */

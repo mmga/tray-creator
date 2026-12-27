@@ -21,6 +21,7 @@ export const DEFAULT_TRAY_PARAMS: TrayParams = {
   holeDiameter: BASE_PRESETS[DEFAULT_PRESET_INDEX].diameter,
   ...DEFAULT_SLOT_SNAPSHOT,
   slotShape: "circle",
+  dualMagneticBaseHoles: false,
   spacing: 5,
   spacingIndependent: false,
   spacingX: 5,

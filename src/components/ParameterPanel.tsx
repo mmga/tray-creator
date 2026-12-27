@@ -491,6 +491,25 @@ export default function ParameterPanel({
 
       {/* 底板孔位 — 移动端默认折叠 */}
       <BaseHoleConfig<TrayParams>
+        magneticBaseHoleTool={isRectangularSlot && slotGeometry.baseWidth !== slotGeometry.baseHeight && (
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <Label htmlFor="grid-dual-plates" className="cursor-pointer text-sm text-[#f0d8b8]">
+                每槽双铁片
+              </Label>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {params.dualMagneticBaseHoles
+                  ? `沿长边对称放置，中心距 ${Math.max(slotGeometry.baseWidth, slotGeometry.baseHeight) / 2} mm`
+                  : "当前为单片居中，开启后两端各放一片"}
+              </p>
+            </div>
+            <Switch
+              id="grid-dual-plates"
+              checked={params.dualMagneticBaseHoles ?? false}
+              onCheckedChange={(checked) => updateParam("dualMagneticBaseHoles", checked)}
+            />
+          </div>
+        )}
         magnetPostHoleTool={magnetPostHoleTool}
         magnetPostHoleCount={magnetPostHoleCount}
         baseHoleStructure={params.baseHoleStructure}

@@ -31,7 +31,8 @@ export interface BaseHoleProjectedSlot {
   readonly y: number;
   readonly floorHeight: number;
   readonly rotation?: number;
-  readonly containsExpandedHole: (radius: number) => boolean;
+  readonly magneticHoleCenters?: readonly { x: number; y: number }[];
+  readonly containsExpandedHole: (radius: number, center: { x: number; y: number }) => boolean;
 }
 
 export interface BaseHoleFitViolation {
@@ -207,7 +208,7 @@ function buildMagneticInstructions(
   params: BaseHoleParams,
   slots: readonly BaseHoleProjectedSlot[],
 ): MagneticBaseHoleCutInstruction[] {
-  return slots.map((slot) => {
+  return slots.flatMap((slot) => {
     const preset = resolveMagneticBaseHolePreset(
       slot.shape,
       slot.nominalWidth,
@@ -216,11 +217,11 @@ function buildMagneticInstructions(
     );
     const { diameter, depth } = getBaseHolePreset(preset);
     const top = slot.floorHeight - BASE_HOLE_CONFIG.topWall;
-    return {
+    return (slot.magneticHoleCenters ?? [slot]).map(({ x, y }): MagneticBaseHoleCutInstruction => ({
       kind: "magnetic-base-hole",
       slotId: slot.id,
-      x: slot.x,
-      y: slot.y,
+      x,
+      y,
       floorHeight: slot.floorHeight,
       preset,
       diameter,
@@ -228,7 +229,7 @@ function buildMagneticInstructions(
       topWall: BASE_HOLE_CONFIG.topWall,
       bottom: top - depth,
       top,
-    };
+    }));
   });
 }
 
@@ -242,7 +243,7 @@ function validateMagneticInstructions(
   for (const instruction of instructions) {
     const slot = slotById.get(instruction.slotId)!;
     const radius = instruction.diameter / 2 + MAGNETIC_BASE_HOLE_MIN_SIDE_WALL;
-    if (!slot.containsExpandedHole(radius)) {
+    if (!slot.containsExpandedHole(radius, instruction)) {
       violations.push({
         kind: "magnetic-base-hole-fit",
         slotIds: [slot.id],
@@ -263,8 +264,10 @@ function validateMagneticInstructions(
       if (Math.hypot(left.x - right.x, left.y - right.y) < requiredDistance - 1e-6) {
         violations.push({
           kind: "magnetic-base-hole-fit",
-          slotIds: [left.slotId, right.slotId],
-          message: `相邻磁吸孔之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙`,
+          slotIds: left.slotId === right.slotId ? [left.slotId] : [left.slotId, right.slotId],
+          message: left.slotId === right.slotId
+            ? `两片铁片之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙，请关闭双铁片或换用更小的铁片`
+            : `相邻磁吸孔之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙`,
         });
       }
     }

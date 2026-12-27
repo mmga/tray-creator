@@ -9,6 +9,7 @@ import {
 import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
 import { CanvasMagnetPostHoleLayer } from "./canvas/CanvasMagnetPostHoleLayer";
 import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
+import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import {
   calculateBoxUsableArea,
   resolveStackableBoxParams,
@@ -23,9 +24,10 @@ import {
 
 interface GridLayoutPreviewProps {
   params: TrayParams;
+  baseHolePlan?: BaseHoleConstructionPlan;
 }
 
-export function GridLayoutPreview({ params }: GridLayoutPreviewProps) {
+export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewProps) {
   const boundaryDash = getCanvasDashAttributes("boundary", 1);
   const box = resolveStackableBoxParams(params.stackableBox);
   const dimensions = box.enabled
@@ -51,12 +53,16 @@ export function GridLayoutPreview({ params }: GridLayoutPreviewProps) {
   const viewBox = `${-padding} ${-padding} ${dimensions.width + padding * 2} ${
     dimensions.depth + padding * 2
   }`;
-  const magnetHoles = params.magnetPostHoles && params.baseHoleStructure === "magnet-post-hole" &&
-    !params.basePlateOnly
-    ? planGridTrayConstruction(params).baseHoles.instructions.flatMap((hole) => "holeId" in hole
-      ? [{ key: hole.holeId, x: hole.x + dimensions.width / 2, y: hole.y + dimensions.depth / 2,
-        radius: hole.diameter / 2 }] : [])
+  const showPlates = params.baseHoleStructure === "magnetic-base-hole" &&
+    slotGeometry.shape === "rectangle" && slotGeometry.baseWidth !== slotGeometry.baseHeight;
+  const showPosts = params.magnetPostHoles && params.baseHoleStructure === "magnet-post-hole" &&
+    !params.basePlateOnly;
+  const holes = showPlates || showPosts
+    ? (baseHolePlan ?? planGridTrayConstruction(params).baseHoles).instructions
     : [];
+  const magnetHoles = holes.flatMap((hole) => "holeId" in hole
+    ? [{ key: hole.holeId, x: hole.x + dimensions.width / 2, y: hole.y + dimensions.depth / 2,
+      radius: hole.diameter / 2 }] : []);
   const slots = Array.from({ length: params.rows * params.columns }, (_, index) => {
     const row = Math.floor(index / params.columns);
     const col = index % params.columns;
@@ -184,6 +190,15 @@ export function GridLayoutPreview({ params }: GridLayoutPreviewProps) {
                   fill="#eab308"
                 />
               )}
+            </g>
+          )}
+          {showPlates && (
+            <g aria-label="内嵌铁片" pointerEvents="none" fill="#15110e" fillOpacity={0.35}
+              stroke="#fff" strokeWidth={0.4} strokeDasharray="2 1">
+              {holes.map((hole, index) => (
+                <circle key={index} cx={hole.x + dimensions.width / 2}
+                  cy={dimensions.depth / 2 - hole.y} r={hole.diameter / 2} />
+              ))}
             </g>
           )}
           <CanvasMagnetPostHoleLayer holes={magnetHoles} depth={dimensions.depth} />
