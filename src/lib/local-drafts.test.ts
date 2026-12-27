@@ -278,6 +278,20 @@ describe("local drafts", () => {
     expect(localStorage.length).toBe(2);
   });
 
+  it("另一窗口已提交同一草稿时，回滚不能覆盖它的记录", () => {
+    const original = createDraft("原件", "grid", createGridParams());
+    const other = { ...original, item: { ...original.item, title: "另一窗口提交的版本" } };
+    const write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(function (this: Storage, key, value) {
+      write.call(this, key, value);
+      write.call(this, key, JSON.stringify(other));
+      write.call(this, indexKey, JSON.stringify([other.item]));
+    });
+    expect(() => renameDraft("grid", original.item.id, "当前窗口改名")).toThrow(/列表已变化/);
+    expect(listDrafts("grid")[0].title).toBe(other.item.title);
+    expect(getDraft("grid", original.item.id)?.item.title).toBe(other.item.title);
+  });
+
   it("拒绝备份缺失的记录，索引损坏时不覆盖旧数据", () => {
     const first = createDraft("保留", "grid", createGridParams());
     const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));

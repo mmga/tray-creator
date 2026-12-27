@@ -259,7 +259,8 @@ function commitDraftChanges(
     const failures: string[] = [];
     for (const [key, previous] of [...written].reverse()) {
       try {
-        writeRecord(key, previous);
+        // 其他窗口可能已经提交同一条记录，只撤销仍属于本次写入的值。
+        if (getItemOrThrow(key) === changes.get(key)) writeRecord(key, previous);
       } catch (rollbackError) {
         failures.push(describeStorageError(rollbackError));
       }
