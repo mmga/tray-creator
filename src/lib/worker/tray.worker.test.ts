@@ -11,7 +11,6 @@ const createSteppedCadTrayModel = vi.fn();
 const createSteppedCadSplitParts = vi.fn();
 const buildSteppedOutlinePreview = vi.fn();
 const createStorageSteppedPartModel = vi.fn();
-const serialize = vi.fn();
 const measureVolume = vi.fn();
 const createStackableBoxLid = vi.fn();
 const composeBoxAndLidPreview = vi.fn();
@@ -46,12 +45,6 @@ vi.mock("../stackable-box-model", () => ({
   createStackableBoxLid,
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
-}));
-
-vi.mock("@jscad/stl-serializer", () => ({
-  default: {
-    serialize,
-  },
 }));
 
 vi.mock("@jscad/modeling/src/measurements", () => ({
@@ -346,12 +339,12 @@ describe("tray worker", () => {
     });
   });
 
-  it("serializes STL exports into a blob response", async () => {
+  it("闭合方块与原二进制 STL 逐字节一致，空几何返回明确错误", async () => {
     const workerSelf = await loadWorkerModule();
-    const { primitives } = await import("@jscad/modeling");
-    const serializer = await vi.importActual<typeof import("@jscad/stl-serializer")>("@jscad/stl-serializer");
+    const { geometries, primitives } = await import("@jscad/modeling");
+    const { default: serializer } = await import("@jscad/stl-serializer");
     const geometry = primitives.cuboid();
-    serialize.mockReturnValue(serializer.default.serialize({ binary: true }, geometry));
+    const expected = new Blob(serializer.serialize({ binary: true }, geometry));
 
     await workerSelf.onmessage?.({
       data: {
@@ -362,10 +355,6 @@ describe("tray worker", () => {
       },
     } as MessageEvent);
 
-    expect(serialize).toHaveBeenCalledWith(
-      { binary: true },
-      geometry,
-    );
     expect(workerSelf.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "EXPORT_SUCCESS",
@@ -375,9 +364,12 @@ describe("tray worker", () => {
       }),
     );
 
-    serialize.mockReturnValue([new ArrayBuffer(84)]);
+    const { blob, meshWarning } = workerSelf.postMessage.mock.lastCall![0];
+    expect(meshWarning).toBeUndefined();
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array(await expected.arrayBuffer()));
+
     await workerSelf.onmessage?.({
-      data: { type: "EXPORT_STL", geometry, requestId: "empty", filename: "empty.stl" },
+      data: { type: "EXPORT_STL", geometry: geometries.geom3.create(), requestId: "empty", filename: "empty.stl" },
     } as MessageEvent);
     expect(workerSelf.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
       type: "ERROR", requestId: "empty", message: expect.stringContaining("没有可导出的三角面"),
