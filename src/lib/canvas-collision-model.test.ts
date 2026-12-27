@@ -98,7 +98,7 @@ describe("canvas collision model", () => {
       },
       {
         id: "high",
-        x: 60.5,
+        x: 60.7,
         y: 30,
         width: 25,
         height: 25,

@@ -54,13 +54,13 @@ describe("simple stepped layout", () => {
   it("derives stacked rows, row bands, and effective tray dimensions", () => {
     const params = createSimpleSteppedParams();
 
-    expect(getSimpleSteppedEffectiveDiameter({ diameter: 25 })).toBe(25.4);
+    expect(getSimpleSteppedEffectiveDiameter({ diameter: 25 })).toBe(25.6);
     expect(getSimpleSteppedEffectiveDiameter({ diameter: 32 })).toBe(32.4);
 
     const derived = deriveSimpleSteppedLayout(params);
-    expect(derived.trayWidth).toBeCloseTo(79.9, 5);
+    expect(derived.trayWidth).toBeCloseTo(80, 5);
     expect(derived.trayDepth).toBeCloseTo(110.8, 5);
-    expect(derived.minimumTrayWidth).toBeCloseTo(79.9, 5);
+    expect(derived.minimumTrayWidth).toBeCloseTo(80, 5);
     expect(derived.minimumTrayDepth).toBeCloseTo(110.8, 5);
     expect(derived.trayHeight).toBe(10);
     expect(derived.highestTopHeight).toBe(10);
@@ -72,8 +72,8 @@ describe("simple stepped layout", () => {
       topHeight: 6,
       extraHeight: 0,
     });
-    expect(derived.activeRows[0]?.length).toBeCloseTo(79.9, 5);
-    expect(derived.activeRows[0].slots[0]?.globalX).toBeCloseTo(20.7, 5);
+    expect(derived.activeRows[0]?.length).toBeCloseTo(80, 5);
+    expect(derived.activeRows[0].slots[0]?.globalX).toBeCloseTo(20.8, 5);
     expect(derived.activeRows[0].slots[0]?.globalY).toBeCloseTo(24.2, 5);
 
     expect(derived.activeRows[1]).toMatchObject({
@@ -82,8 +82,8 @@ describe("simple stepped layout", () => {
       topHeight: 10,
       extraHeight: 4,
     });
-    expect(derived.activeRows[1]?.length).toBeCloseTo(79.9, 5);
-    expect(derived.activeRows[1].slots[0]?.globalX).toBeCloseTo(39.95, 5);
+    expect(derived.activeRows[1]?.length).toBeCloseTo(80, 5);
+    expect(derived.activeRows[1].slots[0]?.globalX).toBeCloseTo(40, 5);
     expect(derived.activeRows[1].slots[0]?.globalY).toBeCloseTo(85.6, 5);
 
   });

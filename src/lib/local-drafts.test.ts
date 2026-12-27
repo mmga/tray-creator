@@ -220,8 +220,8 @@ describe("local drafts", () => {
     });
     expect(loaded?.paramFile.params.slots[0]).toMatchObject({
       slotDefinitionId: "circle-25",
-      slotWidth: 25.4,
-      slotHeight: 25.4,
+      slotWidth: 25.6,
+      slotHeight: 25.6,
     });
     expect(loaded?.paramFile.params).not.toHaveProperty("activeGroupId");
   });
@@ -276,8 +276,8 @@ describe("local drafts", () => {
     expect(loaded?.paramFile.params.enableSplitAssembly).toBe(false);
     expect(loaded?.paramFile.params.slots[0]).toMatchObject({
       slotDefinitionId: "circle-25",
-      slotWidth: 25.4,
-      slotHeight: 25.4,
+      slotWidth: 25.6,
+      slotHeight: 25.6,
     });
   });
 

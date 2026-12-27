@@ -59,8 +59,8 @@ describe("simple-stepped to stepped converter", () => {
     // 组顺序保持 simple-stepped 行顺序
     expect(params.groups.map((g) => g.id)).toEqual(["row-1", "row-2"]);
     expect(params.groups.map((group) => group.legacyRectangularFootprint)).toEqual([
-      { centerX: 50, centerY: 17.7, width: 65.4, depth: 35.4 },
-      { centerX: 50, centerY: 55.099999999999994, width: 65.4, depth: 35.4 },
+      { centerX: 50, centerY: 17.8, width: 65.6, depth: 35.6 },
+      { centerX: 50, centerY: expect.closeTo(55.4, 5), width: 65.6, depth: 35.6 },
     ]);
   });
 

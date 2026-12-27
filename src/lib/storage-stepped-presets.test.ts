@@ -259,7 +259,7 @@ describe("Storage Stepped 布局导入", () => {
     expect(b.x - a.x).toBeCloseTo(60, 6);
     expect(b.y - a.y).toBeCloseTo(0, 6);
     expect(a.width).toBe(25);
-    expect(a.slotWidth).toBeCloseTo(25.4, 6);
+    expect(a.slotWidth).toBeCloseTo(25.6, 6);
     // 平移后布局中心落在托盘中心
     expect((a.x + b.x) / 2).toBeCloseTo(235.4 / 2, 6);
     expect(a.y).toBeCloseTo(75.4 / 2, 6);

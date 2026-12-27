@@ -510,16 +510,16 @@ describe("AlignPanel", { timeout: 15000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: "排成一排" }));
     expect(onUpdateSlots).toHaveBeenLastCalledWith([
-      { id: "slot-1", x: 28.6, y: 40 },
+      { id: "slot-1", x: expect.closeTo(28.4, 5), y: 40 },
       { id: "slot-2", x: 60, y: 40 },
-      { id: "slot-3", x: 91.4, y: 40 },
+      { id: "slot-3", x: expect.closeTo(91.6, 5), y: 40 },
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "排成一列" }));
     expect(onUpdateSlots).toHaveBeenLastCalledWith([
-      { id: "slot-1", x: 60, y: 8.6 },
+      { id: "slot-1", x: 60, y: expect.closeTo(8.4, 5) },
       { id: "slot-3", x: 60, y: 40 },
-      { id: "slot-2", x: 60, y: 71.4 },
+      { id: "slot-2", x: 60, y: expect.closeTo(71.6, 5) },
     ]);
   });
 });

@@ -55,7 +55,7 @@ export const STORAGE_STEPPED_TRAY_PRESETS: StorageSteppedTrayPreset[] = [
   {
     id: "circle-25-ten",
     label: "25 mm 双排",
-    description: "两排 25.4 mm 成品槽，按可用宽度排满",
+    description: "两排 25.6 mm 成品槽，按可用宽度排满",
     source: "derived",
     layout: {
       kind: "grid",

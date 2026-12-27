@@ -195,8 +195,8 @@ describe("custom tray model", () => {
     };
 
     expect(calculateCustomTrayDimensions(params)).toEqual({
-      width: 70.4,
-      depth: 35.4,
+      width: 70.6,
+      depth: 35.6,
       height: 6,
     });
   });

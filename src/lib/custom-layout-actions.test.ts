@@ -150,10 +150,10 @@ describe("custom layout actions", () => {
       y: 80,
       shape: "circle",
       slotDefinitionId: "circle-25",
-      slotWidth: 25.4,
-      slotHeight: 25.4,
+      slotWidth: 25.6,
+      slotHeight: 25.6,
     });
-    expect(withSecond.slots[1].x).toBeCloseTo(130.4, 5);
+    expect(withSecond.slots[1].x).toBeCloseTo(130.6, 5);
 
     const moved = updateCustomSlotPosition(withSecond, "slot-1", 20, 30);
     const rotated = updateCustomSlotRotation(moved, "slot-2", 45);
