@@ -13,6 +13,8 @@
 
 主题、字体和共享样式由 [全局样式](../src/app/globals.css)和[根布局](../src/app/layout.tsx)定义。标题使用 Cinzel，数字与等宽读数沿用 IBM Plex Mono。面板和视口沿用 `iron-panel`、`forged-viewport` 等共享样式。新增面板沿用共享 UI 组件、区块标题和输入控件。保持图标按钮可通过可访问名称识别，保留键盘焦点和禁用原因。窄屏沿用同一套工作区并按现有断点调整间距。
 
+字体来自项目原先通过 Google Fonts 获取的四份拉丁字形文件，现由 `next/font/local` 直接读取[本地 WOFF2](../src/app/fonts)。Cinzel 使用 400–900 的可变字重，IBM Plex Mono 使用 400、500、600。中文等其他字形由系统字体补齐。已安装依赖后无需联网获取字体。更新字库时请核对上游 [Cinzel](https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt) 和 [IBM Plex Mono](https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/OFL.txt) 的许可，并保留 [Cinzel 许可](../public/third-party/cinzel-OFL.txt)和 [IBM Plex Mono 许可](../public/third-party/ibmplexmono-OFL.txt)，它们随静态站点一起导出。
+
 左侧参数栏在结果摘要右侧提供固定的「参数目录」。目录按当前表单顺序列出可见分组和实时摘要，选择后按需展开分组、只滚动左栏并聚焦目标；手动展开或收起按模式记入 `tray-creator:parameter-sidebar:<mode>:v1`，目录跳转与功能自动展开只影响本次访问。锻造区出现可定位诊断时显示一条问题和「查看参数」，详情仍在参数区。实现入口见[目录组件](../src/components/ParameterSidebar.tsx)、[偏好读写](../src/lib/parameter-sidebar-prefs.ts)和[面板骨架](../src/components/PanelShell.tsx)。
 
 ## 测试与构建

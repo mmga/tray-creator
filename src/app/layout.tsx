@@ -1,18 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Cinzel, IBM_Plex_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { ToastProvider, Toaster } from "@/hooks/useToast";
 import "./globals.css";
 
-const cinzel = Cinzel({
+const cinzel = localFont({
   variable: "--font-cinzel",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  src: "./fonts/cinzel-latin.woff2",
+  weight: "400 900",
+  display: "swap",
 });
 
-const ibmPlexMono = IBM_Plex_Mono({
+const ibmPlexMono = localFont({
   variable: "--font-ibm-plex-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  src: [
+    { path: "./fonts/ibm-plex-mono-latin-400.woff2", weight: "400" },
+    { path: "./fonts/ibm-plex-mono-latin-500.woff2", weight: "500" },
+    { path: "./fonts/ibm-plex-mono-latin-600.woff2", weight: "600" },
+  ],
+  display: "swap",
+  adjustFontFallback: false,
+  fallback: ["monospace"],
 });
 
 export const viewport: Viewport = {
