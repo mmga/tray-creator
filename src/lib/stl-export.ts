@@ -4,10 +4,9 @@ import { triangulateJscad } from "./jscad-triangulation";
 import stlSerializer from "@jscad/stl-serializer";
 import { serializeBinary } from "@jscad/stl-serializer/CSGToStlb";
 import type { STLExportResult } from "./model-ports";
+import { findInserts, openEdges, type Vertex } from "./mesh-junctions";
 
-type Vertex = [number, number, number];
 type Face = [Vertex, Vertex, Vertex];
-type OpenEdge = { index: number; from: Vertex; to: Vertex };
 
 const HEADER_BYTES = 84;
 const FACE_BYTES = 50;
@@ -19,117 +18,8 @@ function faceNormal([a, b, c]: Face): Vertex {
   return [v * z - w * y, w * x - u * z, u * y - v * x];
 }
 
-function openEdges(faces: Face[]) {
-  // STL 没有顶点索引。按原坐标去重后用索引配对，避免反复格式化长坐标字符串。
-  const layers = new Map<number, Map<number, Map<number, number>>>();
-  const points: Vertex[] = [];
-  function vertexId(point: Vertex) {
-    const [x, y, z] = point;
-    let layer = layers.get(z);
-    if (!layer) layers.set(z, layer = new Map());
-    let row = layer.get(y);
-    if (!row) layer.set(y, row = new Map());
-    let id = row.get(x);
-    if (id === undefined) {
-      id = points.length;
-      row.set(x, id);
-      points.push(point);
-    }
-    return id;
-  }
-  const stride = faces.length * 3;
-  if (!Number.isSafeInteger(stride * stride)) return null;
-  const edges = new Map<number, number>();
-  for (let face = 0; face < faces.length; face++) {
-    const vertices = faces[face];
-    const ids = [vertexId(vertices[0]), vertexId(vertices[1]), vertexId(vertices[2])];
-    for (let edge = 0; edge < 3; edge++) {
-      const a = ids[edge], b = ids[(edge + 1) % 3];
-      if (a === b) return null;
-      const key = Math.min(a, b) * stride + Math.max(a, b);
-      const previous = edges.get(key);
-      // 正负号表示边的方向，0 表示已配对，第三次出现或同向重合均不合法。
-      if (previous === undefined) edges.set(key, (a < b ? 1 : -1) * (face * 3 + edge + 1));
-      else if (previous !== 0 && (previous > 0) !== (a < b)) edges.set(key, 0);
-      else return null;
-    }
-  }
-  const open: OpenEdge[] = [];
-  edges.forEach((value, key) => {
-    if (!value) return;
-    const a = points[Math.floor(key / stride)], b = points[key % stride];
-    open.push({ index: Math.abs(value) - 1, from: value > 0 ? a : b, to: value > 0 ? b : a });
-  });
-  return open;
-}
-
 function readVertex(input: DataView, offset: number): Vertex {
   return [input.getFloat32(offset, true), input.getFloat32(offset + 4, true), input.getFloat32(offset + 8, true)];
-}
-
-function interiorRatio(point: Vertex, from: Vertex, to: Vertex) {
-  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
-  const x = point[0] - from[0], y = point[1] - from[1], z = point[2] - from[2];
-  const t = (dx * x + dy * y + dz * z) / (dx * dx + dy * dy + dz * dz);
-  if (t <= 0 || t >= 1) return null;
-  const error2 = (t * dx - x) ** 2 + (t * dy - y) ** 2 + (t * dz - z) ** 2;
-  return error2 <= JOIN_TOLERANCE ** 2 ? t : null;
-}
-
-function findInserts(open: OpenEdge[]) {
-  // T 形接缝从共享端点向里配对，只有反向邻边的端点才可能是待插入点。
-  type Segment = { from: Vertex; to: Vertex; source: OpenEdge };
-  const incoming = new Map<Vertex, Set<Segment>>();
-  const outgoing = new Map<Vertex, Set<Segment>>();
-  const pending: Vertex[] = [];
-  const inserts = new Map<number, { point: Vertex; ratio: number }[]>();
-  function add(table: Map<Vertex, Set<Segment>>, point: Vertex, segment: Segment) {
-    let edges = table.get(point);
-    if (!edges) table.set(point, edges = new Set());
-    edges.add(segment);
-    pending.push(point);
-  }
-  function connect(from: Vertex, to: Vertex, source: OpenEdge) {
-    const segment = { from, to, source };
-    add(outgoing, from, segment);
-    add(incoming, to, segment);
-  }
-  function remove(s: Segment) {
-    outgoing.get(s.from)!.delete(s);
-    incoming.get(s.to)!.delete(s);
-  }
-  function split(long: Segment, short: Segment, point: Vertex) {
-    const { source } = long;
-    const ratio = interiorRatio(point, source.from, source.to);
-    if (ratio === null || interiorRatio(point, long.from, long.to) === null) return false;
-    const key = source.index;
-    let list = inserts.get(key);
-    if (!list) inserts.set(key, list = []);
-    list.push({ point, ratio });
-    remove(long);
-    remove(short);
-    if (point === short.from) connect(point, long.to, source);
-    else connect(long.from, point, source);
-    return true;
-  }
-  for (const edge of open) connect(edge.from, edge.to, edge);
-  while (pending.length) {
-    const key = pending.pop()!;
-    for (const left of incoming.get(key) ?? []) {
-      for (const right of outgoing.get(key) ?? []) {
-        if (left.from === right.to) {
-          remove(left);
-          remove(right);
-          break;
-        }
-        if (split(left, right, right.to) || split(right, left, left.from)) break;
-      }
-    }
-  }
-  for (const edges of incoming.values()) if (edges.size) return null;
-  const result = new Map<number, Vertex[]>();
-  for (const [key, list] of inserts) result.set(key, list.sort((a, b) => a.ratio - b.ratio).map(item => item.point));
-  return result;
 }
 
 /** 只去掉零面积面并拆分量化造成的 T 形接缝。无法确认闭合时交由调用者处理。 */
@@ -154,8 +44,8 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
   if (!open) return null;
   if (!open.length && faces.length === count) return blob;
 
-  const inserts = findInserts(open);
-  if (!inserts) return null;
+  const { inserts, complete } = findInserts(open, JOIN_TOLERANCE);
+  if (!complete) return null;
 
   const repaired = faces.flatMap((face, index): { face: Face; index: number }[] => {
     const boundary = face.flatMap((point, edge) => [point, ...(inserts.get(index * 3 + edge) ?? [])]);
@@ -187,17 +77,27 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
 }
 
 export async function exportStl(geometry: Geom3, filename: string, verifyClosed = false): Promise<STLExportResult> {
-  const raw = new Blob(stlSerializer.serialize({ binary: true }, geometry), { type: "application/sla" });
-  if (raw.size <= HEADER_BYTES) throw new Error(`零件 ${filename} 没有可导出的三角面`);
-  const checked = await closeStlMesh(raw);
-  if (checked) return { blob: checked, filename };
-  // 大模型的默认步长可能超过接缝容差，而过细的网格又会在写入单精度时产生薄片。
-  const steps = measurements.measureEpsilon(geometry) > JOIN_TOLERANCE ? [0.001, 1e-5] : [1e-5];
-  for (const step of steps) {
+  const epsilon = measurements.measureEpsilon(geometry);
+  // 超大模型先限制步长。过细的网格写入单精度时反而可能形成翻面薄片。
+  const start = epsilon > JOIN_TOLERANCE ? 0.001 : epsilon;
+  let raw: Blob | undefined;
+  for (const step of [start, 1e-5]) {
     const mesh = geometries.geom3.create(triangulateJscad(geometry, step));
-    const blob = await closeStlMesh(new Blob(serializeBinary([mesh], {}), { type: raw.type }));
+    const binary = new Blob(serializeBinary([mesh], {}), { type: "application/sla" });
+    if (binary.size <= HEADER_BYTES) continue;
+    raw ??= binary;
+    const blob = await closeStlMesh(binary);
     if (blob) return { blob, filename };
   }
+
+  // 只有原序列化器的默认步长足够细时才回退，避免粗网格将超差缺口直接抹平。
+  if (epsilon <= JOIN_TOLERANCE) {
+    const legacy = new Blob(stlSerializer.serialize({ binary: true }, geometry), { type: "application/sla" });
+    const checked = await closeStlMesh(legacy);
+    if (checked) return { blob: checked, filename };
+    if (legacy.size > HEADER_BYTES) raw = legacy;
+  }
+  if (!raw) throw new Error(`零件 ${filename} 没有可导出的三角面`);
   if (verifyClosed) throw new Error(`零件 ${filename} 的 STL 网格未闭合，请检查底座轮廓或分割线后重试`);
   return { blob: raw, filename, meshWarning: true };
 }

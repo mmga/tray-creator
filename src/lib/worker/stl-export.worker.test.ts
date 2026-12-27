@@ -78,6 +78,12 @@ it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出�
   const gap: [number, number, number] = [148.14, 37.044, 0];
   const broken = geometries.geom3.fromPoints([[a, gap, c], [gap, b, c], [a, d, b], [b, d, c], [c, d, a]]);
   await expect(exportStl(broken, "broken.stl", true)).rejects.toThrow("STL 网格未闭合");
+
+  // 粗网格会将 37.004 抹成 37，不能把超出容差的开边误判为已闭合。
+  const hidden: [number, number, number] = [148, 37.004, 0];
+  const masked = geometries.geom3.fromPoints([[a, hidden, c], [hidden, b, c], [a, d, b], [b, d, c], [c, d, a]]);
+  await expect(exportStl(masked, "masked.stl", true)).rejects.toThrow("STL 网格未闭合");
+  expect(await exportStl(masked, "masked.stl")).toMatchObject({ filename: "masked.stl", meshWarning: true });
 });
 
 function tetrahedra(copies: number, offset: number) {
