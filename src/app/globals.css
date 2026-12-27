@@ -333,6 +333,27 @@
   }
 }
 
+/* 手机弹窗上方只显示最近一次成功反馈，错误和检查提示仍完整显示。 */
+@media (width < 40rem) {
+  body:has([data-slot="dialog-content"][data-state="open"]) [data-toast="success"] {
+    position: fixed;
+    inset: 2px 8px auto;
+    padding: 2px 8px;
+    font-size: 12px;
+    line-height: 16px;
+
+    &:has(~ [data-toast="success"]) {
+      display: none;
+    }
+
+    & .toast-message {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
 /* ---- 减少动态效果 ---- */
 @media (prefers-reduced-motion: reduce) {
   .animate-ember,

@@ -15,6 +15,9 @@ function ToastTrigger() {
       <button type="button" onClick={() => toast("error", "测试错误")}>
         添加错误
       </button>
+      <button type="button" onClick={() => toast("success", "测试成功")}>
+        添加成功
+      </button>
     </>
   );
 }
@@ -73,6 +76,16 @@ describe("ToastProvider", () => {
 
     expect(screen.getByText("测试消息")).toBeInTheDocument();
     expect(triggerRenderSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("手机弹窗可单独压缩成功通知，不将导出提醒和错误归为成功", () => {
+    renderToasts();
+    fireEvent.click(screen.getByRole("button", { name: "添加成功" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加通知" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加错误" }));
+    expect(screen.getByText("测试成功").closest('[role="status"]')).toHaveAttribute("data-toast", "success");
+    expect(screen.getByText("测试消息").closest('[role="status"]')).toHaveAttribute("data-toast", "info");
+    expect(screen.getByRole("alert")).toHaveAttribute("data-toast", "error");
   });
 
   it("仅将错误通知作为紧急告警播报", () => {
