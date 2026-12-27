@@ -1,8 +1,8 @@
-import { startTransition, useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { Copy, FlipHorizontal, FlipVertical, SearchCheck } from "lucide-react";
 import type { FreeSlot, SteppedSlot } from "@/types/custom-tray";
-import { getEllipsePolygon, polygonsIntersect } from "@/lib/collision";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { createSlotSpacingCheck } from "@/lib/collision";
+import type { CanvasCollisionSpacingOptions } from "@/lib/canvas-collision-model";
 import { useToast } from "@/hooks/useToast";
 import {
   buildMirrorInsertSlots,
@@ -28,40 +28,10 @@ interface MirrorPanelProps {
   onSymmetryUnmatched?: (unmatchedIds: string[]) => void;
   enableCopyPreview: boolean;
   spacing: number;
+  getPairSpacing?: CanvasCollisionSpacingOptions<FreeSlot>["getPairSpacing"];
   trayWidth: number;
   trayDepth: number;
   ellipseProfileExponent?: number;
-}
-
-function buildCollisionPolygon(
-  slot: Pick<
-    FreeSlot,
-    | "x"
-    | "y"
-    | "width"
-    | "height"
-    | "rotation"
-    | "shape"
-    | "slotWidth"
-    | "slotHeight"
-    | "outerOffset"
-    | "profileExponent"
-  >,
-  spacing: number,
-  ellipseProfileExponent?: number,
-) {
-  const profile = getFreeSlotProfileGeometry(slot);
-  const margin = spacing / 2 + profile.outerOffset;
-  return getEllipsePolygon(
-    slot.x,
-    slot.y,
-    profile.width,
-    profile.height,
-    slot.rotation,
-    margin,
-    12,
-    profile.profileExponent ?? ellipseProfileExponent,
-  );
 }
 
 function isSameGeometry(
@@ -79,25 +49,6 @@ function isSameGeometry(
   );
 }
 
-function hasSpacingCollision(
-  candidate: SymmetryInsertSlot,
-  others: Array<FreeSlot | SteppedSlot | SymmetryInsertSlot>,
-  spacing: number,
-  ellipseProfileExponent?: number,
-) {
-  const candidatePolygon = buildCollisionPolygon(
-    candidate,
-    spacing,
-    ellipseProfileExponent,
-  );
-  return others.some((other) =>
-    polygonsIntersect(
-      candidatePolygon,
-      buildCollisionPolygon(other, spacing, ellipseProfileExponent),
-    ),
-  );
-}
-
 export default function MirrorPanel({
   allSlots,
   selectedSlots,
@@ -107,16 +58,13 @@ export default function MirrorPanel({
   onSymmetryUnmatched,
   enableCopyPreview,
   spacing,
+  getPairSpacing,
   trayWidth,
   trayDepth,
   ellipseProfileExponent,
 }: MirrorPanelProps) {
   const { toast } = useToast();
   const hasSelection = selectedSlots.length > 0;
-  const [copyPreviews, setCopyPreviews] = useState<{
-    mirrorX: ReturnType<typeof evaluateMirrorCopy> | null;
-    mirrorY: ReturnType<typeof evaluateMirrorCopy> | null;
-  }>({ mirrorX: null, mirrorY: null });
   const actionBtnClass = "flex h-9 items-center justify-center gap-1.5 rounded-sm border border-[#3a352c] bg-[#1a1813] px-3 text-xs text-[#d8d1c5] transition-colors hover:border-[#5d5547] hover:bg-[#252119] hover:text-white disabled:cursor-not-allowed disabled:opacity-35";
   const previewTagSafeClass = "inline-flex items-center rounded-sm border border-[#2a3a25] bg-[#152012] px-2.5 py-1 text-[10px] text-[#6dba62]";
   const previewTagWarnClass = "inline-flex items-center rounded-sm border border-[#3a3520] bg-[#201e12] px-2.5 py-1 text-[10px] text-[#cba84e]";
@@ -125,32 +73,28 @@ export default function MirrorPanel({
     const inserts = buildMirrorInsertSlots(selectedSlots, trayWidth, trayDepth, "tray", mode);
 
     const acceptedInserts: SymmetryInsertSlot[] = [];
+    const obstacles = [...allSlots];
+    const hasConflict = createSlotSpacingCheck(12, ellipseProfileExponent);
     let skippedDuplicateCount = 0;
     let skippedCollisionCount = 0;
 
-    inserts.forEach((insertSlot) => {
-      const isDuplicate =
-        allSlots.some((existing) => isSameGeometry(insertSlot, existing)) ||
-        acceptedInserts.some((existing) => isSameGeometry(insertSlot, existing));
-
-      if (isDuplicate) {
+    inserts.forEach((insertSlot, index) => {
+      if (obstacles.some(existing => isSameGeometry(insertSlot, existing))) {
         skippedDuplicateCount += 1;
         return;
       }
 
-      if (
-        hasSpacingCollision(
-          insertSlot,
-          [...allSlots, ...acceptedInserts],
-          spacing,
-          ellipseProfileExponent,
-        )
-      ) {
+      // 副本继承源槽高度，正式插入时仍由编辑器分配新 ID。
+      const candidate = { ...insertSlot, id: selectedSlots[index].id };
+      if (obstacles.some(other => hasConflict(
+        candidate, other, getPairSpacing?.(candidate, other, spacing) ?? spacing,
+      ))) {
         skippedCollisionCount += 1;
         return;
       }
 
       acceptedInserts.push(insertSlot);
+      obstacles.push(candidate);
     });
 
     return {
@@ -164,23 +108,12 @@ export default function MirrorPanel({
         ellipseProfileExponent,
       ),
     };
-  }, [allSlots, ellipseProfileExponent, selectedSlots, spacing, trayDepth, trayWidth]);
+  }, [allSlots, ellipseProfileExponent, getPairSpacing, selectedSlots, spacing, trayDepth, trayWidth]);
 
-  useEffect(() => {
-    if (!enableCopyPreview || !hasSelection) {
-      startTransition(() => {
-        setCopyPreviews({ mirrorX: null, mirrorY: null });
-      });
-      return;
-    }
-
-    startTransition(() => {
-      setCopyPreviews({
-        mirrorX: evaluateMirrorCopy("mirror-x"),
-        mirrorY: evaluateMirrorCopy("mirror-y"),
-      });
-    });
-  }, [enableCopyPreview, evaluateMirrorCopy, hasSelection]);
+  const copyPreviews = useMemo(() => enableCopyPreview && hasSelection ? {
+    mirrorX: evaluateMirrorCopy("mirror-x"),
+    mirrorY: evaluateMirrorCopy("mirror-y"),
+  } : { mirrorX: null, mirrorY: null }, [enableCopyPreview, evaluateMirrorCopy, hasSelection]);
 
   const handleMirrorMove = (mode: SymmetryMode) => {
     if (!hasSelection) {
@@ -194,41 +127,21 @@ export default function MirrorPanel({
 
     onUpdateSlots(updates);
 
-    const nextSlots = updates
-      .map((update) => {
-        const original = selectedSlots.find((slot) => slot.id === update.id);
-        if (!original) {
-          return null;
-        }
-
-        return {
-          ...original,
-          x: update.x,
-          y: update.y,
-          rotation: update.rotation ?? original.rotation,
-        };
-      })
-      .filter((slot): slot is SymmetrySlot => slot !== null);
-
+    const nextSlots = updates.map((update, index) => ({
+      ...selectedSlots[index],
+      ...update,
+      rotation: update.rotation ?? selectedSlots[index].rotation,
+    }));
     const outOfBoundsCount = countOutOfBoundsSlots(
       nextSlots,
       trayWidth,
       trayDepth,
       ellipseProfileExponent,
     );
-    const collisionCount = nextSlots.reduce((count, nextSlot) => {
-      return (
-        count +
-        (hasSpacingCollision(
-          nextSlot,
-          unselectedSlots,
-          spacing,
-          ellipseProfileExponent,
-        )
-          ? 1
-          : 0)
-      );
-    }, 0);
+    const hasConflict = createSlotSpacingCheck(12, ellipseProfileExponent);
+    const collisionCount = nextSlots.filter(slot => unselectedSlots.some(other =>
+      hasConflict(slot, other, getPairSpacing?.(slot, other, spacing) ?? spacing),
+    )).length;
 
     if (outOfBoundsCount > 0) {
       toast("info", `镜像后有 ${outOfBoundsCount} 个槽位超出托盘边界，请继续调整。`);
@@ -244,7 +157,9 @@ export default function MirrorPanel({
       return;
     }
 
-    const { acceptedInserts, skippedDuplicateCount, skippedCollisionCount, outOfBoundsCount } = evaluateMirrorCopy(mode);
+    const preview = mode === "mirror-x" ? copyPreviews.mirrorX : copyPreviews.mirrorY;
+    const { acceptedInserts, skippedDuplicateCount, skippedCollisionCount, outOfBoundsCount } =
+      preview ?? evaluateMirrorCopy(mode);
 
     if (acceptedInserts.length === 0) {
       toast("info", "镜像复制没有生成新的有效槽位。");

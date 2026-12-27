@@ -1,4 +1,4 @@
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
+import { getSelectionBounds } from "@/lib/canvas-slot-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { RENDER_CONFIG } from "@/lib/config";
@@ -80,8 +80,14 @@ export function resolveCustomFootprintStyle(
 export function calculateCustomEffectiveDimensions(
   params: CustomLayoutParams,
 ): LayoutExtents {
-  const boundarySpacing = resolveCustomBoundarySpacing(params);
-  if (params.slots.length === 0) {
+  return calculateLayoutExtents(getSelectionBounds(params.slots), resolveCustomBoundarySpacing(params));
+}
+
+export function calculateLayoutExtents(
+  bounds: Omit<LayoutExtents, "width" | "depth"> | null,
+  boundarySpacing: number,
+): LayoutExtents {
+  if (!bounds) {
     return {
       width: 0,
       depth: 0,
@@ -92,38 +98,10 @@ export function calculateCustomEffectiveDimensions(
     };
   }
 
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  params.slots.forEach((slot) => {
-    const profile = getFreeSlotProfileGeometry(slot);
-    const { halfW, halfH } = getEllipseBoundingBox(
-      profile.width,
-      profile.height,
-      slot.rotation,
-      slot.shape,
-      profile.profileExponent,
-      profile.outerOffset,
-    );
-    minX = Math.min(minX, slot.x - halfW);
-    maxX = Math.max(maxX, slot.x + halfW);
-    minY = Math.min(minY, slot.y - halfH);
-    maxY = Math.max(maxY, slot.y + halfH);
-  });
-
   return {
-    width: roundLayoutDimensionToTenth(
-      maxX - minX + boundarySpacing * 2,
-    ),
-    depth: roundLayoutDimensionToTenth(
-      maxY - minY + boundarySpacing * 2,
-    ),
-    minX,
-    maxX,
-    minY,
-    maxY,
+    width: roundLayoutDimensionToTenth(bounds.maxX - bounds.minX + boundarySpacing * 2),
+    depth: roundLayoutDimensionToTenth(bounds.maxY - bounds.minY + boundarySpacing * 2),
+    ...bounds,
   };
 }
 
@@ -241,68 +219,22 @@ export function calculateFixedCustomTrayUsableArea(
   };
 }
 
-function isPointWithinRoundedArea(
-  x: number,
-  y: number,
-  area: FixedCustomTrayUsableArea,
-) {
-  if (
-    x < area.x ||
-    x > area.x + area.width ||
-    y < area.y ||
-    y > area.y + area.depth
-  ) {
-    return false;
-  }
-
-  if (area.cornerRadius <= 0) {
-    return true;
-  }
-
-  const centerX = Math.min(
-    Math.max(x, area.x + area.cornerRadius),
-    area.x + area.width - area.cornerRadius,
-  );
-  const centerY = Math.min(
-    Math.max(y, area.y + area.cornerRadius),
-    area.y + area.depth - area.cornerRadius,
-  );
-  return Math.hypot(x - centerX, y - centerY) <= area.cornerRadius + 1e-6;
-}
-
 export function isCustomSlotWithinFixedTrayUsableArea(
   slot: FreeSlot,
   area: FixedCustomTrayUsableArea,
 ): boolean {
   const profile = getFreeSlotProfileGeometry(slot);
-  const radians = (slot.rotation * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  const points = sampleSlotProfilePoints(
-    profile.width,
-    profile.height,
-    slot.shape,
-    profile.outerOffset,
-    RENDER_CONFIG.cylinderSegments,
-    profile.profileExponent,
-  );
-
-  return points.every((point) =>
-    isPointWithinRoundedArea(
-      slot.x + point.x * cos - point.y * sin,
-      slot.y + point.x * sin + point.y * cos,
-      area,
-    ),
-  );
-}
-
-/** 盒体开启时，自由槽位是否完全位于盒体可用区域内。 */
-export function isCustomSlotWithinBoxUsableArea(
-  slot: FreeSlot,
-  box: ReturnType<typeof resolveStackableBoxParams>,
-): boolean {
-  const area = calculateBoxUsableArea(box);
-  const profile = getFreeSlotProfileGeometry(slot);
+  if (slot.shape === "circle") {
+    // 圆槽完全位于可用区，等价于圆心落在向内偏移一个半径的圆角矩形内。
+    const r = profile.width / 2;
+    return isPointWithinRoundedRectangle(slot.x, slot.y, {
+      x: area.x + r,
+      y: area.y + r,
+      width: area.width - 2 * r,
+      depth: area.depth - 2 * r,
+      cornerRadius: Math.max(0, area.cornerRadius - r),
+    });
+  }
   const radians = (slot.rotation * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -322,6 +254,14 @@ export function isCustomSlotWithinBoxUsableArea(
       area,
     ),
   );
+}
+
+/** 盒体开启时，自由槽位是否完全位于盒体可用区域内。 */
+export function isCustomSlotWithinBoxUsableArea(
+  slot: FreeSlot,
+  box: ReturnType<typeof resolveStackableBoxParams>,
+): boolean {
+  return isCustomSlotWithinFixedTrayUsableArea(slot, calculateBoxUsableArea(box));
 }
 
 /** 盒体开启时，"扩展盒体至刚好容纳"所需的最小外部长宽（空盒不改变当前尺寸）。 */

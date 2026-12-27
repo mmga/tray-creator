@@ -27,6 +27,19 @@ function readyState(params: CustomLayoutParams) {
 }
 
 describe("custom layout math", () => {
+  it("圆槽按成品半径检查圆角与直边相切，不受旋转角度影响", () => {
+    const area = { x: 0, y: 0, width: 80, depth: 60, cornerRadius: 20 };
+    const x = 20 - 10 / Math.SQRT2;
+    const slot = {
+      id: "a", x, y: x, shape: "circle" as const,
+      width: 20, height: 20, slotWidth: 20, rotation: 17,
+    };
+    expect(isCustomSlotWithinFixedTrayUsableArea(slot, area)).toBe(true);
+    expect(isCustomSlotWithinFixedTrayUsableArea({ ...slot, x: x - 0.001 }, area)).toBe(false);
+    expect(isCustomSlotWithinFixedTrayUsableArea({ ...slot, x: 10, y: 30 }, area)).toBe(true);
+    expect(isCustomSlotWithinFixedTrayUsableArea({ ...slot, x: 30, y: 30, slotWidth: 61 }, area)).toBe(false);
+  });
+
   it("解析直边样式且固定尺寸休眠，未构造时不冒用矩形", () => {
     const params = { ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal" as const,
       traySizingMode: "fixed" as const };

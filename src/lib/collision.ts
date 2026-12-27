@@ -1,39 +1,14 @@
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import type { FreeSlot } from "@/types/custom-tray";
 
 interface Point {
   x: number;
   y: number;
 }
 
-// ── 预分配多边形缓冲池（避免拖拽时频繁 GC）──────────
+type CollisionSlot = Omit<FreeSlot, "id">;
 
-const DEFAULT_STEPS = 16;
-const POOL_SIZE = 4;
-
-/** 预分配的点缓冲池，每个缓冲包含 DEFAULT_STEPS 个 Point */
-const polygonPool: Point[][] = Array.from({ length: POOL_SIZE }, () =>
-  Array.from({ length: DEFAULT_STEPS }, () => ({ x: 0, y: 0 })),
-);
-let poolIndex = 0;
-
-/** 从池中获取一个可复用的 Point 缓冲 */
-function getPolygonBuffer(steps: number): Point[] {
-  if (steps !== DEFAULT_STEPS) {
-    // 非标准步长时回退到新分配
-    return Array.from({ length: steps }, () => ({ x: 0, y: 0 }));
-  }
-  const buf = polygonPool[poolIndex % POOL_SIZE];
-  poolIndex++;
-  return buf;
-}
-
-/**
- * Generates polygon points for an ellipse (approximated)
- * with optional margin expansion.
- *
- * 使用预分配缓冲以减少拖拽期间的内存分配。
- * 注意：返回的数组在下次调用时会被覆盖。
- */
 export function getEllipsePolygon(
   x: number,
   y: number,
@@ -41,31 +16,50 @@ export function getEllipsePolygon(
   h: number,
   rotation: number,
   margin: number = 0,
-  steps: number = DEFAULT_STEPS,
+  steps: number = 16,
   ellipseProfileExponent?: number,
+  shape: FreeSlot["shape"] = Math.abs(w - h) < 1e-9 ? "circle" : "ellipse",
 ): Point[] {
-  const points = getPolygonBuffer(steps);
   const rad = (rotation * Math.PI) / 180;
   const cosRot = Math.cos(rad);
   const sinRot = Math.sin(rad);
-  const localPoints = sampleSlotProfilePoints(
-    w,
-    h,
-    Math.abs(w - h) < 1e-9 ? "circle" : "ellipse",
-    margin,
-    steps,
-    ellipseProfileExponent,
-  );
-
-  for (let i = 0; i < steps; i++) {
-    const { x: dx, y: dy } = localPoints[i];
-
-    // Rotate and translate
-    points[i].x = x + (dx * cosRot - dy * sinRot);
-    points[i].y = y + (dx * sinRot + dy * cosRot);
+  const points = sampleSlotProfilePoints(w, h, shape, margin, steps, ellipseProfileExponent);
+  for (const point of points) {
+    const { x: dx, y: dy } = point;
+    point.x = x + (dx * cosRot - dy * sinRot);
+    point.y = y + (dx * sinRot + dy * cosRot);
   }
 
   return points;
+}
+
+/** 双圆槽的成品边缘净距，负数表示重叠。 */
+export function getCircleSlotGap(a: CollisionSlot, b: CollisionSlot): number | null {
+  if (a.shape !== "circle" || b.shape !== "circle") return null;
+  const diameterSum = getFreeSlotProfileGeometry(a).width + getFreeSlotProfileGeometry(b).width;
+  return Math.hypot(a.x - b.x, a.y - b.y) - diameterSum / 2;
+}
+
+/** 同一次检测内复用外扩轮廓，镜像副本与原槽即使共用来源 ID 也各自采样。 */
+export function createSlotSpacingCheck(steps = 12, ellipseProfileExponent?: number) {
+  const cache = new Map<CollisionSlot, { spacing: number; points: Point[] }>();
+  function expanded(slot: CollisionSlot, spacing: number) {
+    const cached = cache.get(slot);
+    if (cached?.spacing === spacing) return cached.points;
+    const profile = getFreeSlotProfileGeometry(slot);
+    const points = getEllipsePolygon(
+      slot.x, slot.y, profile.width, profile.height, slot.rotation,
+      profile.outerOffset + spacing / 2, steps,
+      profile.profileExponent ?? ellipseProfileExponent, slot.shape,
+    );
+    cache.set(slot, { spacing, points });
+    return points;
+  }
+  return (a: CollisionSlot, b: CollisionSlot, spacing: number) => {
+    const gap = getCircleSlotGap(a, b);
+    if (gap !== null) return gap < spacing - 1e-6;
+    return polygonsIntersect(expanded(a, spacing), expanded(b, spacing));
+  };
 }
 
 /**

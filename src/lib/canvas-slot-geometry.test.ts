@@ -7,6 +7,13 @@ import {
 } from "@/lib/canvas-slot-geometry";
 
 describe("canvas slot geometry", () => {
+  it("圆槽旋转后半径不变，等轴超椭圆仍按自身轮廓计算", () => {
+    expect(getEllipseBoundingBox(25.4, 25.4, 17, "circle", undefined, 0))
+      .toEqual({ halfW: 12.7, halfH: 12.7 });
+    expect(getEllipseBoundingBox(25.4, 25.4, 45, "ellipse", 4, 0).halfW)
+      .toBeGreaterThan(12.7);
+  });
+
   it("normalizes display angles and keeps label rotations readable", () => {
     expect(normalizeDisplayAngle(270)).toBe(-90);
     expect(normalizeDisplayAngle(180)).toBe(180);

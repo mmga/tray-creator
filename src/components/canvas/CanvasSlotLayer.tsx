@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
-import { getEllipsePolygon } from "@/lib/collision";
+import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { getSlotLabelRotation } from "@/lib/canvas-slot-geometry";
 import type { CanvasCollisionState } from "@/lib/canvas-collision-model";
 import {
@@ -56,27 +56,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
   onSlotPointerLeave,
   onSlotRotatePointerDown,
 }: CanvasSlotLayerProps) {
-  const getLocalPath = (
-    width: number,
-    height: number,
-    margin: number,
-    profileExponent?: number,
-  ) => {
-    const points = getEllipsePolygon(
-      0,
-      0,
-      width,
-      height,
-      0,
-      margin,
-      64,
-      profileExponent ?? ellipseProfileExponent,
-    );
-    return points
-      .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-      .join(" ") + " Z";
-  };
-
+  const ellipsePaths = new Map<string, string>();
   return (
     <>
       {slots.map((slot) => {
@@ -84,18 +64,23 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
         const slotOffset = profile.outerOffset;
         const width = profile.width + slotOffset * 2;
         const height = profile.height + slotOffset * 2;
-        const slotPath = getLocalPath(
-          profile.width,
-          profile.height,
-          slotOffset,
-          profile.profileExponent,
-        );
-        const spacingPath = getLocalPath(
-          profile.width,
-          profile.height,
-          slotOffset + spacing,
-          profile.profileExponent,
-        );
+        const getLocalPath = (margin: number) => {
+          if (slot.shape === "circle") {
+            const r = profile.width / 2 + margin;
+            return `M ${r} 0 A ${r} ${r} 0 1 1 ${-r} 0 A ${r} ${r} 0 1 1 ${r} 0 Z`;
+          }
+          const exponent = profile.profileExponent ?? ellipseProfileExponent;
+          const key = `${profile.width}:${profile.height}:${margin}:${exponent}`;
+          const cached = ellipsePaths.get(key);
+          if (cached) return cached;
+          const points = sampleSlotProfilePoints(
+            profile.width, profile.height, slot.shape, margin, 64, exponent,
+          );
+          const path = points.map(({ x, y }, i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ") + " Z";
+          ellipsePaths.set(key, path);
+          return path;
+        };
+        const highlightOffset = Math.max(0, slotOffset - 0.5 / zoom);
         const svgY = trayDepth - slot.y;
 
         const collisionInfo = collisionState.collisionMap.get(slot.id) ?? {
@@ -155,7 +140,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
           >
             <g transform={`rotate(${-slot.rotation})`}>
               <path
-                d={spacingPath}
+                d={getLocalPath(slotOffset + spacing)}
                 fill="none"
                 stroke={
                   isColliding
@@ -180,12 +165,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
 
               {(isColliding || isInvolvedViaOther || isHovered || isDragging) && (
                 <path
-                  d={getLocalPath(
-                    profile.width,
-                    profile.height,
-                    Math.max(0, slotOffset - 0.5 / zoom),
-                    profile.profileExponent,
-                  )}
+                  d={getLocalPath(highlightOffset)}
                   fill="none"
                   stroke={
                     isColliding || isInvolvedViaOther ? "#ef4444" : "#fbbf24"
@@ -199,12 +179,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
               {isSymmetryHighlight && (
                 <path
                   data-symmetry-highlight="true"
-                  d={getLocalPath(
-                    profile.width,
-                    profile.height,
-                    Math.max(0, slotOffset - 0.5 / zoom),
-                    profile.profileExponent,
-                  )}
+                  d={getLocalPath(highlightOffset)}
                   fill="none"
                   stroke="#f43f5e"
                   strokeWidth={1 / zoom}
@@ -220,7 +195,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
               )}
 
               <path
-                d={slotPath}
+                d={getLocalPath(slotOffset)}
                 fill={
                   isSteppedSlot
                     ? isSelected

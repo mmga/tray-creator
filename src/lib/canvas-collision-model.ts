@@ -1,4 +1,4 @@
-import { getEllipsePolygon, polygonsIntersect } from "@/lib/collision";
+import { createSlotSpacingCheck } from "@/lib/collision";
 import type { FreeSlot } from "@/types/custom-tray";
 import { getEllipseBoundingBox } from "./canvas-slot-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
@@ -80,8 +80,6 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
 
       return {
         slot,
-        profile,
-        margin,
         minX: slot.x - halfW - margin,
         maxX: slot.x + halfW + margin,
         minY: slot.y - halfH - margin,
@@ -89,28 +87,7 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
       };
     })
     .sort((a, b) => a.minX - b.minX);
-  const expandedPolygons = new Map<string, ReturnType<typeof getEllipsePolygon>>();
-  const getExpandedPolygon = (slot: TSlot, margin: number) => {
-    const cacheKey = `${slot.id}:${margin}`;
-    const cached = expandedPolygons.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const profile = getFreeSlotProfileGeometry(slot);
-    const polygon = getEllipsePolygon(
-      slot.x,
-      slot.y,
-      profile.width,
-      profile.height,
-      slot.rotation,
-      margin,
-      12,
-      profile.profileExponent ?? ellipseProfileExponent,
-    );
-    expandedPolygons.set(cacheKey, polygon);
-    return polygon;
-  };
+  const hasConflict = createSlotSpacingCheck(12, ellipseProfileExponent);
 
   let collisionErrorCount = 0;
   slots.forEach((slot) => {
@@ -140,15 +117,7 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
       const pairSpacing =
         spacingOptions?.getPairSpacing?.(current.slot, other.slot, spacing) ??
         spacing;
-      const currentPolygon = getExpandedPolygon(
-        current.slot,
-        pairSpacing / 2 + current.profile.outerOffset,
-      );
-      const otherPolygon = getExpandedPolygon(
-        other.slot,
-        pairSpacing / 2 + other.profile.outerOffset,
-      );
-      if (!polygonsIntersect(currentPolygon, otherPolygon)) {
+      if (!hasConflict(current.slot, other.slot, pairSpacing)) {
         continue;
       }
 

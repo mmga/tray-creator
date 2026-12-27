@@ -1,6 +1,7 @@
 import type { FreeSlot } from "@/types/custom-tray";
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { getSelectionBounds, getSlotBounds } from "@/lib/canvas-slot-geometry";
+
+export { getSelectionBounds, getSlotBounds };
 
 const STEP = 0.2;
 
@@ -45,43 +46,6 @@ export function roundToStep(value: number) {
 function normalizeRotation(value: number) {
   const normalized = ((((value + 180) % 360) + 360) % 360) - 180;
   return normalized === -180 ? 180 : normalized;
-}
-
-export function getSlotBounds(
-  slot: SymmetryBoundsSlot,
-  ellipseProfileExponent?: number,
-) {
-  const profile = getFreeSlotProfileGeometry(slot);
-  return getEllipseBoundingBox(
-    profile.width,
-    profile.height,
-    slot.rotation,
-    slot.shape,
-    profile.profileExponent ?? ellipseProfileExponent,
-    profile.outerOffset,
-  );
-}
-
-export function getSelectionBounds(
-  selected: SymmetryBoundsSlot[],
-  ellipseProfileExponent?: number,
-) {
-  if (selected.length === 0) return null;
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  selected.forEach((slot) => {
-    const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
-    minX = Math.min(minX, slot.x - halfW);
-    maxX = Math.max(maxX, slot.x + halfW);
-    minY = Math.min(minY, slot.y - halfH);
-    maxY = Math.max(maxY, slot.y + halfH);
-  });
-
-  return { minX, maxX, minY, maxY };
 }
 
 export function resolveMirrorAxis(

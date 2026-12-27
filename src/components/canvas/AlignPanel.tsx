@@ -9,16 +9,13 @@ import {
   Columns2,
   Rows2,
 } from "lucide-react";
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { getSelectionBounds, getSlotBounds } from "@/lib/canvas-slot-geometry";
+import { roundToStep } from "@/lib/layout-symmetry";
 import {
   isCustomSlotWithinFixedTrayUsableArea,
   type FixedCustomTrayUsableArea,
 } from "@/lib/custom-layout-math";
 import type { CanvasCollisionSpacingOptions } from "@/lib/canvas-collision-model";
-
-const STEP = 0.2;
-const roundToStep = (value: number) => Math.round(value / STEP) * STEP;
 
 type AlignType = "left" | "center-x" | "right" | "top" | "center-y" | "bottom";
 type ArrangeType = "row" | "column";
@@ -32,55 +29,6 @@ interface AlignPanelProps {
   distributionArea?: FixedCustomTrayUsableArea;
   getPairSpacing?: PairSpacing;
   ellipseProfileExponent?: number;
-}
-
-function getSlotBounds(
-  slot: Pick<
-    FreeSlot,
-    | "width"
-    | "height"
-    | "slotWidth"
-    | "slotHeight"
-    | "rotation"
-    | "shape"
-    | "outerOffset"
-    | "profileExponent"
-  >,
-  ellipseProfileExponent?: number,
-) {
-  const profile = getFreeSlotProfileGeometry(slot);
-  return getEllipseBoundingBox(
-    profile.width,
-    profile.height,
-    slot.rotation,
-    slot.shape,
-    profile.profileExponent ?? ellipseProfileExponent,
-    profile.outerOffset,
-  );
-}
-
-function getSelectionBounds(
-  selectedSlots: Array<FreeSlot | SteppedSlot>,
-  ellipseProfileExponent?: number,
-) {
-  if (selectedSlots.length === 0) {
-    return null;
-  }
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  selectedSlots.forEach((slot) => {
-    const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
-    minX = Math.min(minX, slot.x - halfW);
-    maxX = Math.max(maxX, slot.x + halfW);
-    minY = Math.min(minY, slot.y - halfH);
-    maxY = Math.max(maxY, slot.y + halfH);
-  });
-
-  return { minX, maxX, minY, maxY };
 }
 
 function getSelectionCenter(

@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
 
 describe("canvas collision model", () => {
+  it("按圆槽成品快照识别斜向欠距，允许恰好相切", () => {
+    const first = {
+      id: "a", x: 0, y: 0, shape: "circle" as const,
+      width: 25, height: 25, slotWidth: 25.4, rotation: 0,
+    };
+    const probe = (distance: number, rotation: number) => buildCanvasCollisionState([
+      first, { ...first, id: "b", slotWidth: 32.4, rotation,
+        x: distance / Math.SQRT2, y: distance / Math.SQRT2 },
+    ], 5);
+    for (const rotation of [0, 17, 90]) {
+      expect(probe(33.8, rotation).collisionErrorCount).toBe(1);
+      expect(probe(33.9, rotation).collisionErrorCount).toBe(0);
+    }
+  });
+
   it("returns empty collision state when there are no slots", () => {
     expect(buildCanvasCollisionState([], 5)).toMatchObject({
       collisionErrorCount: 0,

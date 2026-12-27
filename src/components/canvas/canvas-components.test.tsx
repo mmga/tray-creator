@@ -117,6 +117,22 @@ describe("MirrorPanel", { timeout: 15000 }, () => {
     );
   });
 
+  it("镜像移动和复制都沿用源槽的跨高度间距", () => {
+    const source = createSteppedSlot({ x: 20, width: 20, height: 20, shape: "circle" });
+    const other = { ...source, id: "upper", x: 54, groupId: "group-2" };
+    const onInsertSlots = vi.fn();
+    render(<MirrorPanel
+      allSlots={[source, other]} selectedSlots={[source]} unselectedSlots={[other]}
+      onUpdateSlots={vi.fn()} onInsertSlots={onInsertSlots} enableCopyPreview={false}
+      spacing={5} trayWidth={100} trayDepth={100}
+      getPairSpacing={(a, b, gap) => a.id !== b.id ? gap + 1 : gap}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "左右镜像复制" }));
+    expect(onInsertSlots).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "左右镜像移动" }));
+    expect(toastMock).toHaveBeenCalledWith("info", expect.stringContaining("间距冲突"));
+  });
+
   it("previews mirror-copy issues and inserts only valid mirrored slots", async () => {
     const selectedSlots: FreeSlot[] = [
       {

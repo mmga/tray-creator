@@ -50,11 +50,16 @@ export function getEllipseBoundingBox(
   ellipseProfileExponent?: number,
   ellipseOuterOffset?: number,
 ): CanvasEllipseBoundingBox {
-  const radians = (rotation * Math.PI) / 180;
   const offset =
     typeof ellipseOuterOffset === "number"
       ? ellipseOuterOffset
       : getSlotOuterOffset(width, height, shape);
+  if (shape !== "ellipse" && width === height) {
+    const radius = width / 2 + offset;
+    return { halfW: radius, halfH: radius };
+  }
+  const radians = (rotation * Math.PI) / 180;
+  const cos = Math.cos(radians), sin = Math.sin(radians);
   const points = sampleSlotProfilePoints(
     width,
     height,
@@ -67,13 +72,37 @@ export function getEllipseBoundingBox(
   let halfH = 0;
 
   for (const point of points) {
-    const x = point.x * Math.cos(radians) - point.y * Math.sin(radians);
-    const y = point.x * Math.sin(radians) + point.y * Math.cos(radians);
+    const x = point.x * cos - point.y * sin;
+    const y = point.x * sin + point.y * cos;
     halfW = Math.max(halfW, Math.abs(x));
     halfH = Math.max(halfH, Math.abs(y));
   }
 
   return { halfW, halfH };
+}
+
+export function getSlotBounds(slot: CanvasGeometrySlot, ellipseProfileExponent?: number) {
+  const profile = getFreeSlotProfileGeometry(slot);
+  return getEllipseBoundingBox(
+    profile.width, profile.height, slot.rotation, slot.shape,
+    profile.profileExponent ?? ellipseProfileExponent, profile.outerOffset,
+  );
+}
+
+export function getSelectionBounds(
+  slots: readonly CanvasGeometrySlot[],
+  ellipseProfileExponent?: number,
+) {
+  if (slots.length === 0) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const slot of slots) {
+    const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
+    minX = Math.min(minX, slot.x - halfW);
+    maxX = Math.max(maxX, slot.x + halfW);
+    minY = Math.min(minY, slot.y - halfH);
+    maxY = Math.max(maxY, slot.y + halfH);
+  }
+  return { minX, maxX, minY, maxY };
 }
 
 export function calculateEffectiveBaseplate(
@@ -83,7 +112,8 @@ export function calculateEffectiveBaseplate(
   ellipseProfileExponent?: number,
   sideBevelWidth = 0,
 ): CanvasEffectiveBaseplate {
-  if (slots.length === 0) {
+  const bounds = getSelectionBounds(slots, ellipseProfileExponent);
+  if (!bounds) {
     return {
       hasSlots: false,
       x: 0,
@@ -93,27 +123,7 @@ export function calculateEffectiveBaseplate(
     };
   }
 
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-
-  for (const slot of slots) {
-    const profile = getFreeSlotProfileGeometry(slot);
-    const { halfW, halfH } = getEllipseBoundingBox(
-      profile.width,
-      profile.height,
-      slot.rotation,
-      slot.shape,
-      profile.profileExponent ?? ellipseProfileExponent,
-      profile.outerOffset,
-    );
-    minX = Math.min(minX, slot.x - halfW);
-    maxX = Math.max(maxX, slot.x + halfW);
-    minY = Math.min(minY, slot.y - halfH);
-    maxY = Math.max(maxY, slot.y + halfH);
-  }
-
+  const { minX, maxX, minY, maxY } = bounds;
   const safeSideBevelWidth = Math.max(0, sideBevelWidth);
 
   return {

@@ -1,4 +1,4 @@
-import { polygonsIntersect } from "@/lib/collision";
+import { createSlotSpacingCheck } from "@/lib/collision";
 import {
   getFreeSlotProfileGeometry,
   DEFAULT_ELLIPSE_PROFILE_EXPONENT,
@@ -476,15 +476,10 @@ function validateTraySlots(
     validSlots.push(slot);
   });
 
-  // 槽间间距：将每个槽形按 spacing/2 外扩后做 SAT 相交判定。
-  const expanded = validSlots.map((slot) =>
-    getStorageSteppedSlotOutline(slot, spacing / 2),
-  );
+  const hasConflict = createSlotSpacingCheck(SLOT_GEOMETRY_SAMPLE_STEPS);
   for (let leftIndex = 0; leftIndex < validSlots.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < validSlots.length; rightIndex += 1) {
-      if (
-        !polygonsIntersect(expanded[leftIndex], expanded[rightIndex])
-      ) {
+      if (!hasConflict(validSlots[leftIndex], validSlots[rightIndex], spacing)) {
         continue;
       }
       const leftId = validSlots[leftIndex].id;

@@ -84,6 +84,7 @@ export default function AlignmentToolbar({
           onSymmetryUnmatched={onSymmetryUnmatched}
           enableCopyPreview={enableCopyPreview}
           spacing={spacing}
+          getPairSpacing={getPairSpacing}
           trayWidth={trayWidth}
           trayDepth={trayDepth}
         />

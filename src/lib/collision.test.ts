@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { getEllipsePolygon, polygonsIntersect } from "@/lib/collision";
 
 describe("collision helpers", () => {
+  it("批量检测保留的多边形不会被后续四次采样覆盖", () => {
+    const first = getEllipsePolygon(0, 0, 20, 20, 0);
+    for (let i = 1; i <= 4; i++) getEllipsePolygon(i * 50, 0, 20, 20, 0);
+    expect(first[0]).toEqual({ x: 10, y: 0 });
+  });
+
   it("builds ellipse polygons with the requested step count", () => {
     const polygon = getEllipsePolygon(10, 20, 30, 10, 0, 2, 8);
 

@@ -248,6 +248,23 @@ describe("Storage Stepped 参数校验", () => {
     expect(validation.isValid).toBe(true);
   });
 
+  it("收纳托盘按成品圆槽间距判断斜向临界欠距", () => {
+    const params = createDefaultStorageSteppedParams();
+    const first = createFreeSlotInstance({ id: "a", x: 60, y: 37, width: 32 });
+    const angle = Math.PI / 192;
+    const distance = 32.4 + params.slotSpacing;
+    const errors = (d: number) => {
+      params.trays[0].slots = [first, {
+        ...first, id: "b", x: first.x + d * Math.cos(angle), y: first.y + d * Math.sin(angle),
+      }];
+      return validateStorageSteppedParams(params).errors;
+    };
+    expect(errors(distance)).toEqual([]);
+    expect(errors(distance - 0.001)).toContainEqual(expect.objectContaining({
+      partId: "tray-1", message: expect.stringContaining("间距不足"),
+    }));
+  });
+
   it("槽位越界与间距不足分别报告到所属托盘", () => {
     const outOfBounds = createDefaultStorageSteppedParams();
     outOfBounds.trays[0] = {

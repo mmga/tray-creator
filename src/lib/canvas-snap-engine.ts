@@ -1,7 +1,6 @@
 import type { FreeSlot } from "@/types/custom-tray";
 import type { CanvasGuideLine, CanvasPoint } from "./canvas-types";
-import { getEllipseBoundingBox } from "./canvas-slot-geometry";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { getSlotBounds } from "./canvas-slot-geometry";
 
 const SNAP_THRESHOLD = 1.5;
 const SNAP_STEP = 0.2;
@@ -95,15 +94,7 @@ export function calculateCanvasDragSnap<TSlot extends CanvasSnapSlot>({
   }
 
   const { x: proposedX, y: proposedY } = proposedPosition;
-  const dragProfile = getFreeSlotProfileGeometry(draggingSlot);
-  const dragBounds = getEllipseBoundingBox(
-    dragProfile.width,
-    dragProfile.height,
-    draggingSlot.rotation,
-    draggingSlot.shape,
-    dragProfile.profileExponent ?? ellipseProfileExponent,
-    dragProfile.outerOffset,
-  );
+  const dragBounds = getSlotBounds(draggingSlot, ellipseProfileExponent);
 
   let finalX = proposedX;
   let finalY = proposedY;
@@ -137,15 +128,7 @@ export function calculateCanvasDragSnap<TSlot extends CanvasSnapSlot>({
       continue;
     }
 
-    const otherProfile = getFreeSlotProfileGeometry(other);
-    const otherBounds = getEllipseBoundingBox(
-      otherProfile.width,
-      otherProfile.height,
-      other.rotation,
-      other.shape,
-      otherProfile.profileExponent ?? ellipseProfileExponent,
-      otherProfile.outerOffset,
-    );
+    const otherBounds = getSlotBounds(other, ellipseProfileExponent);
 
     considerXSnap(other.x, other.x);
     considerXSnap(
