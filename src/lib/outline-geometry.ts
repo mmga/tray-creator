@@ -538,7 +538,10 @@ export function generateOutlineGeom2(
       if (r > maxExpandedR) maxExpandedR = r;
     }
     const chordLen = 2 * maxExpandedR * Math.sin(Math.PI / adaptiveSegs);
-    largest = correctJunctionVertices(largest, expandedJunctions, chordLen);
+    // 被第三个膨胀圆覆盖的交点在并集内部，不能拿来修正外壁。
+    const visible = expandedJunctions.filter(([x, y]) => !circles.some(({ cx, cy, rOuter }) =>
+      (x - cx) ** 2 + (y - cy) ** 2 < (rOuter + totalSmoothing - 1e-8) ** 2));
+    largest = correctJunctionVertices(largest, visible, chordLen);
   }
 
   // 3. 纯数学内缩（替代 JSCAD offset(-delta)）

@@ -22,6 +22,18 @@ describe("outline geometry", () => {
     expect(Math.max(...errors)).toBeLessThan(0.026);
   });
 
+  it.each([
+    { radius: 56, circles: [[135.1, 21.1, 18.55], [159.3, 18.9, 16.8], [183.4, 20, 20.3]] },
+    { radius: 90, circles: [[45, 50, 17.8], [85, 53.7, 17.8], [125, 50, 17.8]] },
+  ])("平滑半径 $radius 时被第三个圆覆盖的交点不会拉出尖峰", ({ radius, circles }) => {
+    const inputs = circles.map(([cx, cy, rOuter]) => ({ cx, cy, rOuter }));
+    const outline = geom2.toOutlines(generateOutlineGeom2(inputs, radius)!)[0];
+    const lower = Math.min(...inputs.map(c => c.cy - c.rOuter));
+    const upper = Math.max(...inputs.map(c => c.cy + c.rOuter));
+    expect(Math.min(...outline.map(([, y]) => y))).toBeCloseTo(lower, 1);
+    expect(Math.max(...outline.map(([, y]) => y))).toBeCloseTo(upper, 1);
+  });
+
   it("falls back to the unsmoothed union when inset collapses", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
