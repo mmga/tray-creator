@@ -3,6 +3,8 @@ import {
 } from "./stackable-box";
 import type { TrayBodyProfile } from "./tray-body-profiles";
 
+export const MIN_BOX_PROFILE_RADIUS = 0.01;
+
 export interface StackableBoxLidInput {
   outerWidth: number;
   outerDepth: number;
@@ -21,7 +23,7 @@ export interface StackableBoxBodyInput {
 function boxProfile(input: Pick<StackableBoxBodyInput, "outerWidth" | "outerDepth">, z: number, inset = 0): TrayBodyProfile {
   const width = input.outerWidth - 2 * inset;
   const depth = input.outerDepth - 2 * inset;
-  const radius = Math.max(0.01, Math.min(STACKABLE_BOX_SPECS.outerCornerRadius - inset, width / 2 - 0.01, depth / 2 - 0.01));
+  const radius = Math.max(MIN_BOX_PROFILE_RADIUS, Math.min(STACKABLE_BOX_SPECS.outerCornerRadius - inset, width / 2 - 0.01, depth / 2 - 0.01));
   return { width, depth, radius, z };
 }
 

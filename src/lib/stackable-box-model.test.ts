@@ -78,6 +78,13 @@ function probe(model: ReturnType<typeof createStackableBoxBody>, x: number, z: n
 }
 
 describe("stackable box body", () => {
+  it("临界高度下承重座内角只保留弧中点和两端，避免微边", () => {
+    const body = createBody({ outerWidth: 100, outerDepth: 100, outerHeight: 12.8, trayTopZ: 4.4 });
+    const corner = pointsAtZ(body, 8.8).filter(([x, y]) => x > 43.58 && y > 43.58 && x < 43.61 && y < 43.61);
+    const vertices = new Set(corner.map(([x, y]) => `${x.toFixed(6)},${y.toFixed(6)}`));
+    expect(vertices).toEqual(new Set(["43.590000,43.600000", "43.597071,43.597071", "43.600000,43.590000"]));
+  });
+
   it("matches the user outer dimensions within tolerance", () => {
     const [[minX, minY, minZ], [maxX, maxY, maxZ]] = measureBoundingBox(createBody());
 
