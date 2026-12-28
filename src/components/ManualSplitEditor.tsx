@@ -165,7 +165,8 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
   const width = bounds.max[0] - bounds.min[0];
   const depth = bounds.max[1] - bounds.min[1];
   const padding = Math.max(9, Math.max(width, depth) * 0.07);
-  const zoom = useCanvasZoom({ baseW: width + 2 * padding, baseH: depth + 2 * padding, trayWidth: 0, trayDepth: 0 });
+  const svgRef = useRef<SVGSVGElement>(null);
+  const zoom = useCanvasZoom({ svgRef, baseW: width + 2 * padding, baseH: depth + 2 * padding, trayWidth: 0, trayDepth: 0 });
   const viewBox = `${zoom.minX + (bounds.min[0] + bounds.max[0]) / 2} ${zoom.minY - (bounds.min[1] + bounds.max[1]) / 2} ${zoom.viewW} ${zoom.viewH}`;
   const endpoints = useMemo(() => buildEndpointSnaps(region.outer, center, step === "end" ? start : undefined, symmetry !== "off"),
     [region, center, step, start, symmetry]);
@@ -532,7 +533,7 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
   function startPathDrag(event: PointerEvent<SVGElement>, path: SplitRing, mirrored: boolean,
     index: number, kind: "segment" | "corner") {
     const svg = (event.currentTarget as SVGGraphicsElement).ownerSVGElement;
-    if (!orthogonal || !svg || event.button !== 0 || !event.isPrimary) return;
+    if (!orthogonal || !svg || event.button !== 0 || !event.isPrimary || panMode || zoom.isPinching()) return;
     const info = pointerInfo(event, svg);
     if (!info) return;
     event.preventDefault();
@@ -543,6 +544,13 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
       offset: [info.point[0] - path[index][0], info.point[1] - path[index][1]],
     };
     svg.setPointerCapture(event.pointerId);
+  }
+
+  function cancelDrag() {
+    if (pathDrag.current) updateOrthogonalPath(pathDrag.current.original);
+    pathDrag.current = null;
+    panStart.current = null;
+    setHover(undefined);
   }
 
   function addGuide(axis: 0 | 1) {
@@ -569,7 +577,7 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
     splitSegmentAxis(orthogonal.path, segmentIndex - 1) !== segmentAxis;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#161411] pt-14 text-sm" onKeyDown={(event) => {
+    <div data-layout-tools-open className="flex h-full min-h-0 flex-col bg-[#161411] pt-14 text-sm" onKeyDown={(event) => {
       if (event.key === "Escape") { event.stopPropagation(); discard(); }
       if ((event.ctrlKey || event.metaKey) && event.key === "z" && !(event.target instanceof HTMLInputElement)) {
         event.preventDefault(); event.stopPropagation();
@@ -592,14 +600,18 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
                 : pending ? "正在计算候选…" : gapPick === "first" ? "选择第一个凹槽" : typeof gapPick === "number" ? "选择第二个凹槽" : orthogonal ? (orthogonal.complete ? "检查折线并确认" : lastPoint ? "选择内部折点或边界终点" : "选择边界起点") : step === "start" ? "选择边界起点" : step === "end" ? "选择边界终点" : step === "via" ? "选择空白处的途经点" : cut ? "查看候选并确认" : "选择零件或添加分割线"}
             </p>
           </div>
-          <svg tabIndex={0} aria-label="托盘拆件画布" viewBox={viewBox}
+          <svg ref={svgRef} tabIndex={0} aria-label="托盘拆件画布" viewBox={viewBox}
             className={`h-full min-h-44 w-full touch-none outline-offset-[-3px] ${panMode ? "cursor-grab" : "cursor-crosshair"}`}
-            onWheel={zoom.handleWheel} onTouchStart={zoom.handleTouchStart}
-            onTouchMove={zoom.handleTouchMove} onTouchEnd={zoom.handleTouchEnd}
+            onTouchStart={(event) => {
+              if (event.touches.length >= 2) cancelDrag();
+              zoom.handleTouchStart(event);
+            }}
+            onTouchMove={zoom.handleTouchMove} onTouchEnd={zoom.handleTouchEnd} onTouchCancel={zoom.handleTouchEnd}
             onPointerLeave={() => setHover(undefined)}
             onPointerDown={(event) => {
+              if (!event.isPrimary || zoom.isPinching() || (event.button !== 0 && event.button !== 1)) return;
               const info = pointerInfo(event, event.currentTarget);
-              if (!info || !event.isPrimary || (event.button !== 0 && event.button !== 1)) return;
+              if (!info) return;
               if (panMode || event.button === 1) {
                 event.preventDefault();
                 event.currentTarget.setPointerCapture(event.pointerId);
@@ -607,8 +619,9 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
               }
             }}
             onPointerMove={(event) => {
+              if (!event.isPrimary || zoom.isPinching()) return;
               const info = pointerInfo(event, event.currentTarget);
-              if (!info || !event.isPrimary) return;
+              if (!info) return;
               const drag = pathDrag.current;
               if (drag) {
                 const axis = splitSegmentAxis(drag.original, drag.index);
@@ -637,12 +650,9 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
               }
               if (!panMode) setHover(snapAt(info.point, info.scale, event.altKey));
             }}
-            onPointerCancel={() => {
-              if (pathDrag.current) updateOrthogonalPath(pathDrag.current.original);
-              pathDrag.current = null;
-              panStart.current = null;
-            }}
+            onPointerCancel={cancelDrag}
             onPointerUp={(event) => {
+              if (!event.isPrimary || zoom.isPinching()) return;
               if (pathDrag.current) {
                 const { original } = pathDrag.current;
                 pathDrag.current = null;
@@ -650,7 +660,7 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
                 return;
               }
               if (panStart.current) { panStart.current = null; return; }
-              if (event.button !== 0 || !event.isPrimary || panMode) return;
+              if (event.button !== 0 || panMode) return;
               const info = pointerInfo(event, event.currentTarget);
               if (!info) return;
               if (gapPick !== "off") {
@@ -725,7 +735,7 @@ function SplitEditorCanvas({ scene, snapshot, settings, onChange, onExit, onUndo
             </g>
           </svg>
           <div className="absolute inset-x-3 bottom-2 flex items-end justify-between gap-2">
-            <div className="rounded bg-[#12100d]/90 px-2 py-1 text-xs text-[#e0d2bb]">
+            <div className="pointer-events-none rounded bg-[#12100d]/90 px-2 py-1 text-xs text-[#e0d2bb]">
               {hover ? `${hover.label} · X ${hover.point[0].toFixed(2)} / Y ${hover.point[1].toFixed(2)}` : "坐标原点位于托盘中心 · mm"}
             </div>
             <div className="flex rounded bg-[#12100d]/90">

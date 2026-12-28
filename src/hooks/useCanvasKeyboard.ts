@@ -5,6 +5,7 @@ import type { FreeSlot } from "@/types/custom-tray";
 
 interface UseCanvasKeyboardOptions {
   enabled?: boolean;
+  isPointerBusy?: () => boolean;
   selectedIdsRef: React.RefObject<Set<string>>;
   slotsRef: React.RefObject<FreeSlot[]>;
   /** 编辑磁铁槽状态下的当前磁铁；非空时 Delete/方向键只作用于该磁铁。 */
@@ -44,8 +45,8 @@ const INTERACTIVE_TARGET_SELECTOR = [
 ].join(",");
 
 function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (
-    target.isContentEditable
+  return target instanceof Element && (
+    (target instanceof HTMLElement && target.isContentEditable)
     || target.closest(INTERACTIVE_TARGET_SELECTOR) !== null
   );
 }
@@ -58,6 +59,7 @@ function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
  */
 export function useCanvasKeyboard({
   enabled = true,
+  isPointerBusy,
   selectedIdsRef,
   slotsRef,
   selectedMagnetRef,
@@ -94,8 +96,23 @@ export function useCanvasKeyboard({
       return;
     }
 
+    const command = event.ctrlKey || event.metaKey;
+    if (command && event.key.toLowerCase() === "z" && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      onUndo?.();
+      return;
+    }
+    if (event.code === "Escape") {
+      event.preventDefault();
+      onCancelInteraction?.();
+      onClearMagnetSelection?.();
+      setSelectedIds(new Set());
+      setIsRotating(false);
+      return;
+    }
+    if (isPointerBusy?.()) return;
+
     if (!event.altKey && !event.shiftKey) {
-      const command = event.ctrlKey || event.metaKey;
       if (command && event.key.toLowerCase() === "a" && onSelectAll) {
         event.preventDefault();
         onSelectAll();
@@ -117,47 +134,29 @@ export function useCanvasKeyboard({
     }
 
     const magnet = selectedMagnetRef?.current ?? null;
-    const arrowCodes = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
-    if (magnet && arrowCodes.includes(event.code) && onNudgeMagnet) {
+    if (!command && !event.altKey && event.code.startsWith("Arrow") && (magnet || selectedIdsRef.current.size)) {
       event.preventDefault();
-      const step = 0.1;
       let dx = 0;
       let dy = 0;
+      const step = event.shiftKey ? 1 : 0.1;
       if (event.code === "ArrowLeft") dx = -step;
       if (event.code === "ArrowRight") dx = step;
       if (event.code === "ArrowUp") dy = step;
       if (event.code === "ArrowDown") dy = -step;
-      onNudgeMagnet(dx, dy);
-      return;
-    }
-    if (selectedIdsRef.current.size > 0 && arrowCodes.includes(event.code)) {
-      event.preventDefault();
-      let dx = 0;
-      let dy = 0;
-      const step = 0.1;
-      if (event.code === "ArrowLeft") dx = -step;
-      if (event.code === "ArrowRight") dx = step;
-      if (event.code === "ArrowUp") dy = step;
-      if (event.code === "ArrowDown") dy = -step;
+      if (magnet) {
+        onNudgeMagnet?.(dx, dy);
+        return;
+      }
 
       const updates = slotsRef.current
         .filter(slot => selectedIdsRef.current.has(slot.id))
         .map(({ id, x, y }) => ({ id, x: x + dx, y: y + dy }));
       if (onUpdateSlots) onUpdateSlots(updates);
       else updates.forEach(({ id, x, y }) => onUpdateSlot(id, x, y));
-    }
-
-    if (
-      (event.ctrlKey || event.metaKey) &&
-      event.key === "z" &&
-      !event.shiftKey
-    ) {
-      event.preventDefault();
-      onUndo?.();
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key === "c") {
+    if (command && event.key === "c") {
       if (selectedIdsRef.current.size > 0) {
         event.preventDefault();
         clipboardRef.current = Array.from(selectedIdsRef.current);
@@ -165,7 +164,7 @@ export function useCanvasKeyboard({
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key === "v") {
+    if (command && event.key === "v") {
       if (clipboardRef.current.length > 0 && onDuplicateSlots) {
         event.preventDefault();
         const newIds = onDuplicateSlots(clipboardRef.current);
@@ -190,14 +189,6 @@ export function useCanvasKeyboard({
         else ids.forEach((id) => onRemoveSlot(id));
         setSelectedIds(new Set());
       }
-    }
-
-    if (event.code === "Escape") {
-      event.preventDefault();
-      onCancelInteraction?.();
-      onClearMagnetSelection?.();
-      setSelectedIds(new Set());
-      setIsRotating(false);
     }
 
     if (event.key === "?" || (event.key === "/" && event.shiftKey)) {

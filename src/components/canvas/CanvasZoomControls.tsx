@@ -12,7 +12,7 @@ interface CanvasZoomControlsProps {
 export function CanvasZoomControls({ onSelectAll, onFocusSelection, onResetZoom, onShowHints }: CanvasZoomControlsProps) {
     const buttonClass = "flex size-11 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-[#2e2a24] hover:text-primary focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-35 lg:size-8";
     return (
-        <div role="group" aria-label="画布工具" className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded border border-[#3d372e] bg-[#1c1a16]/95 p-1 shadow-lg">
+        <div role="group" aria-label="画布工具" className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded border border-[#3d372e] bg-[#1c1a16]/95 shadow-lg sm:p-1">
             <button type="button" aria-label="全选凹槽" title="全选凹槽（Ctrl/⌘ + A）"
                 className={buttonClass} disabled={!onSelectAll} onClick={onSelectAll}>
                 <SquareDashedMousePointer aria-hidden="true" className="size-4" />

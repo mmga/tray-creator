@@ -83,6 +83,7 @@ export function useSteppedViewportWorkspace({
       <LayoutCanvas
         key="stepped"
         isActive={rightView === "2d"}
+        canUndo={model.canUndo}
         model={buildSteppedLayoutEditorViewportModel({
           params: model.params,
           focusedGroupId: previewGroupId,

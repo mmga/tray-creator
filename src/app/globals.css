@@ -167,6 +167,13 @@
 
 /* ---- Warhammer Utility Classes ---- */
 @layer utilities {
+  /* 切换到三维时二维内容仍在 DOM 中，只有当前可交互的画布需要让出参数面板。 */
+  @media (width < 64rem) {
+    .editor-workspace:has([data-layout-tools-open]:not([inert] *)) > :is(aside, .editor-divider) {
+      display: none;
+    }
+  }
+
   .dashed-hint {
     border: 1px dashed #3d372e;
   }

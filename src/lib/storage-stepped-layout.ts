@@ -2,13 +2,17 @@ import type { FreeSlot } from "@/types/custom-tray";
 import type { BaseHoleStructure } from "@/types/tray";
 import type { IdFactory } from "@/lib/model-ports";
 import type { SlotPositionUpdate, SymmetryInsertSlot } from "@/lib/layout-symmetry";
+import { getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
+import { createSlotSpacingCheck } from "@/lib/collision";
+import { createFreeSlotInstance, type CreateFreeSlotInstanceOptions } from "@/lib/slot-instance-factory";
 import { applyMagnetHoleSlotMirrors, copyMagnetHoleSlotPatterns } from "@/lib/magnet-hole-slot-edits";
 import {
   cloneStorageSteppedTrayConfig,
   getStorageSteppedTray,
   replaceStorageSteppedTray,
 } from "@/lib/storage-stepped-config";
-import { STORAGE_STEPPED_CUSTOM_PRESET_ID } from "@/lib/storage-stepped-presets";
+import { STORAGE_STEPPED_EPSILON, STORAGE_STEPPED_SLOT_SAMPLE_STEPS } from "@/lib/storage-stepped-plan";
+import { getStorageSteppedPresetLayoutContext, STORAGE_STEPPED_CUSTOM_PRESET_ID } from "@/lib/storage-stepped-presets";
 import type {
   StorageSteppedParams,
   StorageSteppedTrayConfig,
@@ -42,6 +46,57 @@ export function updateStorageSteppedTray(
     stepIndex,
     ...(markCustom ? { presetId: STORAGE_STEPPED_CUSTOM_PRESET_ID } : {}),
   });
+}
+
+/** 仅给手动新增的槽选位置，已有布局和指定坐标的插入操作保持原样。 */
+export function createStorageSteppedTraySlot(
+  params: StorageSteppedParams,
+  stepIndex: number,
+  options: Omit<CreateFreeSlotInstanceOptions, "x" | "y">,
+): FreeSlot {
+  const { slots } = requireTray(params, stepIndex);
+  const { trayWidth, trayDepth, spacing, boundarySpacing } = getStorageSteppedPresetLayoutContext(params, stepIndex);
+  const slot = createFreeSlotInstance({ ...options, x: trayWidth / 2, y: trayDepth / 2 });
+  if (!slots.length) return slot;
+
+  const halfW = getSlotHalfSpan(slot, "x"), halfH = getSlotHalfSpan(slot, "y");
+  const left = boundarySpacing + halfW, right = trayWidth - left;
+  const bottom = boundarySpacing + halfH, top = trayDepth - bottom;
+  const conflicts = createSlotSpacingCheck(STORAGE_STEPPED_SLOT_SAMPLE_STEPS);
+  function fits(candidate: FreeSlot) {
+    return candidate.x >= left - STORAGE_STEPPED_EPSILON && candidate.x <= right + STORAGE_STEPPED_EPSILON &&
+      candidate.y >= bottom - STORAGE_STEPPED_EPSILON && candidate.y <= top + STORAGE_STEPPED_EPSILON &&
+      !slots.some((other) => conflicts(other, candidate, spacing));
+  }
+
+  for (let i = slots.length - 1; i >= 0; i--) {
+    const other = slots[i];
+    const dx = getSlotHalfSpan(other, "x") + spacing + halfW;
+    const dy = getSlotHalfSpan(other, "y") + spacing + halfH;
+    const next = [
+      { ...slot, x: other.x + dx, y: other.y }, { ...slot, x: other.x - dx, y: other.y },
+      { ...slot, x: other.x, y: other.y + dy }, { ...slot, x: other.x, y: other.y - dy },
+    ].find(fits);
+    if (next) return next;
+  }
+  if (fits(slot)) return slot;
+  for (const x of [left, right]) {
+    for (const y of [bottom, top]) {
+      const corner = { ...slot, x, y };
+      if (fits(corner)) return corner;
+    }
+  }
+
+  // 仍允许手动旋转或挪动。选择槽心水平间隔最大的中点，避免完全遮住原槽。
+  const [min, max] = left < right ? [left, right] : [0, trayWidth];
+  const xs = [min, ...slots.map(({ x }) => x).filter((x) => x > min && x < max), max].sort((a, b) => a - b);
+  let widest = 0;
+  for (let i = 1; i < xs.length; i++) {
+    if (xs[i] - xs[i - 1] <= widest) continue;
+    widest = xs[i] - xs[i - 1];
+    slot.x = xs[i - 1] + widest / 2;
+  }
+  return slot;
 }
 
 export function addStorageSteppedTraySlot(

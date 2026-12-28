@@ -66,7 +66,7 @@ export function CanvasStatusBar({
     return (
         <div className="flex min-w-0 flex-1 flex-wrap items-end justify-between gap-2 pb-1 lg:gap-4">
             <div className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-1 font-mono text-[10px] text-muted-foreground lg:gap-x-4">
-                <span className="hidden sm:inline">
+                <span className="hidden sm:inline @max-lg/canvas:hidden">
                     CANVAS: {trayWidth}mm × {trayDepth}mm
                 </span>
                 <span>ZOOM: {Math.round(zoom * 100)}%</span>
@@ -90,8 +90,8 @@ export function CanvasStatusBar({
 
                 {selectedSlot && (
                     <span className="max-w-full truncate text-orange-400">
-                        ID:{selectedSlot.id.slice(0, 4)} | X:{selectedSlot.x.toFixed(1)} Y:{selectedSlot.y.toFixed(1)} | W:{selectedSlot.width} H:
-                        {selectedSlot.height} | R:{Math.round(selectedSlot.rotation)}°
+                        X:{Number(selectedSlot.x.toFixed(3))} Y:{Number(selectedSlot.y.toFixed(3))} | R:{Number(selectedSlot.rotation.toFixed(3))}°
+                        <span className="@max-lg/canvas:hidden"> | W:{selectedSlot.width} H:{selectedSlot.height} | ID:{selectedSlot.id.slice(0, 4)}</span>
                     </span>
                 )}
 

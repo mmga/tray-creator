@@ -55,11 +55,49 @@ async function generate(result: { current: ReturnType<typeof useStorageStepped> 
 }
 
 describe("useStorageStepped", () => {
-  it("切换混合深度后保持原槽位居中，第 4 阶可独立编辑并通过撤销恢复", () => {
+  function renderSlotEditor() {
     let id = 0;
-    const { result } = renderHook(() =>
-      useStorageStepped({ idFactory: { createId: () => `slot-${++id}` } }),
-    );
+    return renderHook(() => useStorageStepped({ idFactory: { createId: () => `slot-${++id}` } }));
+  }
+
+  it("收纳连续新增按成品槽距向右延伸，右侧放不下时向左找空位，撤销只去掉最后一个", () => {
+    const { result } = renderSlotEditor();
+    for (let i = 0; i < 4; i++) act(() => result.current.addSlot(32));
+    const { slots } = result.current.currentTray;
+    const pitch = slots[0].slotWidth! + result.current.params.slotSpacing;
+    expect(slots.map((slot) => slot.x)).toEqual([0, 1, 2, -1].map((n) => expect.closeTo(117.7 + n * pitch)));
+    expect(slots.every((slot) => slot.y === slots[0].y)).toBe(true);
+    expect(result.current.validation.errors).toEqual([]);
+    expect(result.current.params.trays[1].slots).toEqual([]);
+    act(() => result.current.undo());
+    expect(result.current.currentTray.slots).toEqual(slots.slice(0, -1));
+  });
+
+  it("旋转椭圆后新增圆槽按实际宽度留距，保留原槽的坐标和转角", () => {
+    const { result } = renderSlotEditor();
+    act(() => result.current.addSlot(60, 35.5, { outerOffset: 0.35 }));
+    const id = result.current.currentTray.slots[0].id;
+    act(() => result.current.updateSlotRotation(id, 90));
+    const before = result.current.currentTray.slots[0];
+    act(() => result.current.addSlot(25));
+    const [first, second] = result.current.currentTray.slots;
+    expect(first).toEqual(before);
+    expect(second.x - first.x).toBeCloseTo(35.5 / 2 + 0.35 + result.current.params.slotSpacing + second.slotWidth! / 2);
+    expect(result.current.validation.errors).toEqual([]);
+  });
+
+  it("收纳找不到合规候选时保留可调整的新槽和错误提示，不覆盖之前的槽心", () => {
+    const { result } = renderSlotEditor();
+    act(() => result.current.addSlot(180, 60));
+    act(() => result.current.addSlot(180, 60));
+    const [first, second] = result.current.currentTray.slots;
+    expect(first.x).toBeCloseTo(117.7);
+    expect(second.x).not.toBe(first.x);
+    expect(result.current.validation.errors).toMatchObject([{ slotIds: [first.id, second.id] }]);
+  });
+
+  it("切换混合深度后保持原槽位居中，第 4 阶可独立编辑并通过撤销恢复", () => {
+    const { result } = renderSlotEditor();
     act(() => result.current.addSlot(32));
     act(() => result.current.setDepthPreset("300-60-60-80-100"));
     expect(result.current.params.trays[0].slots[0].y).toBeCloseTo(27.7);
@@ -75,10 +113,7 @@ describe("useStorageStepped", () => {
   });
 
   it("整阶复制可以撤销和重做，撤销后的新编辑会清除重做", () => {
-    let id = 0;
-    const { result } = renderHook(() =>
-      useStorageStepped({ idFactory: { createId: () => `slot-${++id}` } }),
-    );
+    const { result } = renderSlotEditor();
     act(() => result.current.addSlot(32));
     act(() => result.current.copyTrayToStep(1));
     const copied = result.current.persistedParams.trays[1];

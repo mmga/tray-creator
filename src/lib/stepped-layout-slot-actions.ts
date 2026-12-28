@@ -1,4 +1,5 @@
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
+import { getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
+import { getHeightGroupSpacing } from "@/lib/canvas-collision-model";
 import {
   applyFreeSlotUpdates,
   duplicateFreeSlots,
@@ -13,9 +14,6 @@ import {
   createSteppedSlotInstance,
   type EllipseSlotInstanceConfig,
 } from "@/lib/slot-instance-factory";
-import {
-  getFreeSlotProfileGeometry,
-} from "@/lib/slot-definitions";
 import {
   type SteppedLayoutExtents,
 } from "@/lib/stepped-layout-math";
@@ -52,47 +50,23 @@ export function addSteppedSlot(
   ellipseConfig?: EllipseSlotInstanceConfig,
   targetGroupId?: string,
 ): SteppedLayoutParams {
+  const lastSlot = params.slots.at(-1);
   const newSlot = createSteppedSlotInstance({
     id: idFactory.createId(),
-    x: 0,
-    y: 0,
+    x: params.trayWidth / 2,
+    y: lastSlot?.y ?? params.trayDepth / 2,
     width,
     height,
     ellipseConfig,
     groupId: targetGroupId ?? params.groups[0]?.id ?? "",
   });
-  const newProfile = getFreeSlotProfileGeometry(newSlot);
-  const newHalf = getEllipseBoundingBox(
-    newProfile.width,
-    newProfile.height,
-    newSlot.rotation,
-    newSlot.shape,
-    newProfile.profileExponent,
-    newProfile.outerOffset,
-  );
-
-  let nextX = params.trayWidth / 2;
-  let nextY = params.trayDepth / 2;
-
-  if (params.slots.length > 0) {
-    const lastSlot = params.slots[params.slots.length - 1];
-    const lastProfile = getFreeSlotProfileGeometry(lastSlot);
-    const lastHalf = getEllipseBoundingBox(
-      lastProfile.width,
-      lastProfile.height,
-      lastSlot.rotation,
-      lastSlot.shape,
-      lastProfile.profileExponent,
-      lastProfile.outerOffset,
-    );
-    nextX = lastSlot.x + lastHalf.halfW + params.spacing + newHalf.halfW;
-    nextY = lastSlot.y;
+  if (lastSlot) {
+    const heightOf = (slot: SteppedSlot) => params.groups.find((group) => group.id === slot.groupId)?.bottomHeight;
+    const gap = getHeightGroupSpacing(params.spacing, heightOf(lastSlot), heightOf(newSlot));
+    newSlot.x = lastSlot.x + getSlotHalfSpan(lastSlot, "x") + gap + getSlotHalfSpan(newSlot, "x");
   }
 
-  return {
-    ...params,
-    slots: [...params.slots, { ...newSlot, x: nextX, y: nextY }],
-  };
+  return { ...params, slots: [...params.slots, newSlot] };
 }
 
 export function removeSteppedSlot(

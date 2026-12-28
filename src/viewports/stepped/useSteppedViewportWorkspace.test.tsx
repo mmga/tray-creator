@@ -26,6 +26,7 @@ describe("useSteppedViewportWorkspace", () => {
       insertSlots: vi.fn(),
       duplicateSlots: vi.fn(() => []),
       undo: vi.fn(),
+      canUndo: false,
       beginContinuousEdit: vi.fn(() => true),
       commitContinuousEdit: vi.fn(),
       pauseOutlinePreview: vi.fn(),

@@ -76,6 +76,23 @@ export function getSlotBounds(slot: CanvasGeometrySlot, ellipseProfileExponent?:
   );
 }
 
+/** 排布要留足连续轮廓的投影宽度，避免切点落在两个采样顶点之间时欠距。 */
+export function getSlotHalfSpan(slot: CanvasGeometrySlot, axis: "x" | "y", ellipseProfileExponent?: number) {
+  const { width, height, profileExponent, outerOffset } = getFreeSlotProfileGeometry(slot);
+  if (slot.shape === "circle") return width / 2;
+  const p = profileExponent ?? ellipseProfileExponent;
+  if (!p || p <= 1 || outerOffset < 0) {
+    const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
+    return axis === "x" ? halfW : halfH;
+  }
+  const angle = (slot.rotation - (axis === "y" ? 90 : 0)) * Math.PI / 180;
+  const u = Math.abs(width * Math.cos(angle)), v = Math.abs(height * Math.sin(angle));
+  const scale = Math.max(u, v);
+  if (scale === 0) return outerOffset;
+  const q = p / (p - 1);
+  return outerOffset + scale / 2 * ((u / scale) ** q + (v / scale) ** q) ** (1 / q);
+}
+
 export function getSelectionBounds(
   slots: readonly CanvasGeometrySlot[],
   ellipseProfileExponent?: number,

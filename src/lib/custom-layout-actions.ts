@@ -1,4 +1,4 @@
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
+import { getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
 import {
   applyFreeSlotUpdates,
   duplicateFreeSlots,
@@ -20,9 +20,6 @@ import {
   initializeBottomHollowingForSlot,
   mirrorBottomHollowingForSlot,
 } from "@/lib/custom-bottom-hollowing-actions";
-import {
-  getFreeSlotProfileGeometry,
-} from "@/lib/slot-definitions";
 import type { LayoutExtents } from "@/lib/custom-layout-math";
 import {
   calculateCustomBoxRequiredOuterSize,
@@ -135,48 +132,22 @@ export function addCustomSlot(
   ellipseConfig?: EllipseSlotConfig,
   circleConfig?: CircleSlotConfig,
 ): CustomLayoutParams {
-  const isCircle = !height || width === height;
-  const shape = isCircle ? "circle" : "ellipse";
-  const slotHeight = height || width;
   const box = resolveStackableBoxParams(params.stackableBox);
   const placementWidth = box.enabled ? box.outerWidth : params.trayWidth;
   const placementDepth = box.enabled ? box.outerDepth : params.trayDepth;
-  const { halfW: newSlotHalfW } = getEllipseBoundingBox(
-    width,
-    slotHeight,
-    0,
-    shape,
-    ellipseConfig?.profileExponent,
-    ellipseConfig?.outerOffset,
-  );
-
-  let nextX = placementWidth / 2;
-  let nextY = placementDepth / 2;
-
-  if (params.slots.length > 0) {
-    const lastSlot = params.slots[params.slots.length - 1];
-    const lastProfile = getFreeSlotProfileGeometry(lastSlot);
-    const { halfW: lastHalfW } = getEllipseBoundingBox(
-      lastProfile.width,
-      lastProfile.height,
-      lastSlot.rotation,
-      lastSlot.shape,
-      lastProfile.profileExponent,
-      lastProfile.outerOffset,
-    );
-    nextX = lastSlot.x + lastHalfW + params.spacing + newSlotHalfW;
-    nextY = lastSlot.y;
-  }
-
+  const lastSlot = params.slots.at(-1);
   const newSlot: FreeSlot = createFreeSlotInstance({
     id: idFactory.createId(),
-    x: nextX,
-    y: nextY,
+    x: placementWidth / 2,
+    y: lastSlot?.y ?? placementDepth / 2,
     width,
-    height: slotHeight,
-    circleConfig: shape === "circle" ? circleConfig : undefined,
-    ellipseConfig: shape === "ellipse" ? ellipseConfig : undefined,
+    height: height || width,
+    circleConfig,
+    ellipseConfig,
   });
+  if (lastSlot) {
+    newSlot.x = lastSlot.x + getSlotHalfSpan(lastSlot, "x") + params.spacing + getSlotHalfSpan(newSlot, "x");
+  }
 
   return initializeBottomHollowingForSlot(
     { ...params, slots: [...params.slots, newSlot] },

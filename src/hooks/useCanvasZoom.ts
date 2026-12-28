@@ -1,58 +1,49 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { CanvasPoint } from "@/lib/canvas-types";
 
 interface UseCanvasZoomOptions {
-  /** 画布基准宽度 (mm) */
+  svgRef: React.RefObject<SVGSVGElement | null>;
   baseW: number;
-  /** 画布基准高度 (mm) */
   baseH: number;
-  /** 托盘宽度 (mm) */
   trayWidth: number;
-  /** 托盘深度 (mm) */
   trayDepth: number;
 }
 
-/** 触摸点的最小接口（兼容 React.Touch 和 DOM Touch） */
-interface TouchPoint {
-  clientX: number;
-  clientY: number;
+interface View {
+  zoom: number;
+  pan: CanvasPoint;
 }
 
-/** 计算两个触摸点之间的距离 */
-function getTouchDistance(t1: TouchPoint, t2: TouchPoint) {
-  const dx = t1.clientX - t2.clientX;
-  const dy = t1.clientY - t2.clientY;
-  return Math.sqrt(dx * dx + dy * dy);
+const initialView = { zoom: 1, pan: { x: 0, y: 0 } };
+const clampZoom = (zoom: number) => Math.min(5, Math.max(0.5, zoom));
+
+// 两个画布都按 xMidYMid meet 适配，偏移统一换算为 100% 缩放时的毫米数。
+function offsetFromCenter(svg: SVGSVGElement, baseW: number, baseH: number, x: number, y: number) {
+  const rect = svg.getBoundingClientRect();
+  const scale = Math.min(rect.width / baseW, rect.height / baseH);
+  if (!(scale > 0)) return { x: 0, y: 0 };
+  return { x: (x - rect.left - rect.width / 2) / scale, y: (y - rect.top - rect.height / 2) / scale };
 }
 
-/** 计算两个触摸点的中心 */
-function getTouchCenter(t1: TouchPoint, t2: TouchPoint) {
+function anchoredView(view: View, zoom: number, from: CanvasPoint, to: CanvasPoint) {
   return {
-    x: (t1.clientX + t2.clientX) / 2,
-    y: (t1.clientY + t2.clientY) / 2,
+    zoom,
+    pan: {
+      x: view.pan.x + (to.x / zoom - from.x / view.zoom),
+      y: view.pan.y + (to.y / zoom - from.y / view.zoom),
+    },
   };
 }
 
-/** 画布缩放 & 平移 hook（支持鼠标滚轮 + 双指手势） */
-export function useCanvasZoom({
-  baseW,
-  baseH,
-  trayWidth,
-  trayDepth,
-}: UseCanvasZoomOptions) {
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
+export function useCanvasZoom({ svgRef, baseW, baseH, trayWidth, trayDepth }: UseCanvasZoomOptions) {
+  const [view, setView] = useState(initialView);
+  const { zoom, pan } = view;
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0 });
-
-  // 双指手势状态
-  const pinchRef = useRef<{
-    initialDist: number;
-    initialZoom: number;
-    lastCenter: { x: number; y: number };
-  } | null>(null);
+  const pinchRef = useRef<{ view: View; distance: number; center: CanvasPoint } | null>(null);
 
   const viewW = baseW / zoom;
   const viewH = baseH / zoom;
@@ -60,73 +51,68 @@ export function useCanvasZoom({
   const minY = trayDepth / 2 - viewH / 2 - pan.y;
   const viewBox = `${minX} ${minY} ${viewW} ${viewH}`;
 
-  const handleWheel = useCallback((e: React.WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) e.preventDefault();
-    const delta = -e.deltaY;
-    const factor = 0.1;
-    setZoom((z) => {
-      const newZoom = z + (delta > 0 ? factor : -factor);
-      return Math.min(Math.max(0.5, newZoom), 5);
-    });
-  }, []);
-
-  /** 双指触摸开始 */
-  const handleTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      if (e.touches.length === 2) {
-        e.preventDefault();
-        const dist = getTouchDistance(e.touches[0], e.touches[1]);
-        const center = getTouchCenter(e.touches[0], e.touches[1]);
-        pinchRef.current = {
-          initialDist: dist,
-          initialZoom: zoom,
-          lastCenter: center,
-        };
-      }
-    },
-    [zoom],
-  );
-
-  /** 双指触摸移动（缩放 + 平移） */
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (e.touches.length === 2 && pinchRef.current) {
-      e.preventDefault();
-      const dist = getTouchDistance(e.touches[0], e.touches[1]);
-      const center = getTouchCenter(e.touches[0], e.touches[1]);
-
-      // 缩放
-      const scale = dist / pinchRef.current.initialDist;
-      const newZoom = Math.min(
-        Math.max(0.5, pinchRef.current.initialZoom * scale),
-        5,
-      );
-      setZoom(newZoom);
-
-      // 双指平移
-      const dx = center.x - pinchRef.current.lastCenter.x;
-      const dy = center.y - pinchRef.current.lastCenter.y;
-      // 将屏幕像素差转换为 SVG 坐标差（近似）
-      const svgScale = newZoom; // viewBox 缩放因子
-      setPan((prev) => ({
-        x: prev.x + dx / (svgScale * 2),
-        y: prev.y + dy / (svgScale * 2),
-      }));
-      pinchRef.current.lastCenter = center;
-    }
-  }, []);
-
-  /** 双指触摸结束 */
-  const handleTouchEnd = useCallback(() => {
-    pinchRef.current = null;
-  }, []);
-
-  const adjustZoom = (amount: number) => {
-    setZoom((z) => Math.min(Math.max(0.5, z + amount), 5));
+  const setPan = (next: React.SetStateAction<CanvasPoint>) => {
+    setView((prev) => ({ ...prev, pan: typeof next === "function" ? next(prev.pan) : next }));
   };
 
-  const resetZoom = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+  const handleWheel = useEffectEvent((event: WheelEvent) => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+    if (!event.deltaY || !svgRef.current || pinchRef.current) return;
+    const offset = offsetFromCenter(svgRef.current, baseW, baseH, event.clientX, event.clientY);
+    const change = event.deltaY < 0 ? 0.1 : -0.1;
+    setView((prev) => anchoredView(prev, clampZoom(prev.zoom + change), offset, offset));
+  });
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    // React 的滚轮监听是被动的，触控板捏合时需在画布局部阻止整页缩放。
+    const wheel = (event: WheelEvent) => handleWheel(event);
+    // 快速划动结束后，浏览器的惯性手势可能吞掉下一次点按。仅接管画布内的滑动。
+    const touchMove = (event: TouchEvent) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    svg.addEventListener("wheel", wheel, { passive: false });
+    svg.addEventListener("touchmove", touchMove, { passive: false });
+    return () => {
+      svg.removeEventListener("wheel", wheel);
+      svg.removeEventListener("touchmove", touchMove);
+    };
+  }, [svgRef]);
+
+  const touchPair = (event: React.TouchEvent<SVGSVGElement>) => {
+    const [a, b] = [event.touches[0], event.touches[1]];
+    return {
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      center: offsetFromCenter(event.currentTarget, baseW, baseH,
+        (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2),
+    };
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<SVGSVGElement>) => {
+    if (event.touches.length === 2) pinchRef.current = { view, ...touchPair(event) };
+  };
+
+  const handleTouchMove = (event: React.TouchEvent<SVGSVGElement>) => {
+    const pinch = pinchRef.current;
+    if (!pinch || event.touches.length !== 2) return;
+    const { distance, center } = touchPair(event);
+    if (!pinch.distance) {
+      pinchRef.current = { view, distance, center };
+      return;
+    }
+    const nextZoom = clampZoom(pinch.view.zoom * distance / pinch.distance);
+    setView(anchoredView(pinch.view, nextZoom, pinch.center, center));
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<SVGSVGElement>) => {
+    // 剩下一指时仍屏蔽取点和拖动，直到本轮触摸全部抬起。
+    if (event.touches.length === 0) pinchRef.current = null;
+    else if (event.touches.length === 2) handleTouchStart(event);
+  };
+
+  const adjustZoom = (amount: number) => {
+    setView((prev) => ({ ...prev, zoom: clampZoom(prev.zoom + amount) }));
   };
 
   const focusBounds = ({ minX, maxX, minY, maxY }: {
@@ -134,30 +120,17 @@ export function useCanvasZoom({
   }) => {
     // 在选区周围留出操作空间，托盘的 Y 轴与 SVG 相反。
     const fit = Math.min(baseW / (maxX - minX + 24), baseH / (maxY - minY + 24));
-    setZoom(Math.min(5, Math.max(0.5, fit)));
-    setPan({ x: (trayWidth - minX - maxX) / 2, y: (minY + maxY - trayDepth) / 2 });
+    setView({
+      zoom: clampZoom(fit),
+      pan: { x: (trayWidth - minX - maxX) / 2, y: (minY + maxY - trayDepth) / 2 },
+    });
   };
 
   return {
-    zoom,
-    pan,
-    setPan,
-    viewBox,
-    viewW,
-    viewH,
-    isSpacePressed,
-    setIsSpacePressed,
-    isPanning,
-    setIsPanning,
-    panStartRef,
-    handleWheel,
-    handleTouchStart,
-    handleTouchMove,
-    handleTouchEnd,
-    adjustZoom,
-    focusBounds,
-    resetZoom,
-    minX,
-    minY,
+    zoom, pan, setPan, viewBox, viewW, viewH, minX, minY,
+    isSpacePressed, setIsSpacePressed, isPanning, setIsPanning, panStartRef,
+    isPinching: () => pinchRef.current !== null,
+    handleTouchStart, handleTouchMove, handleTouchEnd,
+    adjustZoom, focusBounds, resetZoom: () => setView(initialView),
   };
 }

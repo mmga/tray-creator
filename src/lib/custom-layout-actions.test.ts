@@ -183,6 +183,8 @@ describe("custom layout actions", () => {
       slotHeight: 13.5,
     });
     expect(params.slots[0].slotDefinitionId).toBeUndefined();
+    const next = addCustomSlot(params, createIdFactory("manual-next"), 25, undefined, undefined, { applyTolerance: false });
+    expect(next.slots[1].x - next.slots[0].x).toBeCloseTo((13.5 + 25) / 2 + params.spacing, 8);
   });
 
   it("stores ellipse preset geometry on the slot instance", () => {

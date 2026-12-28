@@ -2,6 +2,14 @@ import { createSlotSpacingCheck } from "@/lib/collision";
 import type { FreeSlot } from "@/types/custom-tray";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 
+export const HEIGHT_GROUP_PROTECTION_MM = 1;
+
+export function getHeightGroupSpacing(spacing: number, leftHeight?: number, rightHeight?: number) {
+  return leftHeight !== undefined && rightHeight !== undefined && leftHeight !== rightHeight
+    ? spacing + HEIGHT_GROUP_PROTECTION_MM
+    : spacing;
+}
+
 export interface CanvasCollisionInfo {
   boundaryReasons: string[];
   overlapIds: string[];

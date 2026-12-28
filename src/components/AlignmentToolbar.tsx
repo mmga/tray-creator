@@ -1,19 +1,22 @@
 import { useMemo } from "react";
-import { AlignCenterHorizontal, FlipHorizontal } from "lucide-react";
+import { AlignCenterHorizontal, FlipHorizontal, Move } from "lucide-react";
 import type { FreeSlot, SteppedSlot } from "@/types/custom-tray";
 import type { CanvasCollisionSpacingOptions } from "@/lib/canvas-collision-model";
 import type { FixedCustomTrayUsableArea } from "@/lib/custom-layout-math";
 import type { SymmetryInsertSlot, SymmetrySlot } from "@/lib/layout-symmetry";
+import type { CanvasSlotUpdate } from "@/lib/canvas-types";
 import AlignPanel from "./canvas/AlignPanel";
 import EditSidebar from "./canvas/EditSidebar";
 import MirrorPanel from "./canvas/MirrorPanel";
+import TransformPanel from "./canvas/TransformPanel";
 
 interface AlignmentToolbarProps {
   selectedIds: Set<string>;
   slots: Array<FreeSlot | SteppedSlot>;
   selectedSlots?: SymmetrySlot[];
   unselectedSlots?: Array<FreeSlot | SteppedSlot>;
-  onUpdateSlots: (updates: Update[]) => void;
+  onUpdateSlots: (updates: CanvasSlotUpdate[]) => void;
+  onTransformPreview?: (preview: ReadonlyMap<string, CanvasSlotUpdate> | undefined) => void;
   onInsertSlots?: (slots: SymmetryInsertSlot[]) => void;
   onSymmetryUnmatched?: (unmatchedIds: string[]) => void;
   enableCopyPreview: boolean;
@@ -26,14 +29,13 @@ interface AlignmentToolbarProps {
   onActiveTabChange: (tabId: string | null) => void;
 }
 
-type Update = { id: string; x: number; y: number; rotation?: number };
-
 export default function AlignmentToolbar({
   selectedIds,
   slots,
   selectedSlots,
   unselectedSlots,
   onUpdateSlots,
+  onTransformPreview,
   onInsertSlots,
   onSymmetryUnmatched,
   enableCopyPreview,
@@ -54,6 +56,21 @@ export default function AlignmentToolbar({
     [selectedIds, slots, unselectedSlots],
   );
   const tabs = [
+    {
+      id: "transform",
+      label: "变换",
+      summary: "定位、平移与旋转",
+      icon: Move,
+      content: (
+        <TransformPanel
+          selectedSlots={selected}
+          trayWidth={trayWidth}
+          trayDepth={trayDepth}
+          onUpdateSlots={onUpdateSlots}
+          onPreview={onTransformPreview}
+        />
+      ),
+    },
     {
       id: "align",
       label: "对齐",

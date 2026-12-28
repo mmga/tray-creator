@@ -41,6 +41,29 @@ function takePoint(x: number, y: number) {
   fireEvent.click(screen.getByRole("button", { name: "取点" }));
 }
 
+it("双指缩放和随后松手都不会为拆件折线取点", async () => {
+  setupWorker();
+  render(<Editor mode="custom" />);
+  fireEvent.click(await screen.findByRole("button", { name: "正交折线" }));
+  const svg = screen.getByLabelText("托盘拆件画布");
+  const first = { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 20, clientY: 0 };
+  const second = { ...first, pointerId: 2, isPrimary: false, clientX: 60 };
+  const initial = svg.getAttribute("viewBox");
+  const getScreenCTM = vi.fn(() => null);
+  Object.assign(svg, { getScreenCTM });
+  fireEvent.touchStart(svg, { touches: [first, second] });
+  fireEvent.touchMove(svg, { touches: [first, { ...second, clientX: 100 }] });
+  expect(svg.getAttribute("viewBox")).not.toBe(initial);
+  fireEvent.pointerUp(svg, second);
+  fireEvent.touchEnd(svg, { touches: [first] });
+  fireEvent.pointerUp(svg, first);
+  fireEvent.touchEnd(svg, { touches: [] });
+  expect(getScreenCTM).not.toHaveBeenCalled();
+  expect(screen.getByText("选择边界起点")).toBeInTheDocument();
+  fireEvent.pointerUp(svg, first);
+  expect(getScreenCTM).toHaveBeenCalledTimes(1);
+});
+
 it("网格通道预览成功后才写入切线，撤销恢复父零件", async () => {
   setupWorker();
   render(<Editor mode="grid" />);

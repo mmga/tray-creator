@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect, useMemo, type CSSProperties } from "react";
+import { Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type {
   FreeSlot,
   SteppedSlot,
 } from "@/types/custom-tray";
 import { MAX_BUILD_SIZE } from "@/lib/config";
-import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
+import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTION_MM } from "@/lib/canvas-collision-model";
 import { calculateEffectiveBaseplate, getSelectionBounds } from "@/lib/canvas-slot-geometry";
 import { isCustomSlotWithinFixedTrayUsableArea } from "@/lib/custom-layout-math";
 import {
@@ -61,19 +63,20 @@ const ACTION_PANEL_MAX_WIDTH =
 const ACTION_PANEL_DEFAULT_WIDTH =
   304 - EDIT_SIDEBAR_RAIL_WIDTH - ACTION_PANEL_RESIZER_WIDTH;
 const ACTION_PANEL_TAB_RAIL_WIDTH = EDIT_SIDEBAR_RAIL_WIDTH;
-const HEIGHT_GROUP_PROTECTION_MM = 1;
 const SYMMETRY_HIGHLIGHT_DURATION_MS = 5000;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const MIDDLE_MOUSE_BUTTON = 1;
 
 interface LayoutCanvasProps {
   isActive?: boolean;
+  canUndo?: boolean;
   model: LayoutEditorViewportModel;
   commands: LayoutEditorViewportCommands;
 }
 
 export default function LayoutCanvas({
   isActive = true,
+  canUndo = false,
   model,
   commands,
 }: LayoutCanvasProps) {
@@ -122,12 +125,19 @@ export default function LayoutCanvas({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [activeActionTab, setActiveActionTab] = useState<string | null>(null);
+  const [transformPreview, setTransformPreview] = useState<ReadonlyMap<string, CanvasSlotUpdate>>();
   const [isRotating, setIsRotating] = useState(false);
   const [showHints, setShowHints] = useState(false);
   const [selectionBox, setSelectionBox] = useState<CanvasSelectionBox | null>(
     null,
   );
-  const [guideLines, setGuideLines] = useState<CanvasGuideLine[]>([]);
+  const [dragFeedback, setDragFeedback] = useState<{
+    guides: CanvasGuideLine[];
+    dx: number;
+    dy: number;
+    axis?: "x" | "y";
+    unsnapped: boolean;
+  } | null>(null);
   const [symmetryHighlightIds, setSymmetryHighlightIds] = useState<
     ReadonlySet<string>
   >(EMPTY_SET);
@@ -141,11 +151,16 @@ export default function LayoutCanvas({
     angle: number;
     startRotation: number;
   } | null>(null);
-  const primaryPointerIdRef = useRef<number | null>(null);
+  const pointerStartRef = useRef<{
+    id: number;
+    selection: Set<string>;
+    magnet: { slotId: string; magnetId: string } | null;
+  } | null>(null);
   const dragStartRef = useRef<{
     mouseStart: { x: number; y: number };
     slotOrigins: Map<string, { x: number; y: number }>;
     canMove: boolean;
+    axis?: "x" | "y";
   } | null>(null);
   const magnetDragRef = useRef<{
     slotId: string;
@@ -188,13 +203,14 @@ export default function LayoutCanvas({
     isPanning,
     setIsPanning,
     panStartRef,
-    handleWheel,
+    isPinching,
     handleTouchStart,
     handleTouchMove,
     handleTouchEnd,
     resetZoom,
     focusBounds,
   } = useCanvasZoom({
+    svgRef,
     baseW: virtualCanvasWidth + 40,
     baseH: virtualCanvasDepth + 40,
     trayWidth,
@@ -242,15 +258,7 @@ export default function LayoutCanvas({
         left: FreeSlot | SteppedSlot,
         right: FreeSlot | SteppedSlot,
         baseSpacing: number,
-      ) => {
-        const leftHeight = heightBySlotId.get(left.id);
-        const rightHeight = heightBySlotId.get(right.id);
-        return leftHeight !== undefined &&
-          rightHeight !== undefined &&
-          leftHeight !== rightHeight
-          ? baseSpacing + HEIGHT_GROUP_PROTECTION_MM
-          : baseSpacing;
-      },
+      ) => getHeightGroupSpacing(baseSpacing, heightBySlotId.get(left.id), heightBySlotId.get(right.id)),
     };
   }, [heightBySlotId, spacing]);
   const collisionOptions = useMemo(
@@ -401,11 +409,12 @@ export default function LayoutCanvas({
     : undefined, [bottomHollowing]);
 
   const clearPointerInteractionState = useCallback(() => {
+    pointerStartRef.current = null;
     setDraggingId(null);
     setIsPanning(false);
     setSelectionBox(null);
     setIsRotating(false);
-    setGuideLines([]);
+    setDragFeedback(null);
     rotateStartRef.current = null;
     dragStartRef.current = null;
     magnetDragRef.current = null;
@@ -422,7 +431,6 @@ export default function LayoutCanvas({
     flushScheduledLiveUpdates();
     cancelContinuousEdit?.();
     editInteractionChanged?.(false);
-    primaryPointerIdRef.current = null;
     clearPointerInteractionState();
   }, [cancelContinuousEdit, clearPointerInteractionState, editInteractionChanged, flushScheduledLiveUpdates]);
 
@@ -430,7 +438,6 @@ export default function LayoutCanvas({
     flushScheduledLiveUpdates();
     undo?.();
     editInteractionChanged?.(false);
-    primaryPointerIdRef.current = null;
     clearPointerInteractionState();
   }, [clearPointerInteractionState, editInteractionChanged, flushScheduledLiveUpdates, undo]);
 
@@ -465,6 +472,7 @@ export default function LayoutCanvas({
 
   useCanvasKeyboard({
     enabled: isActive && !showHints,
+    isPointerBusy: () => !canNavigate || !!magnetDragRef.current || isPinching(),
     onSelectAll: selectAll,
     onFocusSelection: focusSelection,
     selectedIdsRef,
@@ -591,26 +599,27 @@ export default function LayoutCanvas({
     return { x: svgPoint.x, y: trayDepth - svgPoint.y };
   };
 
+  const beginPointer = (event: React.PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (pointerStartRef.current || isPinching() || (event.button !== 0 && event.button !== MIDDLE_MOUSE_BUTTON)) return false;
+    pointerStartRef.current = { id: event.pointerId, selection: effectiveSelectedIds, magnet: selectedMagnet };
+    svgRef.current?.focus({ preventScroll: true });
+    svgRef.current?.setPointerCapture?.(event.pointerId);
+    if (event.button === MIDDLE_MOUSE_BUTTON || isSpacePressed) {
+      setIsPanning(true);
+      panStartRef.current = { x: event.clientX, y: event.clientY };
+      return false;
+    }
+    return true;
+  };
+
   const handleMagnetPointerDown = (
     event: React.PointerEvent,
     slotId: string,
     magnetId: string,
   ) => {
-    event.preventDefault();
-    event.stopPropagation();
-    svgRef.current?.focus({ preventScroll: true });
-
-    if (event.pointerType === "touch") {
-      if (
-        primaryPointerIdRef.current !== null &&
-        primaryPointerIdRef.current !== event.pointerId
-      ) {
-        return;
-      }
-      primaryPointerIdRef.current = event.pointerId;
-    }
-    (event.target as Element)?.setPointerCapture?.(event.pointerId);
-    if (event.button === MIDDLE_MOUSE_BUTTON || isSpacePressed) return;
+    if (!beginPointer(event)) return;
 
     const slot = slotById.get(slotId);
     const magnet = bottomHollowing?.slots
@@ -644,8 +653,7 @@ export default function LayoutCanvas({
     event: React.PointerEvent,
     slot: FreeSlot | SteppedSlot,
   ) => {
-    event.preventDefault();
-    event.stopPropagation();
+    if (!beginPointer(event)) return;
 
     const svgPoint = getSvgPointFromClient(event.clientX, event.clientY);
     if (!svgPoint) {
@@ -677,13 +685,7 @@ export default function LayoutCanvas({
     measurePerf("canvas.pointermove", () => {
       event.preventDefault();
 
-      if (
-        event.pointerType === "touch" &&
-        primaryPointerIdRef.current !== null &&
-        event.pointerId !== primaryPointerIdRef.current
-      ) {
-        return;
-      }
+      if (event.pointerId !== pointerStartRef.current?.id) return;
 
       if (isPanning) {
         const dx = event.clientX - panStartRef.current.x;
@@ -786,42 +788,46 @@ export default function LayoutCanvas({
           return;
         }
 
-        const dragOrigins = dragStartRef.current.slotOrigins;
+        const drag = dragStartRef.current;
+        const dragOrigins = drag.slotOrigins;
+        const origin = dragOrigins.get(effectiveDraggingId);
+        if (!origin) return;
+        const options = {
+          draggingSlotId: effectiveDraggingId,
+          dragOrigins,
+          currentMouse: svgPoint,
+          startMouse: drag.mouseStart,
+        };
+        let guides: CanvasGuideLine[] = [];
         let finalDraggingPosition: CanvasPoint;
         if (event.shiftKey) {
-          const dragPosition = calculateCanvasDragPosition({
-            draggingSlotId: effectiveDraggingId,
-            dragOrigins,
-            currentMouse: svgPoint,
-            startMouse: dragStartRef.current.mouseStart,
-          });
-          if (!dragPosition) {
-            return;
-          }
-
-          setGuideLines([]);
+          const dragPosition = calculateCanvasDragPosition(options);
+          if (!dragPosition) return;
           finalDraggingPosition = dragPosition;
         } else {
-          const dragSnap = calculateCanvasDragSnap({
-            draggingSlotId: effectiveDraggingId,
-            slots,
-            dragOrigins,
-            trayWidth,
-            trayDepth,
-            currentMouse: svgPoint,
-            startMouse: dragStartRef.current.mouseStart,
-          });
-          if (!dragSnap) {
-            return;
-          }
-
-          setGuideLines(dragSnap.guides);
-          finalDraggingPosition = {
-            x: dragSnap.finalX,
-            y: dragSnap.finalY,
-          };
+          const snap = calculateCanvasDragSnap({ ...options, slots, trayWidth, trayDepth });
+          if (!snap) return;
+          guides = snap.guides;
+          finalDraggingPosition = { x: snap.finalX, y: snap.finalY };
         }
 
+        if (!event.altKey) drag.axis = undefined;
+        else if (!drag.axis) {
+          const dx = Math.abs(svgPoint.x - drag.mouseStart.x);
+          const dy = Math.abs(svgPoint.y - drag.mouseStart.y);
+          if (dx || dy) drag.axis = dx >= dy ? "x" : "y";
+        }
+        if (drag.axis) {
+          // 锁定轴直接取拖动原点，避免网格取整和磁吸改变另一坐标。
+          const fixed = drag.axis === "x" ? "y" : "x";
+          finalDraggingPosition[fixed] = origin[fixed];
+          guides = guides.filter((guide) => guide.axis === drag.axis);
+          guides.push({ axis: fixed, value: fixed === "x" ? origin.x : trayDepth - origin.y });
+        }
+        setDragFeedback({
+          guides, axis: drag.axis, unsnapped: event.shiftKey,
+          dx: finalDraggingPosition.x - origin.x, dy: finalDraggingPosition.y - origin.y,
+        });
         const liveUpdates = buildLayoutCanvasDragUpdates({
           draggingId: effectiveDraggingId,
           dragOrigins,
@@ -834,30 +840,8 @@ export default function LayoutCanvas({
   };
 
   const handlePointerDown = (event: React.PointerEvent, slotId?: string) => {
-    event.preventDefault();
-    event.stopPropagation();
-
-    svgRef.current?.focus({ preventScroll: true });
-
-    if (event.pointerType === "touch") {
-      if (
-        primaryPointerIdRef.current !== null &&
-        primaryPointerIdRef.current !== event.pointerId
-      ) {
-        return;
-      }
-      primaryPointerIdRef.current = event.pointerId;
-    }
-
-    (event.target as Element)?.setPointerCapture?.(event.pointerId);
-
+    if (!beginPointer(event)) return;
     const isCtrl = event.ctrlKey || event.metaKey;
-
-    if (event.button === MIDDLE_MOUSE_BUTTON || isSpacePressed) {
-      setIsPanning(true);
-      panStartRef.current = { x: event.clientX, y: event.clientY };
-      return;
-    }
 
     if (slotId) {
       magnetEditing?.selectMagnet(null);
@@ -921,32 +905,32 @@ export default function LayoutCanvas({
     if (!isCtrl) {
       setSelectedIds(new Set<string>());
     }
-    if (event.pointerType !== "touch") {
-      const rect = parentRef.current?.getBoundingClientRect();
-      if (rect) {
-        setSelectionBox({
-          start: {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
-          },
-          current: {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
-          },
-        });
-      }
+    const rect = parentRef.current?.getBoundingClientRect();
+    if (rect) {
+      const start = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      setSelectionBox({ start, current: start });
     }
   };
 
-  const finishPointerInteraction = (cancelled: boolean) => {
-    flushScheduledLiveUpdates();
-    if (cancelled) {
-      cancelContinuousEdit?.();
-    } else {
-      commitContinuousEdit?.();
+  const abortPointer = () => {
+    const start = pointerStartRef.current;
+    if (!start) return;
+    setSelectedIds(start.selection);
+    magnetEditing?.selectMagnet(start.magnet);
+    cancelCanvasInteraction();
+  };
+
+  const finishPointerInteraction = (event: React.PointerEvent) => {
+    if (event.pointerId !== pointerStartRef.current?.id) return;
+    if (event.type === "pointercancel" || event.type === "lostpointercapture") {
+      abortPointer();
+      return;
     }
-    editInteractionChanged?.(false);
-    primaryPointerIdRef.current = null;
+    if (dragStartRef.current || rotateStartRef.current || magnetDragRef.current) {
+      flushScheduledLiveUpdates();
+      commitContinuousEdit?.();
+      editInteractionChanged?.(false);
+    }
 
     if (
       selectionBoxRect &&
@@ -984,10 +968,13 @@ export default function LayoutCanvas({
   };
 
   return (
-    <div className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#120f0c] lg:flex-row">
+    <div
+      data-layout-tools-open={(isActive && isActionPanelExpanded) || undefined}
+      className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#120f0c] sm:flex-row"
+    >
       <div
         ref={parentRef}
-        className={`relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#1c1a16] select-none ${isSpacePressed ? "cursor-grab" : ""} ${isPanning ? "cursor-grabbing" : ""}`}
+        className={`@container/canvas relative min-h-0 min-w-0 flex-1 overflow-hidden bg-[#1c1a16] select-none ${isSpacePressed ? "cursor-grab" : ""} ${isPanning ? "cursor-grabbing" : ""}`}
         style={{ touchAction: "none" }}
       >
         <div
@@ -1009,13 +996,17 @@ export default function LayoutCanvas({
           style={{ touchAction: "none" }}
           onPointerDown={(event) => handlePointerDown(event)}
           onPointerMove={handlePointerMove}
-          onPointerUp={() => finishPointerInteraction(false)}
-          onPointerLeave={() => finishPointerInteraction(false)}
-          onPointerCancel={() => finishPointerInteraction(true)}
-          onWheel={handleWheel}
-          onTouchStart={handleTouchStart}
+          onPointerUp={finishPointerInteraction}
+          onPointerLeave={finishPointerInteraction}
+          onPointerCancel={finishPointerInteraction}
+          onLostPointerCapture={finishPointerInteraction}
+          onTouchStart={(event) => {
+            if (event.touches.length >= 2) abortPointer();
+            handleTouchStart(event);
+          }}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
           onAuxClick={(event) => {
             if (event.button === MIDDLE_MOUSE_BUTTON) {
               event.preventDefault();
@@ -1039,7 +1030,7 @@ export default function LayoutCanvas({
             symmetryAxes={symmetryAxes}
             collisionState={collisionState}
             focusedGroupId={focusedGroupId}
-            guideLines={guideLines}
+            guideLines={dragFeedback?.guides ?? []}
             outlinePreview={groupOutlines}
           />
 
@@ -1064,6 +1055,7 @@ export default function LayoutCanvas({
             spacing={spacing}
             zoom={zoom}
             selectedIds={effectiveSelectedIds}
+            transformPreview={transformPreview}
             hoveredId={effectiveHoveredId}
             draggingId={effectiveDraggingId}
             hollowedSlotIds={hollowedSlotIds}
@@ -1107,7 +1099,15 @@ export default function LayoutCanvas({
           />
         )}
 
-        <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end justify-between gap-2 lg:inset-x-4 lg:bottom-4">
+        <div className="pointer-events-none absolute inset-x-2 bottom-0 flex items-end justify-between gap-2 sm:bottom-2 lg:inset-x-4 lg:bottom-4">
+          {dragFeedback && (
+            <div aria-label="拖动位移" className="absolute bottom-full left-0 mb-2 flex flex-wrap gap-x-3 rounded-sm border border-sky-400/35 bg-[#10171a]/95 px-2 py-1 font-mono text-[11px] text-sky-200">
+              {dragFeedback.axis && <span>{dragFeedback.axis === "x" ? "水平移动" : "竖直移动"}</span>}
+              <span>ΔX {Number(dragFeedback.dx.toFixed(3))} mm</span>
+              <span>ΔY {Number(dragFeedback.dy.toFixed(3))} mm</span>
+              {dragFeedback.unsnapped && <span>暂停吸附</span>}
+            </div>
+          )}
           <CanvasStatusBar
             trayWidth={trayWidth}
             trayDepth={trayDepth}
@@ -1126,6 +1126,20 @@ export default function LayoutCanvas({
             onShowHints={() => setShowHints(true)}
           />
         </div>
+
+        {undo && (
+          <Button type="button" size="sm" variant="outline" aria-label="撤销上一步"
+            className="absolute right-2 top-2 size-11 bg-[#1c1a16]/95 text-[#d8c29a] lg:right-4 lg:top-3 lg:size-9 @min-[26rem]/canvas:w-auto"
+            title={transformPreview ? "请先应用或还原变换预览" : canUndo ? "撤销上一步（Ctrl/⌘ + Z）" : "没有可撤销的编辑"}
+            disabled={!canUndo || !canNavigate || !!transformPreview}
+            onClick={() => {
+              handleCanvasUndo();
+              svgRef.current?.focus({ preventScroll: true });
+            }}>
+            <Undo2 aria-hidden="true" />
+            <span className="hidden text-xs @min-[26rem]/canvas:inline">撤销</span>
+          </Button>
+        )}
 
         {isEffectiveOversized && (
           <div role="alert" className="absolute top-14 right-3 z-72 px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm">
@@ -1166,7 +1180,7 @@ export default function LayoutCanvas({
 
       <aside
         aria-label="布局工具"
-        className={`block w-full shrink-0 border-t border-[#2e2a24] bg-[#100d0a] lg:h-full lg:w-[var(--action-panel-width)] lg:border-l lg:border-t-0 ${isActionPanelExpanded ? "h-1/2" : "h-14"} ${isResizingActionPanel ? "" : "transition-[width,height] duration-150"}`}
+        className={`block w-full shrink-0 border-t border-[#2e2a24] bg-[#100d0a] sm:h-full sm:w-[var(--action-panel-width)] sm:border-l sm:border-t-0 ${isActionPanelExpanded ? "h-1/2" : "h-14"} ${isResizingActionPanel ? "" : "transition-[width,height] duration-150"}`}
         style={{
           "--action-panel-width": `${isActionPanelExpanded
             ? ACTION_PANEL_TAB_RAIL_WIDTH + actionPanelWidth
@@ -1181,7 +1195,11 @@ export default function LayoutCanvas({
             isActive && !effectiveDraggingId && !isRotating
           }
           slots={slots as Array<FreeSlot | SteppedSlot>}
-          onUpdateSlots={handleUpdateSlots}
+          onUpdateSlots={(updates) => {
+            handleUpdateSlots(updates);
+            svgRef.current?.focus({ preventScroll: true });
+          }}
+          onTransformPreview={setTransformPreview}
           onInsertSlots={insertSlots}
           onSymmetryUnmatched={handleSymmetryUnmatched}
           spacing={spacing}
@@ -1196,7 +1214,10 @@ export default function LayoutCanvas({
           }}
           getPairSpacing={heightGroupSpacingOptions?.getPairSpacing}
           activeTabId={isActive ? activeActionTab : null}
-          onActiveTabChange={setActiveActionTab}
+          onActiveTabChange={(tab) => {
+            setActiveActionTab(tab);
+            if (!tab) svgRef.current?.focus({ preventScroll: true });
+          }}
         />
       </aside>
     </div>

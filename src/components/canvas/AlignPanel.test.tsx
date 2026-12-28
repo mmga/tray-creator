@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import AlignPanel from "@/components/canvas/AlignPanel";
+import { getSlotClearance } from "@/lib/collision";
+import { getSelectionBounds } from "@/lib/canvas-slot-geometry";
 import type { FreeSlot } from "@/types/custom-tray";
 
 function createSlot(overrides: Partial<FreeSlot> = {}): FreeSlot {
@@ -59,8 +61,63 @@ describe("AlignPanel", { timeout: 15000 }, () => {
     expect(updates).toHaveLength(2);
     expect(updates[0]).toMatchObject({ id: "slot-1", y: 50 });
     expect(updates[1]).toMatchObject({ id: "slot-2", y: 50 });
-    expect(updates[0].x).toBeCloseTo(34.8, 5);
-    expect(updates[1].x).toBeCloseTo(65.2, 5);
+    expect(updates[0].x).toBeCloseTo(34.7, 5);
+    expect(updates[1].x).toBeCloseTo(65.3, 5);
+  });
+
+  it.each([["排成一排", "x"], ["排成一列", "y"]] as const)(
+    "%s 按每对槽的高度留出保护间距，保留原选区中心",
+    (name, axis) => {
+      const slots = [
+        createSlot({ id: "a", x: 10.15, y: 23.75, slotWidth: 28.9 }),
+        createSlot({ id: "b", x: 52.6, y: 64.1, slotWidth: 25.6 }),
+        createSlot({ id: "c", x: 100.7, y: 111.9, slotWidth: 32.4 }),
+      ];
+      const onUpdateSlots = vi.fn();
+      render(<AlignPanel selectedSlots={[slots[2], slots[0], slots[1]]}
+        spacing={5} getPairSpacing={(a, b, gap) => gap + Number(a.id === "c" || b.id === "c")}
+        onUpdateSlots={onUpdateSlots} />);
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(onUpdateSlots).toHaveBeenCalledTimes(1);
+      const moved = slots.map((slot, index) => ({ ...slot, ...onUpdateSlots.mock.calls[0][0][index] }));
+      expect(moved.map(({ id }) => id)).toEqual(["a", "b", "c"]);
+      expect(moved[0][axis]).toBeLessThan(moved[1][axis]);
+      expect(getSlotClearance(moved[0], moved[1])).toBeCloseTo(5, 8);
+      expect(getSlotClearance(moved[1], moved[2])).toBeCloseTo(6, 8);
+      const before = getSelectionBounds(slots)!;
+      const after = getSelectionBounds(moved)!;
+      expect(after.minX + after.maxX).toBeCloseTo(before.minX + before.maxX, 8);
+      expect(after.minY + after.maxY).toBeCloseTo(before.minY + before.maxY, 8);
+    },
+  );
+
+  it.each(["排成一排", "排成一列"])("%s 重复操作时，旋转椭圆与圆槽的选区中心不漂移", (name) => {
+    let slots = [
+      createSlot({ id: "a", shape: "ellipse", width: 60, height: 35.5, rotation: 33, profileExponent: 2.6 }),
+      createSlot({ id: "b", x: 120, y: 110 }),
+    ];
+    const before = getSelectionBounds(slots)!;
+    const onUpdateSlots = vi.fn();
+    const panel = () => <AlignPanel selectedSlots={slots} spacing={5} onUpdateSlots={onUpdateSlots} />;
+    const { rerender } = render(panel());
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      slots = slots.map((slot, j) => ({ ...slot, ...onUpdateSlots.mock.calls[i][0][j] }));
+      const after = getSelectionBounds(slots)!;
+      expect(after.minX + after.maxX).toBeCloseTo(before.minX + before.maxX, 9);
+      expect(after.minY + after.maxY).toBeCloseTo(before.minY + before.maxY, 9);
+      rerender(panel());
+    }
+  });
+
+  it("两枚相向旋转的椭圆排成一排后按连续轮廓保留槽距", () => {
+    const a = createSlot({ shape: "ellipse", width: 60, height: 35.5, rotation: 33, profileExponent: 2.6 });
+    const b = { ...a, id: "slot-2", x: 117, rotation: -33 };
+    const onUpdateSlots = vi.fn();
+    render(<AlignPanel selectedSlots={[a, b]} spacing={5} onUpdateSlots={onUpdateSlots} />);
+    fireEvent.click(screen.getByRole("button", { name: "排成一排" }));
+    const [first, second] = onUpdateSlots.mock.calls[0][0];
+    expect(getSlotClearance({ ...a, ...first }, { ...b, ...second })).toBeCloseTo(5, 6);
   });
 
   it("disables align and arrange actions when fewer than two slots are selected", () => {

@@ -42,6 +42,14 @@ function createParams() {
 }
 
 describe("stepped slot actions", () => {
+  it.each([[10, 5], [20, 6]])("第二组的高度为 %i mm 时，新增相邻槽实际净距为 %i mm", (bottomHeight, gap) => {
+    const params = createParams();
+    const groups = [...params.groups, { ...params.groups[0], id: "next", bottomHeight }];
+    const added = addSteppedSlot({ ...params, groups }, createIdFactory("slot-2"), 25, undefined, undefined, "next");
+    expect(added.slots[1].x - added.slots[0].x - 25.6).toBeCloseTo(gap, 8);
+    expect(added.slots[0]).toEqual(params.slots[0]);
+  });
+
   it("updates params and adds slots into the active group", () => {
     const updated = updateSteppedLayoutParam(
       STEPPED_LAYOUT_DEFAULTS,

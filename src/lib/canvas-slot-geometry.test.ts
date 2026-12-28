@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   calculateEffectiveBaseplate,
   getEllipseBoundingBox,
+  getSlotHalfSpan,
   getSlotLabelRotation,
   normalizeDisplayAngle,
 } from "@/lib/canvas-slot-geometry";
 
 describe("canvas slot geometry", () => {
+  it("按旋转后的椭圆连续轮廓算两轴投影，接近菱形时不会溢出", () => {
+    const slot = { x: 0, y: 0, width: 40, height: 20, rotation: 30, shape: "ellipse" as const, outerOffset: 0.3, profileExponent: 2 };
+    expect(getSlotHalfSpan(slot, "x")).toBeCloseTo(Math.sqrt(325) + 0.3, 10);
+    expect(getSlotHalfSpan(slot, "y")).toBeCloseTo(Math.sqrt(175) + 0.3, 10);
+    expect(getSlotHalfSpan({ ...slot, profileExponent: 1.000001 }, "x")).toBeCloseTo(10 * Math.sqrt(3) + 0.3, 10);
+  });
+
   it("圆槽旋转后半径不变，等轴超椭圆仍按自身轮廓计算", () => {
     expect(getEllipseBoundingBox(25.4, 25.4, 17, "circle", undefined, 0))
       .toEqual({ halfW: 12.7, halfH: 12.7 });

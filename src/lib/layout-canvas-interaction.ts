@@ -72,3 +72,27 @@ export function buildLayoutCanvasDragUpdates({
   });
   return updates;
 }
+
+/** 将选区绕原中心整体旋转，再把该中心移动到目标位置。 */
+export function buildCanvasTransformUpdates(
+  slots: readonly LayoutEditorSlot[],
+  center: CanvasPoint,
+  target: CanvasPoint,
+  degrees: number,
+): CanvasSlotUpdate[] {
+  const turn = degrees % 360;
+  if (!Number.isFinite(turn) || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return [];
+  if (!turn && center.x === target.x && center.y === target.y) return [];
+  const radians = turn * Math.PI / 180;
+  const cos = turn % 90 === 0 ? Math.round(Math.cos(radians)) : Math.cos(radians);
+  const sin = turn % 90 === 0 ? Math.round(Math.sin(radians)) : Math.sin(radians);
+  return slots.map(({ id, x, y, rotation }) => {
+    const dx = x - center.x, dy = y - center.y;
+    return {
+      id,
+      x: !turn && target.x === center.x ? x : target.x + dx * cos - dy * sin,
+      y: !turn && target.y === center.y ? y : target.y + dx * sin + dy * cos,
+      ...(turn ? { rotation: ((rotation + turn) % 360 + 360) % 360 } : {}),
+    };
+  });
+}

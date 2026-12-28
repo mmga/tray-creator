@@ -114,8 +114,37 @@ describe("useCanvasKeyboard", () => {
 
     expect(onUpdateSlots).toHaveBeenCalledTimes(1);
     expect(onRemoveSlot).not.toHaveBeenCalled();
+    act(() => {
+      dispatchKeyboardEvent("keydown", { code: "ArrowUp", shiftKey: true });
+      dispatchKeyboardEvent("keydown", { code: "ArrowLeft", altKey: true });
+      dispatchKeyboardEvent("keydown", { code: "ArrowRight", ctrlKey: true });
+      dispatchKeyboardEvent("keydown", { code: "ArrowDown", shiftKey: true }, input);
+    });
+    expect(onUpdateSlots).toHaveBeenCalledTimes(2);
+    expect(onUpdateSlots).toHaveBeenLastCalledWith([
+      { id: "slot-1", x: 10, y: 21 },
+      { id: "slot-2", x: 30, y: 41 },
+    ]);
     input.remove();
     button.remove();
+  });
+
+  it("拖动时保留取消和撤销，阻止同时移动、删除或打开帮助", () => {
+    renderHook(() => useCanvasKeyboard({
+      selectedIdsRef, slotsRef, onUpdateSlot, onUpdateSlots, onRemoveSlot, onRemoveSlots,
+      onUndo, onCancelInteraction, setSelectedIds, setIsRotating, setIsSpacePressed,
+      setIsPanning, setShowHints, isPointerBusy: () => true,
+    }));
+    fireEvent.keyDown(window, { code: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(window, { code: "Delete" });
+    fireEvent.keyDown(window, { key: "?" });
+    fireEvent.keyDown(window, { key: "z", metaKey: true });
+    fireEvent.keyDown(window, { code: "Escape" });
+    expect(onUpdateSlots).not.toHaveBeenCalled();
+    expect(onRemoveSlots).not.toHaveBeenCalled();
+    expect(setShowHints).not.toHaveBeenCalled();
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onCancelInteraction).toHaveBeenCalledTimes(1);
   });
 
   it("routes delete, duplicate, undo, escape, and hint toggles through the expected handlers", () => {
@@ -300,6 +329,8 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
     );
     fireEvent.keyDown(window, { code: "ArrowRight", key: "ArrowRight" });
     expect(onNudgeMagnet).toHaveBeenCalledWith(0.1, 0);
+    fireEvent.keyDown(window, { code: "ArrowDown", shiftKey: true });
+    expect(onNudgeMagnet).toHaveBeenLastCalledWith(0, -1);
     expect(onUpdateSlot).not.toHaveBeenCalled();
   });
 

@@ -46,7 +46,7 @@ export default function TrayCreatorEditorRuntime() {
         onModeChange={(mode) => editor.perform({ type: "switch-mode", mode })}
       />
 
-      <main className="flex flex-1 flex-col overflow-hidden md:flex-row">
+      <main className="editor-workspace flex flex-1 flex-col overflow-hidden md:flex-row">
         <aside
           aria-label="参数面板"
           className="h-[46%] min-h-[min(18rem,65%)] w-full min-w-0 shrink-0 overflow-hidden bg-[#0e0d0b] md:h-full md:min-h-0 md:w-[380px] md:min-w-[320px]"
@@ -54,7 +54,7 @@ export default function TrayCreatorEditorRuntime() {
           <div className="h-full min-h-0">{editor.active.panel}</div>
         </aside>
 
-        <div className="relative h-[3px] w-full shrink-0 bg-gradient-to-r from-[#2e2a24] via-[#3d372e] to-[#2e2a24] md:h-full md:w-[3px] md:bg-gradient-to-b">
+        <div className="editor-divider relative h-[3px] w-full shrink-0 bg-gradient-to-r from-[#2e2a24] via-[#3d372e] to-[#2e2a24] md:h-full md:w-[3px] md:bg-gradient-to-b">
           <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#b8963a20] to-transparent md:bg-gradient-to-b" />
         </div>
 

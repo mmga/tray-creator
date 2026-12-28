@@ -5,6 +5,7 @@ import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { getSlotLabelRotation } from "@/lib/canvas-slot-geometry";
 import type { CanvasCollisionState } from "@/lib/canvas-collision-model";
+import type { CanvasSlotUpdate } from "@/lib/canvas-types";
 import {
   findEllipseSlotDefinitionById,
   getFreeSlotProfileGeometry,
@@ -17,6 +18,7 @@ interface CanvasSlotLayerProps {
   spacing: number;
   zoom: number;
   selectedIds: ReadonlySet<string>;
+  transformPreview?: ReadonlyMap<string, CanvasSlotUpdate>;
   hoveredId: string | null;
   draggingId: string | null;
   hollowedSlotIds?: ReadonlySet<string>;
@@ -42,6 +44,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
   spacing,
   zoom,
   selectedIds,
+  transformPreview,
   hoveredId,
   draggingId,
   hollowedSlotIds,
@@ -57,6 +60,7 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
   onSlotRotatePointerDown,
 }: CanvasSlotLayerProps) {
   const ellipsePaths = new Map<string, string>();
+  const previewPaths: React.ReactNode[] = [];
   return (
     <>
       {slots.map((slot) => {
@@ -82,6 +86,15 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
         };
         const highlightOffset = Math.max(0, slotOffset - 0.5 / zoom);
         const svgY = trayDepth - slot.y;
+        const preview = transformPreview?.get(slot.id);
+        if (preview) {
+          previewPaths.push(
+            <g key={slot.id} transform={`translate(${preview.x}, ${trayDepth - preview.y}) rotate(${-(preview.rotation ?? slot.rotation)})`}>
+              <path d={getLocalPath(slotOffset)} strokeDasharray="5 3" strokeWidth={1.75} vectorEffect="non-scaling-stroke" />
+              <line x2={width / 2} strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+            </g>,
+          );
+        }
 
         const collisionInfo = collisionState.collisionMap.get(slot.id) ?? {
           boundaryReasons: [],
@@ -275,6 +288,11 @@ export const CanvasSlotLayer = memo(function CanvasSlotLayer({
           </g>
         );
       })}
+      {previewPaths.length > 0 && (
+        <g aria-hidden="true" data-transform-preview="" stroke="#7dd3fc" fill="#38bdf8" fillOpacity={0.15} pointerEvents="none">
+          {previewPaths}
+        </g>
+      )}
     </>
   );
 });

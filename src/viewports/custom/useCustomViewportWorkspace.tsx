@@ -82,6 +82,7 @@ export function useCustomViewportWorkspace({
       <LayoutCanvas
         key="custom"
         isActive={rightView === "2d"}
+        canUndo={model.canUndo}
         model={viewportModel}
         commands={{
           updateSlotPosition: model.updateSlotPosition,

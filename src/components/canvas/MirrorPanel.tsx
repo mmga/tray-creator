@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { Copy, FlipHorizontal, FlipVertical, SearchCheck } from "lucide-react";
 import type { FreeSlot, SteppedSlot } from "@/types/custom-tray";
 import { createSlotSpacingCheck } from "@/lib/collision";
+import { actionBtnClass } from "./EditSidebar";
 import type { CanvasCollisionSpacingOptions } from "@/lib/canvas-collision-model";
 import { useToast } from "@/hooks/useToast";
 import {
@@ -65,7 +66,6 @@ export default function MirrorPanel({
 }: MirrorPanelProps) {
   const { toast } = useToast();
   const hasSelection = selectedSlots.length > 0;
-  const actionBtnClass = "flex h-9 items-center justify-center gap-1.5 rounded-sm border border-[#3a352c] bg-[#1a1813] px-3 text-xs text-[#d8d1c5] transition-colors hover:border-[#5d5547] hover:bg-[#252119] hover:text-white disabled:cursor-not-allowed disabled:opacity-35";
   const previewTagSafeClass = "inline-flex items-center rounded-sm border border-[#2a3a25] bg-[#152012] px-2.5 py-1 text-[10px] text-[#6dba62]";
   const previewTagWarnClass = "inline-flex items-center rounded-sm border border-[#3a3520] bg-[#201e12] px-2.5 py-1 text-[10px] text-[#cba84e]";
 
@@ -250,7 +250,7 @@ export default function MirrorPanel({
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d6c6a5]">对称检查</div>
           <div className="mt-1 text-[10px] text-muted-foreground/70">以托盘中心轴为基准，检查全部槽位是否已形成对称布局。</div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 @min-[12rem]/tools:grid-cols-2">
           <button type="button" aria-label="检查左右对称" className={actionBtnClass} onClick={() => handleCheckSymmetry("mirror-x")}>
             <SearchCheck size={15} /> 左右对称
           </button>
@@ -265,12 +265,12 @@ export default function MirrorPanel({
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d6c6a5]">镜像移动</div>
           <div className="mt-1 text-[10px] text-muted-foreground/70">以托盘中心轴翻转当前选中的凹槽。</div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 @min-[12rem]/tools:grid-cols-2">
           <button type="button" aria-label="左右镜像移动" className={actionBtnClass} disabled={!hasSelection} onClick={() => handleMirrorMove("mirror-x")}>
-            <FlipHorizontal size={15} /> 左右镜
+            <FlipHorizontal size={15} /> 左右镜像
           </button>
           <button type="button" aria-label="上下镜像移动" className={actionBtnClass} disabled={!hasSelection} onClick={() => handleMirrorMove("mirror-y")}>
-            <FlipVertical size={15} /> 上下镜
+            <FlipVertical size={15} /> 上下镜像
           </button>
         </div>
       </section>
@@ -280,17 +280,17 @@ export default function MirrorPanel({
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d6c6a5]">镜像复制</div>
           <div className="mt-1 text-[10px] text-muted-foreground/70">生成对称副本，并自动过滤重合或间距冲突。</div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 @min-[12rem]/tools:grid-cols-2">
           <button type="button" aria-label="左右镜像复制" className={actionBtnClass} disabled={!hasSelection || !onInsertSlots} onClick={() => handleMirrorCopy("mirror-x")}>
-            <Copy size={15} /> 左右复
+            <Copy size={15} /> 左右复制
           </button>
           <button type="button" aria-label="上下镜像复制" className={actionBtnClass} disabled={!hasSelection || !onInsertSlots} onClick={() => handleMirrorCopy("mirror-y")}>
-            <Copy size={15} /> 上下复
+            <Copy size={15} /> 上下复制
           </button>
         </div>
 
         {enableCopyPreview && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid gap-2 @min-[12rem]/tools:grid-cols-2">
             <span className={!copyPreviews.mirrorX ? previewTagWarnClass : previewX.hasIssue ? previewTagWarnClass : previewTagSafeClass} data-symmetry-preview="mirror-x">
               {previewX.text}
             </span>

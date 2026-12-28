@@ -18,19 +18,159 @@ function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>) {
     slots, overlays: {}, interactions: { slotHeightById },
   };
   const commands = {
+    undo: vi.fn(),
     selectionChanged: vi.fn(), updateSlotPosition: vi.fn(), removeSlot: vi.fn(),
-    saveSnapshot: vi.fn(), updateMultipleSlots: vi.fn(),
+    saveSnapshot: vi.fn(), updateMultipleSlots: vi.fn(), liveUpdateMultipleSlots: vi.fn(),
+    beginContinuousEdit: vi.fn(), cancelContinuousEdit: vi.fn(), commitContinuousEdit: vi.fn(),
   };
-  const view = render(<LayoutCanvas model={model} commands={commands} />);
+  const view = render(<LayoutCanvas model={model} commands={commands} canUndo />);
   const svg = screen.getByLabelText("凹槽布局画布");
   return {
     commands, svg,
-    replace: (slots: FreeSlot[]) => view.rerender(<LayoutCanvas model={{ ...model, slots }} commands={commands} />),
+    replace: (slots: FreeSlot[], canUndo = true) => view.rerender(<LayoutCanvas model={{ ...model, slots }} commands={commands} canUndo={canUndo} />),
     bounds: () => svg.getAttribute("viewBox")!.split(" ").map(Number),
   };
 }
 
 describe("布局定位和选区操作", () => {
+  it("画布撤销使用当前模式的历史，预览未确认和历史为空时禁用", () => {
+    const slots = [circle("a", 45, 50)];
+    const { commands, svg, replace } = setup(slots);
+    const undo = screen.getByRole("button", { name: "撤销上一步" });
+    fireEvent.click(screen.getByRole("button", { name: "全选凹槽" }));
+    fireEvent.click(screen.getByRole("button", { name: "变换" }));
+    fireEvent.click(screen.getByRole("button", { name: "托盘居中" }));
+    expect(undo).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "还原" }));
+    fireEvent.click(undo);
+    expect(commands.undo).toHaveBeenCalledTimes(1);
+    expect(svg).toHaveFocus();
+    replace([], false);
+    expect(undo).toBeDisabled();
+  });
+
+  it("触屏从空白处单指框选只包含框内的槽心，不会提交几何编辑", () => {
+    const { svg, commands } = setup([circle("a", 45, 50), circle("b", 90, 50), circle("c", 140, 50)]);
+    Object.assign(svg, {
+      getScreenCTM: () => ({}),
+      createSVGPoint: () => ({ x: 0, y: 0, matrixTransform() { return this; } }),
+    });
+    const touch = { pointerId: 5, pointerType: "touch" };
+    fireEvent.pointerDown(svg, { ...touch, clientX: 110, clientY: 150 });
+    fireEvent.pointerMove(svg, { ...touch, clientX: 20, clientY: 105 });
+    fireEvent.pointerUp(svg, touch);
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]);
+    expect(commands.beginContinuousEdit).not.toHaveBeenCalled();
+    expect(commands.updateMultipleSlots).not.toHaveBeenCalled();
+  });
+
+  it("单指拖动转为双指缩放时恢复选区和工作坐标，抬指不再提交", () => {
+    const { svg, commands } = setup([circle("a", 45, 50), circle("b", 90, 50)]);
+    Object.assign(svg, {
+      getScreenCTM: () => ({ inverse: () => ({}) }),
+      createSVGPoint: () => ({ x: 0, y: 0, matrixTransform() { return this; } }),
+    });
+    const touch = { pointerId: 1, pointerType: "touch", clientX: 45, clientY: 130 };
+    const second = { ...touch, pointerId: 2, clientX: 90 };
+    fireEvent.keyDown(svg, { key: "a", ctrlKey: true });
+    const slot = svg.querySelector("g.cursor-move")!;
+    fireEvent.pointerDown(slot, touch);
+    fireEvent.pointerMove(svg, { ...touch, clientX: 55 });
+    fireEvent.pointerDown(svg, second);
+    fireEvent.touchStart(svg, { touches: [touch, second] });
+    expect(commands.cancelContinuousEdit).toHaveBeenCalledTimes(1);
+    fireEvent.touchMove(svg, { touches: [touch, { ...second, clientX: 135 }] });
+    fireEvent.pointerUp(svg, second);
+    fireEvent.touchEnd(svg, { touches: [touch] });
+    fireEvent.pointerMove(svg, { ...touch, clientX: 23 });
+    fireEvent.pointerUp(svg, touch);
+    fireEvent.touchEnd(svg, { touches: [] });
+    expect(commands.commitContinuousEdit).not.toHaveBeenCalled();
+    expect(commands.updateMultipleSlots).not.toHaveBeenCalled();
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]);
+    expect(svg.getAttribute("viewBox")!.split(" ")[2]).toBe("140");
+    fireEvent.pointerDown(svg, touch);
+    fireEvent.touchStart(svg, { touches: [touch, second] });
+    fireEvent.touchCancel(svg, { touches: [] });
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]);
+    fireEvent.keyDown(svg, { code: "ArrowRight", shiftKey: true });
+    expect(commands.updateMultipleSlots).toHaveBeenCalledExactlyOnceWith([
+      { id: "a", x: 46, y: 50 }, { id: "b", x: 91, y: 50 },
+    ]);
+  });
+
+  it("精确定位先画虚线，应用后一次更新整个选区并把键盘焦点还给画布", () => {
+    const a = circle("a", 30.125, 50.123456);
+    const b = { ...circle("b", 90.125, 50.123456), slotWidth: 30 };
+    const { commands, svg } = setup([a, b]);
+    fireEvent.click(screen.getByRole("button", { name: "变换" }));
+    expect(screen.getByText("先选择要变换的槽位")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "全选凹槽" }));
+    const x = screen.getByRole("spinbutton", { name: "中心 X" });
+    const apply = screen.getByRole("button", { name: "应用变换" });
+    expect(x).toHaveValue(62.625);
+    expect(apply).toBeDisabled();
+    fireEvent.change(x, { target: { value: "75.125" } });
+    expect(svg.querySelectorAll("[data-transform-preview] path")).toHaveLength(2);
+    expect(commands.updateMultipleSlots).not.toHaveBeenCalled();
+    expect(commands.saveSnapshot).not.toHaveBeenCalled();
+    fireEvent.click(apply);
+    expect(commands.updateMultipleSlots).toHaveBeenCalledExactlyOnceWith([
+      { id: "a", x: 42.625, y: a.y }, { id: "b", x: 102.625, y: b.y },
+    ]);
+    expect(svg.querySelector("[data-transform-preview]")).toBeNull();
+    expect(svg).toHaveFocus();
+  });
+
+  it("相对偏移把旋转和平移一次应用，保留角度差和正负方向", () => {
+    const { commands, svg } = setup([circle("left", 40, 80), { ...circle("right", 80, 80), rotation: 30 }]);
+    fireEvent.keyDown(svg, { key: "a", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "变换" }));
+    fireEvent.click(screen.getByRole("button", { name: "相对偏移" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "偏移 Y" }), { target: { value: "-2.25" } });
+    fireEvent.click(screen.getByRole("button", { name: "顺时针旋转 90 度" }));
+    expect(svg.querySelector("[data-transform-preview] g")).toHaveAttribute("transform", "translate(60, 82.25) rotate(-270)");
+    fireEvent.submit(screen.getByRole("form", { name: "选区变换" }));
+    expect(commands.updateMultipleSlots).toHaveBeenCalledExactlyOnceWith([
+      { id: "left", x: 60, y: 97.75, rotation: 270 },
+      { id: "right", x: 60, y: 57.75, rotation: 300 },
+    ]);
+  });
+
+  it("单槽角度是目标值，居中可预览，空值、退出和选区变化都不会误提交", () => {
+    const slot = { ...circle("a", 20, 40), rotation: 20 };
+    const { commands, svg, replace } = setup([slot]);
+    fireEvent.keyDown(svg, { key: "a", ctrlKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "变换" }));
+    const angle = screen.getByRole("spinbutton", { name: "角度" });
+    const apply = screen.getByRole("button", { name: "应用变换" });
+    fireEvent.change(angle, { target: { value: "" } });
+    expect(apply).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("请填写完整");
+    fireEvent.change(angle, { target: { value: "45" } });
+    fireEvent.keyDown(angle, { code: "Escape", key: "Escape" });
+    expect(angle).toHaveValue(20);
+    expect(apply).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "托盘居中" }));
+    fireEvent.change(angle, { target: { value: "-22.5" } });
+    expect(svg.querySelector("[data-transform-preview] g")).toHaveAttribute("transform", "translate(120, 90) rotate(-337.5)");
+    fireEvent.click(apply);
+    expect(commands.updateMultipleSlots).toHaveBeenCalledExactlyOnceWith([{ id: "a", x: 120, y: 90, rotation: 337.5 }]);
+    fireEvent.change(angle, { target: { value: "90" } });
+    replace([{ ...slot, x: 32 }]);
+    expect(svg.querySelector("[data-transform-preview]")).toBeNull();
+    expect(screen.getByRole("spinbutton", { name: "角度" })).toBe(angle);
+    expect(angle).toHaveValue(20);
+    expect(screen.getByRole("spinbutton", { name: "中心 X" })).toHaveValue(32);
+    replace([slot]);
+    expect(angle).toHaveValue(20);
+    expect(apply).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "托盘居中" }));
+    fireEvent.click(screen.getByRole("button", { name: "对齐" }));
+    expect(svg.querySelector("[data-transform-preview]")).toBeNull();
+    expect(commands.updateMultipleSlots).toHaveBeenCalledTimes(1);
+  });
+
   it("从越界槽循环定位到冲突对，修复、删槽后按最新布局定位", () => {
     const outside = circle("outside", 4, 30);
     const pair = [circle("a", 90, 105), circle("b", 102, 121)];

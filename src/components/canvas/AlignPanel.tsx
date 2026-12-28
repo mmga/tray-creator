@@ -9,13 +9,13 @@ import {
   Columns2,
   Rows2,
 } from "lucide-react";
-import { getSelectionBounds, getSlotBounds } from "@/lib/canvas-slot-geometry";
-import { roundToStep } from "@/lib/layout-symmetry";
+import { getSelectionBounds, getSlotBounds, getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
 import {
   isCustomSlotWithinFixedTrayUsableArea,
   type FixedCustomTrayUsableArea,
 } from "@/lib/custom-layout-math";
 import type { CanvasCollisionSpacingOptions } from "@/lib/canvas-collision-model";
+import { actionBtnClass } from "./EditSidebar";
 
 type AlignType = "left" | "center-x" | "right" | "top" | "center-y" | "bottom";
 type ArrangeType = "row" | "column";
@@ -31,21 +31,6 @@ interface AlignPanelProps {
   ellipseProfileExponent?: number;
 }
 
-function getSelectionCenter(
-  selectedSlots: Array<FreeSlot | SteppedSlot>,
-  ellipseProfileExponent?: number,
-) {
-  const bounds = getSelectionBounds(selectedSlots, ellipseProfileExponent);
-  if (!bounds) {
-    return null;
-  }
-
-  return {
-    cx: (bounds.minX + bounds.maxX) / 2,
-    cy: (bounds.minY + bounds.maxY) / 2,
-  };
-}
-
 function getDistributionUpdates(
   axis: "x" | "y",
   slots: FreeSlot[],
@@ -58,10 +43,7 @@ function getDistributionUpdates(
   const horizontal = axis === "x";
   const span = horizontal ? area.width : area.depth;
   const sorted = [...slots].sort((left, right) => left[axis] - right[axis]);
-  const halfSpans = sorted.map((slot) => {
-    const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
-    return horizontal ? halfW : halfH;
-  });
+  const halfSpans = sorted.map((slot) => getSlotHalfSpan(slot, axis, ellipseProfileExponent));
   const remaining = span - halfSpans.reduce((sum, half) => sum + half * 2, 0);
   let minimumGap = spacing;
   for (let index = 1; index < sorted.length; index += 1) {
@@ -96,7 +78,6 @@ export default function AlignPanel({
   const hasMultiple = selectedSlots.length > 1;
   const horizontalDistribution = getDistributionUpdates("x", selectedSlots, distributionArea, spacing, getPairSpacing, ellipseProfileExponent);
   const verticalDistribution = getDistributionUpdates("y", selectedSlots, distributionArea, spacing, getPairSpacing, ellipseProfileExponent);
-  const actionBtnClass = "flex h-9 items-center justify-center gap-1.5 rounded-sm border border-[#3a352c] bg-[#1a1813] px-3 text-xs text-[#d8d1c5] transition-colors hover:border-[#5d5547] hover:bg-[#252119] hover:text-white disabled:cursor-not-allowed disabled:opacity-35";
 
   const handleAlign = (type: AlignType) => {
     if (selectedSlots.length < 2) {
@@ -111,48 +92,18 @@ export default function AlignPanel({
     const { minX, maxX, minY, maxY } = bounds;
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
-    const updates: SlotUpdate[] = [];
-
-    switch (type) {
-      case "left":
-        selectedSlots.forEach((slot) => {
-          const { halfW } = getSlotBounds(slot, ellipseProfileExponent);
-          updates.push({ id: slot.id, x: roundToStep(minX + halfW), y: slot.y });
-        });
-        break;
-      case "center-x":
-        selectedSlots.forEach((slot) => {
-          updates.push({ id: slot.id, x: roundToStep(centerX), y: slot.y });
-        });
-        break;
-      case "right":
-        selectedSlots.forEach((slot) => {
-          const { halfW } = getSlotBounds(slot, ellipseProfileExponent);
-          updates.push({ id: slot.id, x: roundToStep(maxX - halfW), y: slot.y });
-        });
-        break;
-      case "top":
-        selectedSlots.forEach((slot) => {
-          const { halfH } = getSlotBounds(slot, ellipseProfileExponent);
-          updates.push({ id: slot.id, x: slot.x, y: roundToStep(maxY - halfH) });
-        });
-        break;
-      case "center-y":
-        selectedSlots.forEach((slot) => {
-          updates.push({ id: slot.id, x: slot.x, y: roundToStep(centerY) });
-        });
-        break;
-      case "bottom":
-        selectedSlots.forEach((slot) => {
-          const { halfH } = getSlotBounds(slot, ellipseProfileExponent);
-          updates.push({ id: slot.id, x: slot.x, y: roundToStep(minY + halfH) });
-        });
-        break;
-    }
-
-    if (updates.length > 0) {
-      onUpdateSlots(updates);
-    }
+    onUpdateSlots(selectedSlots.map((slot) => {
+      const { id, x, y } = slot;
+      const { halfW, halfH } = getSlotBounds(slot, ellipseProfileExponent);
+      switch (type) {
+        case "left": return { id, x: minX + halfW, y };
+        case "center-x": return { id, x: centerX, y };
+        case "right": return { id, x: maxX - halfW, y };
+        case "top": return { id, x, y: maxY - halfH };
+        case "center-y": return { id, x, y: centerY };
+        case "bottom": return { id, x, y: minY + halfH };
+      }
+    }));
   };
 
   const handleArrange = (type: ArrangeType) => {
@@ -160,52 +111,27 @@ export default function AlignPanel({
       return;
     }
 
-    const center = getSelectionCenter(selectedSlots, ellipseProfileExponent);
-    if (!center) {
-      return;
-    }
-
-    const updates: SlotUpdate[] = [];
-
-    if (type === "row") {
-      const sorted = [...selectedSlots].sort((left, right) => left.x - right.x);
-      const totalWidth = sorted.reduce(
-        (sum, slot) =>
-          sum + getSlotBounds(slot, ellipseProfileExponent).halfW * 2,
-        0,
-      );
-      const totalGap = spacing * (sorted.length - 1);
-      const totalSpan = totalWidth + totalGap;
-
-      let cursor = center.cx - totalSpan / 2;
-      sorted.forEach((slot) => {
-        const { halfW } = getSlotBounds(slot, ellipseProfileExponent);
-        const nextX = cursor + halfW;
-        updates.push({ id: slot.id, x: roundToStep(nextX), y: roundToStep(center.cy) });
-        cursor += halfW * 2 + spacing;
-      });
-    } else {
-      const sorted = [...selectedSlots].sort((left, right) => left.y - right.y);
-      const totalHeight = sorted.reduce(
-        (sum, slot) =>
-          sum + getSlotBounds(slot, ellipseProfileExponent).halfH * 2,
-        0,
-      );
-      const totalGap = spacing * (sorted.length - 1);
-      const totalSpan = totalHeight + totalGap;
-
-      let cursor = center.cy - totalSpan / 2;
-      sorted.forEach((slot) => {
-        const { halfH } = getSlotBounds(slot, ellipseProfileExponent);
-        const nextY = cursor + halfH;
-        updates.push({ id: slot.id, x: roundToStep(center.cx), y: roundToStep(nextY) });
-        cursor += halfH * 2 + spacing;
-      });
-    }
-
-    if (updates.length > 0) {
-      onUpdateSlots(updates);
-    }
+    const bounds = getSelectionBounds(selectedSlots, ellipseProfileExponent);
+    if (!bounds) return;
+    const center = { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
+    const axis = type === "row" ? "x" : "y";
+    const sorted = [...selectedSlots].sort((a, b) => a[axis] - b[axis]);
+    let span = 0;
+    const positions = sorted.map((slot, index) => {
+      if (index > 0) span += getPairSpacing?.(sorted[index - 1], slot, spacing) ?? spacing;
+      const half = getSlotHalfSpan(slot, axis, ellipseProfileExponent);
+      span += 2 * half;
+      return span - half;
+    });
+    // 槽距按连续轮廓计算，居中按画布两端的采样边缘计算，避免混排重复操作漂移。
+    const extent = axis === "x" ? "halfW" : "halfH";
+    const last = sorted.length - 1;
+    const start = positions[0] - getSlotBounds(sorted[0], ellipseProfileExponent)[extent];
+    const end = positions[last] + getSlotBounds(sorted[last], ellipseProfileExponent)[extent];
+    const midpoint = (start + end) / 2;
+    onUpdateSlots(sorted.map(({ id }, index) => ({
+      id, ...center, [axis]: center[axis] + (positions[index] - midpoint),
+    })));
   };
 
   return (
@@ -242,7 +168,7 @@ export default function AlignPanel({
           <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d6c6a5]">自动排布</div>
           <div className="mt-1 text-[10px] text-muted-foreground/70">保持当前选区中心，按槽距重新铺开。</div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 @min-[12rem]/tools:grid-cols-2">
           <button type="button" aria-label="排成一排" className={actionBtnClass} disabled={!hasMultiple} onClick={() => handleArrange("row")}>
             <Rows2 size={15} /> 一排
           </button>
@@ -251,7 +177,7 @@ export default function AlignPanel({
           </button>
         </div>
         <div className="mt-3 rounded-sm border border-[#312a21] bg-[#14110d] px-3 py-2 text-[10px] text-muted-foreground/70">
-          排布间距自动使用当前槽距 {spacing} mm。
+          排布间距自动使用当前槽距 {spacing} mm。{getPairSpacing && "不同高度的相邻槽另加保护间距。"}
         </div>
       </section>
 
@@ -261,7 +187,7 @@ export default function AlignPanel({
             <div className="text-[11px] font-semibold text-[#d6c6a5]">容器内均匀分布</div>
             <div className="mt-1 text-[10px] text-muted-foreground/70">按槽的外缘分配留白，保留另一方向的位置。</div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid gap-2 @min-[12rem]/tools:grid-cols-2">
             <button type="button" aria-label="容器内水平均布" className={actionBtnClass}
               disabled={!horizontalDistribution} onClick={() => horizontalDistribution && onUpdateSlots(horizontalDistribution)}>
               <Columns2 size={15} /> 水平均布

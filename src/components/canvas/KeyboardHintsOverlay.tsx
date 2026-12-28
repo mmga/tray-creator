@@ -3,6 +3,25 @@
 import { useEffect, useEffectEvent, useId, useRef } from "react";
 import { X } from "lucide-react";
 
+const shortcuts = [
+    ["点选后拖动", "移动所选凹槽"],
+    ["Ctrl/⌘ + 点选", "增加或取消选择"],
+    ["空白处拖动", "框选，按住 Ctrl/⌘ 追加"],
+    ["Ctrl/⌘ + A", "全选当前画布的凹槽"],
+    ["F", "聚焦选区"],
+    ["↑ ↓ ← →", "微调位置（0.1mm）"],
+    ["Shift + 方向键", "每次移动 1 mm"],
+    ["Alt + 拖动", "锁定水平或竖直方向"],
+    ["Shift + 拖动", "暂停吸附，可与 Alt 同用"],
+    ["Shift + 旋转", "按 15° 吸附"],
+    ["Ctrl/⌘ + C / V", "复制 / 粘贴选中凹槽"],
+    ["Delete", "删除选中凹槽"],
+    ["Ctrl/⌘ + Z", "撤销"],
+    ["空格 + 拖动", "平移画布，也可用鼠标中键"],
+    ["滚轮 / 双指", "以指针或双指中点缩放"],
+    ["Esc", "取消操作或清除选择"],
+];
+
 interface KeyboardHintsOverlayProps {
     showHints: boolean;
     onClose: () => void;
@@ -56,7 +75,7 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="relative max-h-full overflow-y-auto bg-[#12110e] border border-[#2e2a24] rounded-sm p-6 max-w-sm shadow-xl"
+                className="relative max-h-full overflow-y-auto bg-[#12110e] border border-[#2e2a24] rounded-sm p-4 sm:p-6 max-w-sm shadow-xl"
             >
                 <button
                     ref={closeButtonRef}
@@ -70,48 +89,16 @@ export function KeyboardHintsOverlay({ showHints, onClose }: KeyboardHintsOverla
                 <h3 id={titleId} className="text-sm font-bold text-primary tracking-[0.15em] mb-4 text-center">
                     快捷键
                 </h3>
-                <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[11px]">
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Ctrl/⌘ + A
-                    </kbd>
-                    <span className="text-muted-foreground">全选当前画布的凹槽</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        F
-                    </kbd>
-                    <span className="text-muted-foreground">聚焦选区</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Delete
-                    </kbd>
-                    <span className="text-muted-foreground">删除选中凹槽</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Ctrl/⌘ + Z
-                    </kbd>
-                    <span className="text-muted-foreground">撤销</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Ctrl/⌘ + C / V
-                    </kbd>
-                    <span className="text-muted-foreground">复制 / 粘贴选中凹槽</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        ↑ ↓ ← →
-                    </kbd>
-                    <span className="text-muted-foreground">微调位置（0.1mm）</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Space + 拖
-                    </kbd>
-                    <span className="text-muted-foreground">平移画布</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        滚轮
-                    </kbd>
-                    <span className="text-muted-foreground">缩放画布</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        Esc
-                    </kbd>
-                    <span className="text-muted-foreground">取消选择</span>
-                    <kbd className="px-1.5 py-0.5 bg-[#1c1a16] border border-[#2e2a24] rounded text-center font-mono text-primary/80">
-                        框选
-                    </kbd>
-                    <span className="text-muted-foreground">空白处拖拽选择多个</span>
-                </div>
+                <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 text-[11px]">
+                    {shortcuts.map(([key, action]) => (
+                        <div key={key} className="contents">
+                            <dt className="rounded border border-[#3d372e] bg-[#1c1a16] px-1.5 py-0.5 text-center font-mono text-[#ddbe82]">
+                                <kbd>{key}</kbd>
+                            </dt>
+                            <dd className="text-[#c4b69f]">{action}</dd>
+                        </div>
+                    ))}
+                </dl>
                 <p className="text-[10px] text-muted-foreground/50 text-center mt-4">
                     按 Esc、? 或点击外部关闭
                 </p>

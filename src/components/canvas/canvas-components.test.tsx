@@ -698,6 +698,12 @@ describe("CanvasSlotLayer", { timeout: 15000 }, () => {
 });
 
 describe("CanvasStatusBar", () => {
+  it("单选坐标和角度保留到三位小数，与变换面板的精度一致", () => {
+    render(<CanvasStatusBar trayWidth={100} trayDepth={80} zoom={1} requiredSpacing={5}
+      selectedSlots={[createSteppedSlot({ x: 15.125, y: 30.4567, rotation: 27.5 })]} />);
+    expect(screen.getByText(/X:15.125 Y:30.457 \| R:27.5°/)).toBeInTheDocument();
+  });
+
   it("shows the boundary distance when exactly two slots are selected", () => {
     const slots: FreeSlot[] = [
       {

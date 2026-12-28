@@ -19,7 +19,6 @@ import type {
   StorageSteppedPartResult,
   StorageSteppedWorkerPort,
 } from "@/lib/model-ports";
-import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
 import type { EllipseSlotInstanceConfig } from "@/lib/slot-instance-factory";
 import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import {
@@ -35,6 +34,7 @@ import {
 } from "@/lib/storage-stepped-config";
 import {
   addStorageSteppedTraySlot,
+  createStorageSteppedTraySlot,
   applyStorageSteppedTraySlotUpdates,
   duplicateStorageSteppedTraySlots,
   insertStorageSteppedTraySlots,
@@ -57,7 +57,6 @@ import {
 import { applyStorageSteppedTrayPreset } from "@/lib/storage-stepped-presets";
 import {
   deriveStorageSteppedPlan,
-  deriveStorageSteppedTraySize,
   getStorageSteppedBlockingReason,
   getStorageSteppedExpectedPartIds,
   getStorageSteppedPartBlockingReason,
@@ -404,16 +403,10 @@ export function useStorageStepped(
       ellipseConfig?: EllipseSlotInstanceConfig,
     ) => {
       editTray((previous, stepIndex) => {
-        const size = deriveStorageSteppedTraySize(previous.interface, stepIndex);
-        return addStorageSteppedTraySlot(previous, stepIndex, createFreeSlotInstance({
-          id: idFactory.createId(),
-          x: size.width / 2,
-          y: size.depth / 2,
-          width,
-          height,
-          rotation: 0,
-          ellipseConfig,
-        }));
+        const slot = createStorageSteppedTraySlot(previous, stepIndex, {
+          id: idFactory.createId(), width, height, ellipseConfig,
+        });
+        return addStorageSteppedTraySlot(previous, stepIndex, slot);
       });
     },
     [editTray, idFactory],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCanvasTransformUpdates,
   buildLayoutCanvasDragUpdates,
   resolveLayoutCanvasDragStart,
 } from "@/lib/layout-canvas-interaction";
@@ -60,4 +61,36 @@ describe("layout canvas interaction", () => {
     ]);
   });
 
+});
+
+describe("选区数值变换", () => {
+  const center = { x: 50, y: 40 };
+  const slots = [
+    { ...createSlot("a", 30, 45), rotation: 305 },
+    { ...createSlot("b", 70, 35), rotation: 20 },
+  ];
+
+  it("先绕选区中心逆时针旋转，再沿托盘轴整体移动", () => {
+    expect(buildCanvasTransformUpdates(slots, center, { x: 60, y: 38.25 }, 90)).toEqual([
+      { id: "a", x: 55, y: 18.25, rotation: 35 },
+      { id: "b", x: 65, y: 58.25, rotation: 110 },
+    ]);
+    expect(slots[0].rotation).toBe(305);
+  });
+
+  it("负转角保持组内中心距，纯平移不改另一轴与角度", () => {
+    const [a, b] = buildCanvasTransformUpdates(slots, center, center, -30.5);
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(Math.hypot(40, 10), 10);
+    expect(b.rotation).toBe(349.5);
+    const precise = createSlot("c", 1.23456789123, 20);
+    expect(buildCanvasTransformUpdates([precise], precise, { x: precise.x, y: -1.05 }, 0))
+      .toEqual([{ id: "c", x: precise.x, y: -1.05 }]);
+  });
+
+  it("整圈、无变化和无效值不生成更新", () => {
+    for (const angle of [0, 360, -720, NaN, Infinity]) {
+      expect(buildCanvasTransformUpdates(slots, center, center, angle)).toEqual([]);
+    }
+    expect(buildCanvasTransformUpdates(slots, center, { x: NaN, y: 20 }, 15)).toEqual([]);
+  });
 });

@@ -26,7 +26,7 @@ import type {
 
 export const STORAGE_STEPPED_EPSILON = 1e-6;
 
-const SLOT_GEOMETRY_SAMPLE_STEPS = 192;
+export const STORAGE_STEPPED_SLOT_SAMPLE_STEPS = 192;
 const ELLIPSE_BOUNDS_SAMPLE_STEPS = 720;
 
 export interface StorageSteppedBounds {
@@ -438,7 +438,7 @@ function validateTraySlots(
     validSlots.push(slot);
   });
 
-  const hasConflict = createSlotSpacingCheck(SLOT_GEOMETRY_SAMPLE_STEPS);
+  const hasConflict = createSlotSpacingCheck(STORAGE_STEPPED_SLOT_SAMPLE_STEPS);
   for (let leftIndex = 0; leftIndex < validSlots.length; leftIndex += 1) {
     for (let rightIndex = leftIndex + 1; rightIndex < validSlots.length; rightIndex += 1) {
       if (!hasConflict(validSlots[leftIndex], validSlots[rightIndex], spacing)) {

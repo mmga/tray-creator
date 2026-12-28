@@ -74,7 +74,7 @@ vi.mock("@/hooks/useCanvasZoom", () => ({
     isPanning: canvasZoomState.isPanning,
     setIsPanning: setIsPanningMock,
     panStartRef: canvasZoomState.panStartRef,
-    handleWheel: vi.fn(),
+    isPinching: () => false,
     handleTouchStart: vi.fn(),
     handleTouchMove: vi.fn(),
     handleTouchEnd: vi.fn(),
@@ -630,8 +630,9 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
     expect(screen.getByRole("complementary", { name: "布局工具" })).toHaveClass(
       "w-full",
       "h-1/2",
-      "lg:h-full",
+      "sm:h-full",
     );
+    expect(screen.getByLabelText("布局工具").parentElement).toHaveAttribute("data-layout-tools-open");
     expect(screen.getByTestId("alignment-toolbar")).toHaveAttribute(
       "data-active-tab-id",
       "mirror",
@@ -648,6 +649,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
     );
 
     expect(frameCallback).not.toBeNull();
+    expect(screen.getByLabelText("布局工具").parentElement).not.toHaveAttribute("data-layout-tools-open");
     if (!frameCallback) {
       throw new Error("requestAnimationFrame callback was not scheduled");
     }
@@ -1220,6 +1222,36 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
     );
   });
 
+  it("Alt 按主方向持续锁轴，可叠加 Shift，松开后恢复两轴吸附", () => {
+    const params = createCustomParams();
+    params.slots[0].x = 100.123;
+    params.slots[0].y = 120.035;
+    render(<TestLayoutCanvas params={params} onUpdateSlot={vi.fn()} onRemoveSlot={vi.fn()} />);
+    const svg = screen.getByLabelText("凹槽布局画布");
+    const slot = screen.getByTestId("canvas-slot-slot-1");
+    const start = { pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 120 };
+    fireEvent.pointerDown(slot, start);
+    fireEvent.pointerUp(svg, start);
+    fireEvent.pointerDown(slot, start);
+    calculateCanvasDragSnapMock.mockReturnValue({
+      finalX: 121, finalY: 119, guides: [{ axis: "y", value: 141 }],
+    });
+    fireEvent.pointerMove(svg, { ...start, altKey: true, clientX: 120, clientY: 121 });
+    expect(scheduleLiveUpdatesMock).toHaveBeenLastCalledWith([{ id: "slot-1", x: 121, y: 120.035 }]);
+    expect(screen.getByLabelText("拖动位移")).toHaveTextContent("水平移动ΔX 20.877 mmΔY 0 mm");
+    calculateCanvasDragPositionMock.mockReturnValue({ x: 110.2, y: 90 });
+    fireEvent.pointerMove(svg, { ...start, altKey: true, shiftKey: true, clientX: 110, clientY: 150 });
+    expect(scheduleLiveUpdatesMock).toHaveBeenLastCalledWith([{ id: "slot-1", x: 110.2, y: 120.035 }]);
+    expect(screen.getByLabelText("拖动位移")).toHaveTextContent("暂停吸附");
+    fireEvent.pointerMove(svg, { ...start, clientX: 120 });
+    expect(scheduleLiveUpdatesMock).toHaveBeenLastCalledWith([{ id: "slot-1", x: 121, y: 119 }]);
+    fireEvent.pointerMove(svg, { ...start, clientY: 140, altKey: true });
+    expect(scheduleLiveUpdatesMock).toHaveBeenLastCalledWith([{ id: "slot-1", x: 100.123, y: 119 }]);
+    expect(screen.getByLabelText("拖动位移")).toHaveTextContent("竖直移动");
+    fireEvent.pointerCancel(svg, start);
+    expect(screen.queryByLabelText("拖动位移")).toBeNull();
+  });
+
   it("pans the 2D canvas while dragging with the middle mouse button", async () => {
     const onSelectionChange = vi.fn();
     const onSaveSnapshot = vi.fn();
@@ -1670,6 +1702,7 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
     });
     expect(selectMagnet).toHaveBeenCalledWith(null);
 
+    fireEvent.pointerUp(container.querySelector("svg")!, { pointerId: 1, pointerType: "mouse" });
     selectMagnet.mockClear();
     fireEvent.pointerDown(container.querySelector("svg")!, {
       pointerId: 2,

@@ -83,20 +83,22 @@ describe("EditSidebar", { timeout: 15000 }, () => {
     );
 
     expect(screen.getByText("align-content")).toBeInTheDocument();
-    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    expect(screen.getByText("已选 2")).toBeInTheDocument();
     expect(screen.getByText("边缘对齐与等距排布")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "布局工具分类" })).toHaveClass(
       "h-14",
       "w-full",
-      "lg:w-[68px]",
+      "sm:w-[68px]",
     );
-    expect(container.firstElementChild).toHaveClass("flex-col", "lg:flex-row");
+    expect(container.firstElementChild).toHaveClass("flex-col", "sm:flex-row");
 
     fireEvent.click(screen.getAllByRole("button", { name: /对齐/ })[0]!);
     fireEvent.click(screen.getByRole("button", { name: /镜像/ }));
+    fireEvent.click(screen.getByRole("button", { name: "收起布局工具" }));
 
     expect(onTabChange).toHaveBeenNthCalledWith(1, null);
     expect(onTabChange).toHaveBeenNthCalledWith(2, "mirror");
+    expect(onTabChange).toHaveBeenNthCalledWith(3, null);
   });
 });
 
@@ -128,7 +130,7 @@ describe("AlignmentToolbar", { timeout: 15000 }, () => {
       />,
     );
 
-    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.getByText("已选 1")).toBeInTheDocument();
     expect(screen.getByTestId("mirror-panel-mock")).toHaveTextContent(
       "mirror:slot-1:slot-2:true:6:260:180",
     );
@@ -169,7 +171,7 @@ describe("AlignmentToolbar", { timeout: 15000 }, () => {
       />,
     );
 
-    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(screen.getByText("已选 1")).toBeInTheDocument();
     expect(screen.getByTestId("align-panel-mock")).toHaveTextContent(
       "align:slot-3:8",
     );
