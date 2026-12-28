@@ -1,4 +1,4 @@
-import { geometries } from "@jscad/modeling";
+import { footprintFromPaths } from "./footprint-boolean";
 import {
   area, difference, EndType, FillRule, inflatePaths, JoinType, simplifyPaths, union,
   type Path64,
@@ -69,10 +69,7 @@ export function closeProfileContour(slots: readonly ContouredFootprintSlot[], ma
     if (buffer(paths, -OUTWARD_ALLOWANCE, tolerance).filter(path => area(path) > 0).length !==
         paths.filter(path => area(path) > 0).length) continue;
     if (difference(protectedArea, paths, FillRule.NonZero).some(path => Math.abs(area(path)) > 1)) continue;
-    return geometries.geom2.create(paths.flatMap(path => path.map<[[number, number], [number, number]]>((a, i) => {
-      const b = path[(i + 1) % path.length];
-      return [[a.x / SCALE, a.y / SCALE], [b.x / SCALE, b.y / SCALE]];
-    })));
+    return footprintFromPaths(paths, SCALE);
   }
   return null;
 }

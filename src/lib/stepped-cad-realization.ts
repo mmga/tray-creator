@@ -11,6 +11,7 @@ import type { SteppedSplitPartResult } from "@/lib/model-ports";
 import { BASE_HOLE_CONFIG } from "@/lib/config";
 import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
 import { steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
+import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import {
   createMagnetPostHoleSolid,
   subtractBaseHoles,
@@ -394,7 +395,7 @@ function filterLocatorPointsOnFootprint(
 
   return points.filter((point) => {
     try {
-      const contact = intersect(buildLocatorFootprint(point), footprint) as Geom2;
+      const contact = intersectFootprints(buildLocatorFootprint(point), footprint);
       return !isEmptyGeom2(contact);
     } catch {
       return true;
@@ -692,7 +693,7 @@ function requireSplitMagneticSupport(
     const shapes = layers.filter((layer) => layer.fromHeight <= fromHeight && layer.toHeight >= toHeight)
       .map((layer) => layer.footprint);
     if (!shapes.length) return [];
-    return [{ fromHeight, toHeight, footprint: shapes.length === 1 ? shapes[0] : union(...shapes) }];
+    return [{ fromHeight, toHeight, footprint: unionGeom2Parts(shapes) }];
   }));
   const sockets = cuts.flatMap((cut) => cut.kind === "locator-socket"
     ? buildLocatorBands(cut.point.radius + LOCATOR_CLEARANCE, cut.depth, cut.fromHeight)

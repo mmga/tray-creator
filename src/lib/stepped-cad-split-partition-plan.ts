@@ -1,4 +1,5 @@
-import { booleans, primitives, transforms } from "@jscad/modeling";
+import { primitives, transforms } from "@jscad/modeling";
+import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import type {
   SteppedCadBaseHoleFeature,
@@ -9,7 +10,6 @@ import type {
 } from "@/lib/stepped-cad-feature-graph";
 import type { SlotGroup } from "@/types/custom-tray";
 
-const { intersect, union } = booleans;
 const { circle, rectangle } = primitives;
 const { translate } = transforms;
 
@@ -75,10 +75,6 @@ function isEmptyGeom2(geometry: Geom2 | null | undefined) {
   const sides = (geometry as Geom2 & { sides?: unknown[] } | null | undefined)
     ?.sides;
   return !geometry || !Array.isArray(sides) || sides.length === 0;
-}
-
-function unionGeom2Parts(parts: readonly Geom2[]) {
-  return parts.length === 1 ? parts[0] : (union(...parts) as Geom2);
 }
 
 function getSlotCenter(slotHoles: readonly SteppedCadSlotHoleFeature[]) {
@@ -233,7 +229,7 @@ function buildPartitionedGroups(
   return unit.groups
     .map<SteppedCadPartitionedGroup | null>((group) => {
       const footprint = partitionFootprint
-        ? (intersect(group.footprint, partitionFootprint) as Geom2)
+        ? intersectFootprints(group.footprint, partitionFootprint)
         : group.footprint;
       return isEmptyGeom2(footprint) ? null : { group, footprint };
     })
@@ -276,7 +272,7 @@ function buildLocatorSupportFootprint(
   const footprint = unionGeom2Parts(slotFootprints);
   if (!partitionFootprint) return footprint;
 
-  const clipped = intersect(footprint, partitionFootprint) as Geom2;
+  const clipped = intersectFootprints(footprint, partitionFootprint);
   return isEmptyGeom2(clipped) ? footprint : clipped;
 }
 

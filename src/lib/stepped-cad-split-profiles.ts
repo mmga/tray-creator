@@ -1,4 +1,5 @@
-import { booleans, expansions } from "@jscad/modeling";
+import { expansions } from "@jscad/modeling";
+import { intersectFootprints, subtractFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { insetGeom2 } from "@/lib/outline-geometry";
 import type {
@@ -10,7 +11,6 @@ import type {
   SteppedLayoutParams,
 } from "@/types/custom-tray";
 
-const { intersect, subtract, union } = booleans;
 const { offset } = expansions;
 
 const DEFAULT_INTERFACE_GROOVE_INSET = 1;
@@ -90,10 +90,6 @@ function isEmptyGeom2(geometry: Geom2 | null | undefined) {
   const sides = (geometry as Geom2 & { sides?: unknown[] } | null | undefined)
     ?.sides;
   return !geometry || !Array.isArray(sides) || sides.length === 0;
-}
-
-function unionGeom2Parts(parts: Geom2[]) {
-  return parts.length === 1 ? parts[0] : (union(...parts) as Geom2);
 }
 
 function sortIssues(issues: SteppedCadSplitProfileIssue[]) {
@@ -219,7 +215,7 @@ function subtractGeom2Safe(
   interfaceHeight: number,
 ) {
   try {
-    const result = subtract(source, cutter) as Geom2;
+    const result = subtractFootprints(source, cutter);
     return isEmptyGeom2(result) ? null : result;
   } catch (error) {
     issues.push({
@@ -329,10 +325,7 @@ function buildInterfaceProfiles(
           maleFootprint,
           DEFAULT_INTERFACE_CLEARANCE,
         );
-        const femaleFootprint = intersect(
-          femaleRaw,
-          lowerContactFootprint,
-        ) as Geom2;
+        const femaleFootprint = intersectFootprints(femaleRaw, lowerContactFootprint);
         if (isEmptyGeom2(femaleFootprint)) {
           interfaces.push({
             interfaceHeight,

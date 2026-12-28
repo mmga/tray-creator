@@ -1,5 +1,4 @@
 import {
-  booleans,
   geometries,
   primitives,
   transforms,
@@ -25,8 +24,8 @@ import {
   createBaseHoleConstructionPlan, createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
 import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
+import { unionGeom2Parts } from "@/lib/footprint-boolean";
 
-const { union } = booleans;
 const { geom2 } = geometries;
 const { circle } = primitives;
 const { translate } = transforms;
@@ -467,11 +466,7 @@ function constructSteppedCadFootprintPlan(
             body.geometry,
           ) as Geom2
         ) ?? [];
-        footprint = centeredBodies.length === 1
-          ? centeredBodies[0]
-          : centeredBodies.length > 1
-            ? union(...centeredBodies)
-            : null;
+        footprint = centeredBodies.length ? unionGeom2Parts(centeredBodies) : null;
       }
 
       if (!footprint) {
@@ -504,9 +499,7 @@ function constructSteppedCadFootprintPlan(
 
     const footprint = footprintStyle === "rectangular" && previousHeight === 0
       ? rectangularLowestLayerFootprint
-      : activeFootprints.length === 1
-        ? activeFootprints[0].footprint
-        : union(...activeFootprints.map((item) => item.footprint));
+      : unionGeom2Parts(activeFootprints.map((item) => item.footprint));
 
     if (!footprint) {
       previousHeight = height;

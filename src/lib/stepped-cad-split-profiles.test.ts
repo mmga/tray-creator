@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { geometries } from "@jscad/modeling";
 import downloadedTwoHeightRecessFixture from "@/lib/fixtures/tray-stepped-cad-download-two-height-recess.json";
 import { buildSteppedCadFeatureGraph } from "@/test/contoured-state";
 import { buildSteppedCadSplitProfilePlan } from "@/lib/stepped-cad-split-profiles";
@@ -253,7 +254,9 @@ describe("stepped cad split profiles", () => {
     );
 
     expect(lowUnit).toBeDefined();
-    expect(lowUnit?.layerProfiles.filter((layer) => layer.kind === "recess-shell-band")).toHaveLength(1);
+    const shells = lowUnit!.layerProfiles.filter((layer) => layer.kind === "recess-shell-band");
+    expect(shells).toHaveLength(1);
+    expect(geometries.geom2.toOutlines(shells[0].footprint)).toHaveLength(1);
     expect(lowUnit?.layerProfiles).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

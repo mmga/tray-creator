@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   booleans,
   extrusions,
+  geometries,
   measurements,
   transforms,
 } from "@jscad/modeling";
@@ -15,6 +16,7 @@ import {
 } from "@/test/contoured-state";
 import { insetGeom2 } from "@/lib/outline-geometry";
 import { jscadToThreeGeometry } from "@/lib/jscad-to-three";
+import { exportStl } from "@/lib/stl-export";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import twoHeightRecessFixture from "@/lib/fixtures/tray-stepped-cad-two-height-recess.json";
 import downloadedTwoHeightRecessFixture from "@/lib/fixtures/tray-stepped-cad-download-two-height-recess.json";
@@ -406,7 +408,14 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
     ).toBeLessThan(350);
   });
 
-  it("reduces lower-part coplanar fragments for the two-height recess repro", () => {
+  it("双高度装配整件每层都有闭合轮廓", () => {
+    const graph = buildSteppedCadFeatureGraph(DOWNLOADED_RAW_REPRO_PARAMS);
+    for (const layer of graph.layers) {
+      expect(geometries.geom2.toOutlines(layer.footprint)).toHaveLength(1);
+    }
+  });
+
+  it("双高度装配下件保留底层材料并能闭合导出", async () => {
     const groovedParts = createSteppedCadSplitParts({
       ...DOWNLOADED_REPRO_PARAMS,
       splitGrooveDepth: 2,
@@ -416,14 +425,14 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
     const lowPart = groovedParts.find((part) => part.label === "组 2");
 
     expect(lowPart).toBeDefined();
-    const smallHorizontalFaceCount = countSmallHorizontalFacesNear(
-      lowPart!.geometry as unknown as { polygons: { vertices: number[][] }[] },
-      20,
-    );
-
-    // Planned shell bands add legitimate side-wall segments; tiny coplanar
-    // interface faces are the fragmentation signal this repro protects.
-    expect(smallHorizontalFaceCount).toBe(0);
+    const geometry = lowPart!.geometry;
+    // 旧模型的顶面整片丢失时，小面数也为零。分别量底面、装配槽和开槽后的顶面。
+    expect(sumHorizontalFaceAreaNear(geometry, 0)).toBeCloseTo(9752.40, 0);
+    expect(sumHorizontalFaceAreaNear(geometry, 18)).toBeCloseTo(6019.53, 0);
+    expect(sumHorizontalFaceAreaNear(geometry, 20)).toBeCloseTo(2086.55, 0);
+    // 按两层面积乘厚度约 183009 mm³，扣除主槽和封闭磁吸腔后约 176875 mm³。
+    expect(measureVolume(geometry)).toBeCloseTo(176875, 0);
+    await exportStl(geometry, "下件.stl", true);
   });
 
   it("keeps the downloaded two-height recess upper tab as the full outline footprint", () => {
