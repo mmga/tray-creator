@@ -242,8 +242,13 @@ export default function MagnetPostHoleEditor({
 
   function reload() {
     try {
-      setLibrary(readMagnetHolePatternLibrary(window.localStorage));
-      setMessage("已读取样式库");
+      const next = readMagnetHolePatternLibrary(window.localStorage);
+      const previous = library?.items.find((item) => item.id === selectedId);
+      const current = next.items.find((item) => item.id === selectedId);
+      const stale = previous && JSON.stringify(previous) !== JSON.stringify(current);
+      setLibrary(next);
+      if (stale) setSelectedId("");
+      setMessage(stale ? "所选样式已变更，已保留编辑稿。请另存或重新选择样式。" : "已读取样式库");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "读取样式库失败");
     }

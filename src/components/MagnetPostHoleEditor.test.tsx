@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import MagnetPostHoleEditor from "./MagnetPostHoleEditor";
-import { readMagnetHolePatternLibrary } from "@/lib/magnet-hole-pattern-library";
+import { readMagnetHolePatternLibrary, writeMagnetHolePatternLibrary } from "@/lib/magnet-hole-pattern-library";
 
 it("横向放不下时按独立孔径向纵向添加，一步撤销只移除新孔", () => {
   render(<MagnetPostHoleEditor onClose={vi.fn()}
@@ -25,6 +25,40 @@ it.each([
   for (let i = 0; i <= count; i++) fireEvent.click(add);
   expect(screen.getByRole("img", { name: "孔位预览" }).querySelectorAll("circle")).toHaveLength(count);
   expect(screen.getByText(/没有自动放置位置/)).toBeInTheDocument();
+});
+
+function saveStyle(offsetX: number) {
+  const storage = window.localStorage;
+  writeMagnetHolePatternLibrary(storage, readMagnetHolePatternLibrary(storage), [{
+    id: "existing", name: "偏心孔",
+    geometry: { diameter: 5, depth: 2, holes: [{ id: "h", offsetX, offsetY: 0 }] },
+  }]);
+}
+
+it("跨会话变更后重新读取保留本地稿，未重新选择前不能覆盖或删除新版本", () => {
+  window.localStorage.clear();
+  saveStyle(2);
+  render(<MagnetPostHoleEditor onClose={vi.fn()} apply={vi.fn()} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("样式"));
+  const styles = screen.getByLabelText("样式库");
+  fireEvent.change(styles, { target: { value: "existing" } });
+  fireEvent.change(screen.getByLabelText("孔 1 X"), { target: { value: "1.5" } });
+  fireEvent.click(button("重新读取"));
+  expect(styles).toHaveValue("existing");
+  saveStyle(3);
+  fireEvent.click(button("覆盖样式"));
+  expect(screen.getByRole("status")).toHaveTextContent("样式库已更新");
+  fireEvent.click(button("重新读取"));
+  expect(screen.getByLabelText("孔 1 X")).toHaveValue(1.5);
+  expect(styles).toHaveValue("");
+  expect(button("删除样式")).toBeDisabled();
+  expect(button("覆盖样式")).toBeDisabled();
+  expect(screen.getByRole("status")).toHaveTextContent("已保留编辑稿");
+  fireEvent.change(screen.getByLabelText("样式名称"), { target: { value: "我的版本" } });
+  fireEvent.click(button("另存为样式"));
+  expect(readMagnetHolePatternLibrary(window.localStorage).items.map((item) => item.geometry.holes[0].offsetX))
+    .toEqual([3, 1.5]);
 });
 
 it("独立样式库保存后可在模型编辑器读取，保存与应用互不触发", () => {
