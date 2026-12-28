@@ -5,7 +5,7 @@
  * 对称性 → 高度带材料成本 → 面积）集中到一处，便于审查和单独测试。
  */
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
-import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, coveredSlotOpenings } from "@/lib/stepped-cad-feature-graph";
 import { measurements } from "@jscad/modeling";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import {
@@ -33,6 +33,7 @@ export interface CompactCandidateEvaluation {
   heightBandArea: number;
   heightBandWhitespace: number;
   estimatedVolume: number;
+  coveredSlotCount: number;
 }
 
 const { measureArea } = measurements;
@@ -56,7 +57,7 @@ export function calculateHeightBandFootprintCost(
   candidateState = constructCandidateState({ ...params, slots }),
 ) {
   if (slots.length === 0) {
-    return { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0 };
+    return { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0, coveredSlotCount: 0 };
   }
 
   const candidateParams = { ...params, slots };
@@ -96,7 +97,7 @@ export function calculateHeightBandFootprintCost(
     estimatedVolume += area * bandHeight;
   });
 
-  return { heightBandArea, heightBandWhitespace, estimatedVolume };
+  return { heightBandArea, heightBandWhitespace, estimatedVolume, coveredSlotCount: coveredSlotOpenings(graph).length };
 }
 
 export function evaluateCompactCandidate(

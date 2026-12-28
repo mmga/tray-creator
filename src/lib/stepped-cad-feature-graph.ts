@@ -648,13 +648,16 @@ export function findCoveredSteppedSlots(
   params: SteppedLayoutParams,
   state: ContouredFootprintState<ConstructedSteppedContouredFootprints> = { status: "inactive" },
 ) {
-  const covered: { id: string; fullyCovered: boolean }[] = [];
   if (params.slots.length < 2 || params.groups.length < 2 ||
-      (resolveSteppedFootprintStyle(params) === "contoured" && state.status !== "ready")) return covered;
-
+      (resolveSteppedFootprintStyle(params) === "contoured" && state.status !== "ready")) return [];
   const { slots, layers } = constructSteppedCadFootprintPlan(params, state);
+  return layers.length < 2 ? [] : coveredSlotOpenings({ layers, slotHoles: buildSlotHoles(slots, params) });
+}
+
+export function coveredSlotOpenings({ layers, slotHoles }: Pick<SteppedCadFeatureGraph, "layers" | "slotHoles">) {
+  const covered: { id: string; fullyCovered: boolean }[] = [];
   if (layers.length < 2) return covered;
-  const openings = buildSlotHoles(slots, params).map(slot => ({
+  const openings = slotHoles.map(slot => ({
     ...slot, paths: footprintPaths(positionSlotProfile(slot)),
   }));
   const tolerance = 0.0001 * RENDER_CONFIG.steppedGridScale ** 2;

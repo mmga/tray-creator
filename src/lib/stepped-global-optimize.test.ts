@@ -4,7 +4,9 @@ import { getEllipseBoundingBox, getSlotHalfSpan } from "@/lib/canvas-slot-geomet
 import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTION_MM } from "@/lib/canvas-collision-model";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
-import { calculateSteppedEffectiveDimensions } from "@/test/contoured-state";
+import { calculateSteppedEffectiveDimensions, steppedContouredStateForTest } from "@/test/contoured-state";
+import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
 import {
   generateSteppedOptimizationProposals,
 } from "@/lib/stepped-global-optimize";
@@ -78,6 +80,38 @@ function createParams() {
 }
 
 describe("stepped global optimize", () => {
+  it.each(["rectangular", "contoured"] as const)("%s 会搜索不遮挡下层的排布，轮换方案也保持开口", footprintStyle => {
+    const params = { ...buildSteppedPerfFixture(20), footprintStyle };
+    const before = structuredClone(params);
+    for (const variantIndex of [0, 1]) {
+      const [proposal] = generateSteppedOptimizationProposals(params, { variantIndex });
+      const state = steppedContouredStateForTest(proposal.params);
+      expect(findCoveredSteppedSlots(proposal.params, state)).toEqual([]);
+      expect(proposal.metrics.isOversized).toBe(false);
+      expect(proposal.params.slots.map(slot => slot.id).sort()).toEqual(params.slots.map(slot => slot.id).sort());
+    }
+    expect(params).toEqual(before);
+  });
+
+  it("历史上层轮廓无法避让时在应用前说明遮挡", () => {
+    const params = createParams();
+    const [proposal] = generateSteppedOptimizationProposals({
+      ...params, footprintStyle: "rectangular", traySizingMode: "fixed",
+      groups: [params.groups[0], {
+        ...params.groups[1],
+        legacyRectangularFootprint: { centerX: 130, centerY: 130, width: 260, depth: 260 },
+      }],
+    });
+    expect(findCoveredSteppedSlots(proposal.params)).toHaveLength(2);
+    expect(proposal.description).toContain("2 个槽口被上层遮挡");
+  });
+
+  it("多个高度的矩形密排在原有宽度都不通时也能换行保留槽口", () => {
+    const params = { ...buildSteppedPerfFixture(50), footprintStyle: "rectangular" as const };
+    const [proposal] = generateSteppedOptimizationProposals(params);
+    expect(findCoveredSteppedSlots(proposal.params)).toEqual([]);
+  });
+
   it("同一轮排布中单槽包围盒不会随候选数量和高度层数重复构造", () => {
     const params = createParams();
     const build = vi.spyOn(footprints, "constructSteppedContouredFootprintsOutcome");

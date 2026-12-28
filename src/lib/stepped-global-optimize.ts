@@ -1,7 +1,7 @@
 /**
  * 阶梯式布局优化的候选搜索编排 + 外部 API。
  *
- * 分层后，本文件聚焦"组内候选生成 → 组间笛卡尔积搜索 → 种子选择"的编排：
+ * 在全部凹槽中搜索候选，先检查开口，再比较布局和材料成本。
  * - 槽位几何/排序工具 → stepped-optimize-slot-geometry.ts
  * - 行装箱引擎       → stepped-optimize-shelf-packer.ts
  * - 候选评估/比较    → stepped-optimize-evaluator.ts
@@ -9,13 +9,13 @@
  */
 import { MAX_BUILD_SIZE } from "@/lib/config";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
+import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
 import { trimSteppedBaseplate } from "@/lib/stepped-layout-slot-actions";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import {
   CANDIDATE_WIDTH_FACTORS,
-  GROUP_CANDIDATE_LIMIT,
-  OVERALL_CANDIDATE_LIMIT,
+  COMPACT_CANDIDATE_LIMIT,
 } from "@/lib/stepped-optimize-config";
 import {
   compareCompactCandidateEvaluations,
@@ -41,16 +41,12 @@ type ProposalKind = "compact";
 interface ProposalSeed {
   kind: ProposalKind;
   label: string;
-  description: string;
   slots: SteppedSlot[];
 }
 
 interface CompactCandidate {
   metrics: CompactCandidateEvaluation;
   slots: SteppedSlot[];
-}
-
-interface GroupCompactCandidate extends CompactCandidate {
   key: string;
 }
 
@@ -72,19 +68,11 @@ export interface SteppedOptimizationProposal {
   metrics: SteppedOptimizationMetrics;
 }
 
-function buildGroupCompactCandidates(
-  params: SteppedLayoutParams,
-  groupSlots: SteppedSlot[],
-): GroupCompactCandidate[] {
-  if (groupSlots.length === 0) {
-    return [];
-  }
-
-  const original = [...groupSlots];
-  const ordered = sortSlotsByEffectiveSize(groupSlots, params.spacing);
-  const baseWidth = getTargetShelfWidth(groupSlots, params.spacing);
+function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[] {
+  const ordered = sortSlotsByEffectiveSize(params.slots, params.spacing);
+  const baseWidth = getTargetShelfWidth(params.slots, params.spacing);
   const maxSlotWidth = Math.max(
-    ...groupSlots.map(
+    ...params.slots.map(
       (slot) => getSlotGeometry(slot, params.spacing).effectiveHalfW * 2,
     ),
   );
@@ -96,62 +84,55 @@ function buildGroupCompactCandidates(
     ),
   );
   const orderVariants = [
-    original,
+    params.slots,
     ordered,
     [...ordered].reverse(),
     buildAlternatingOrder(ordered),
   ];
-  const candidates = new Map<string, GroupCompactCandidate>();
+  const candidates = new Map<string, CompactCandidate>();
   const slotAreas = new Map<string, number>();
   const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
 
-  candidateWidths.forEach((targetWidth) => {
-    orderVariants.forEach((variantSlots) => {
-      const packed = packSlotsIntoShelves(
-        variantSlots,
-        params.spacing,
-        targetWidth,
-        heights,
-      );
-      const normalized = normalizeSlotsToOrigin(packed.slots, params.spacing);
-      const key = serializeSlots(normalized);
-      const existing = candidates.get(key);
-      const metrics = existing
-        ? { ...existing.metrics, symmetryPenalty: packed.symmetryPenalty, rowCount: packed.rowCount }
-        : evaluateCompactCandidate(params, normalized, packed.symmetryPenalty, packed.rowCount, slotAreas);
+  function consider(slots: SteppedSlot[], width: number, separateLevels = false) {
+    const packed = packSlotsIntoShelves(slots, params.spacing, width, heights, separateLevels);
+    const normalized = normalizeSlotsToOrigin(packed.slots, params.spacing);
+    const key = serializeSlots(normalized);
+    const existing = candidates.get(key);
+    const metrics = existing
+      ? { ...existing.metrics, symmetryPenalty: packed.symmetryPenalty, rowCount: packed.rowCount }
+      : evaluateCompactCandidate(params, normalized, packed.symmetryPenalty, packed.rowCount, slotAreas);
+    if (!existing || compareCompactCandidateEvaluations(metrics, existing.metrics) < 0) {
+      candidates.set(key, { key, metrics, slots: normalized });
+    }
+  }
 
-      if (
-        !existing ||
-        compareCompactCandidateEvaluations(metrics, existing.metrics) < 0
-      ) {
-        candidates.set(key, {
-          key,
-          metrics,
-          slots: normalized,
-        });
-      }
-    });
-  });
+  for (const width of candidateWidths) {
+    for (const slots of orderVariants) consider(slots, width);
+  }
+  const fixed = params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
+  const maxWidth = fixed ? params.trayWidth : MAX_BUILD_SIZE;
+  const maxDepth = fixed ? params.trayDepth : MAX_BUILD_SIZE;
+  const fits = ({ metrics }: CompactCandidate) => metrics.width <= maxWidth && metrics.depth <= maxDepth;
+  const hasClearLayout = () => [...candidates.values()].some(candidate => fits(candidate) && !candidate.metrics.coveredSlotCount);
+  if (!hasClearLayout()) {
+    // 仍允许不同组共行，只有常规排布全被挡时才尝试把相近高度放在一起。
+    const byHeight = [...ordered].sort((a, b) => (heights.get(b.groupId) ?? 0) - (heights.get(a.groupId) ?? 0));
+    for (const width of candidateWidths) consider(byHeight, width);
+    if (!hasClearLayout()) {
+      const edge = params.boundarySpacingIndependent ? params.boundarySpacing ?? params.spacing : params.spacing;
+      consider(byHeight, Math.max(maxSlotWidth, maxWidth - edge * 2 + params.spacing), true);
+    }
+  }
 
-  return [...candidates.values()]
-    .sort((left, right) => {
-      const metricOrder = compareCompactCandidateEvaluations(
-        left.metrics,
-        right.metrics,
-      );
-
-      if (metricOrder !== 0) {
-        return metricOrder;
-      }
-
-      return left.key.localeCompare(right.key);
-    })
-    .slice(0, GROUP_CANDIDATE_LIMIT);
-}
-
-function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[] {
-  return buildGroupCompactCandidates(params, params.slots)
-    .slice(0, OVERALL_CANDIDATE_LIMIT);
+  const all = [...candidates.values()];
+  const fitting = all.filter(fits);
+  const layouts = hasClearLayout() || (fixed && fitting.length > 0) ? fitting : all;
+  const leastCovered = Math.min(...layouts.map(candidate => candidate.metrics.coveredSlotCount));
+  return layouts
+    .filter(candidate => candidate.metrics.coveredSlotCount === leastCovered)
+    .sort((left, right) =>
+      compareCompactCandidateEvaluations(left.metrics, right.metrics) || left.key.localeCompare(right.key))
+    .slice(0, COMPACT_CANDIDATE_LIMIT);
 }
 
 function createCompactSeed(
@@ -172,7 +153,6 @@ function createCompactSeed(
   return {
     kind: "compact",
     label: "紧凑对称",
-    description: "在全部凹槽间自由排列并保留高度组身份；优先降低真实高度带材料与包络空白。",
     slots: selectedCandidate?.slots ?? fallbackSlots,
   };
 }
@@ -232,10 +212,9 @@ function finalizeProposal(
         }
       : params
     : trimSteppedBaseplate(compactedParams, compactedDims);
-  const contentDims = calculateSteppedEffectiveDimensions(
-    nextParams,
-    constructCandidateState(nextParams),
-  );
+  const state = constructCandidateState(nextParams);
+  const contentDims = calculateSteppedEffectiveDimensions(nextParams, state);
+  const covered = findCoveredSteppedSlots(nextParams, state).length;
   const dims = usesFixedRectangularFootprint
     ? {
         ...contentDims,
@@ -257,7 +236,9 @@ function finalizeProposal(
     id: seed.kind,
     kind: seed.kind,
     label: seed.label,
-    description: seed.description,
+    description: covered
+      ? `仍有 ${covered} 个槽口被上层遮挡，请检查分组或调整位置。`
+      : "在全部凹槽间自由排列，保留分组，优先保证槽口畅通。",
     params: nextParams,
     metrics,
   };

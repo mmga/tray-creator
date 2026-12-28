@@ -117,6 +117,7 @@ export function packSlotsIntoShelves(
   spacing: number,
   targetWidth: number,
   heights: ReadonlyMap<string, number>,
+  separateLevels = false,
 ): PackedLayout {
   const rows: RowSlotEntry[][] = [];
   let currentRow: RowSlotEntry[] = [];
@@ -127,7 +128,8 @@ export function packSlotsIntoShelves(
 
     if (
       currentRow.length > 0 &&
-      currentWidth + entry.effectiveWidth > targetWidth + 1e-6
+      (currentWidth + entry.effectiveWidth > targetWidth + 1e-6 ||
+        (separateLevels && heights.get(currentRow[0].slot.groupId) !== heights.get(slot.groupId)))
     ) {
       rows.push(currentRow);
       currentRow = [];

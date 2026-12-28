@@ -17,11 +17,8 @@ export const TARGET_WIDTH_TO_DEPTH_RATIO = 5 / 2;
 /** 宽深比惩罚的比较容差 */
 export const ASPECT_RATIO_TOLERANCE = 0.02;
 
-/** 每个分组保留的候选数量上限 */
-export const GROUP_CANDIDATE_LIMIT = 5;
-
-/** 组间笛卡尔积搜索后保留的整体候选上限 */
-export const OVERALL_CANDIDATE_LIMIT = 24;
+/** 保留同等可用的前五个排布供轮换。 */
+export const COMPACT_CANDIDATE_LIMIT = 5;
 
 /** 候选宽度因子——在目标货架宽度基础上探索的缩放比例 */
 export const CANDIDATE_WIDTH_FACTORS = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5] as const;
