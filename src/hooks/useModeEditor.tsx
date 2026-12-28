@@ -179,7 +179,17 @@ export function useModeEditor(
     onRequestDraftLoad: (draftId) =>
       requestDraftLoad("base-converter", draftId),
   });
+  const { workspace: steppedViewport, locateSlots } = useSteppedViewportWorkspace({
+    model: steppedModel,
+    interactionState: steppedInteractionState,
+    splitPreview: steppedModel.params.enableSplitAssembly ? {
+      parts: steppedModel.splitPreviewParts,
+      isGenerating: steppedModel.isGeneratingSplitPreview,
+      generate: steppedModel.handleGenerateSplitPreview,
+    } : undefined,
+  });
   const steppedWorkspace = useSteppedWorkspace({
+    onLocateSlots: locateSlots,
     internalMagnetHoleTools,
     model: steppedModel,
     interactionState: steppedInteractionState,
@@ -208,15 +218,6 @@ export function useModeEditor(
     model: storageSteppedModel,
     interactionState: storageSteppedInteractionState,
   });
-  const steppedViewport = useSteppedViewportWorkspace({
-    model: steppedModel,
-    interactionState: steppedInteractionState,
-    splitPreview: steppedModel.params.enableSplitAssembly ? {
-      parts: steppedModel.splitPreviewParts,
-      isGenerating: steppedModel.isGeneratingSplitPreview,
-      generate: steppedModel.handleGenerateSplitPreview,
-    } : undefined,
-  }).workspace;
 
   const catalog = useMemo(() => createModeEditorCatalog({
     grid: createModeEditorAdapter(gridWorkspace, gridViewport),

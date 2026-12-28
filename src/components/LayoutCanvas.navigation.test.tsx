@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import LayoutCanvas from "./LayoutCanvas";
 import type { FreeSlot } from "@/types/custom-tray";
@@ -27,12 +27,29 @@ function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>) {
   const svg = screen.getByLabelText("凹槽布局画布");
   return {
     commands, svg,
+    locate: (ids: string[]) => view.rerender(<LayoutCanvas model={model} commands={commands} locateSlotIds={ids} />),
     replace: (slots: FreeSlot[], canUndo = true) => view.rerender(<LayoutCanvas model={{ ...model, slots }} commands={commands} canUndo={canUndo} />),
     bounds: () => svg.getAttribute("viewBox")!.split(" ").map(Number),
   };
 }
 
 describe("布局定位和选区操作", () => {
+  it("侧栏定位会聚焦真实画布、同步选区，普通重绘不重复抢回选择", async () => {
+    const { commands, svg, locate, bounds } = setup([circle("a", 30, 50), circle("b", 70, 50)]);
+    const ids = ["a", "b", "已删除"];
+    locate(ids);
+    await waitFor(() => expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]));
+    expect(svg).toHaveFocus();
+    const [x, , width] = bounds();
+    expect(x + width / 2).toBeCloseTo(50);
+    fireEvent.keyDown(svg, { code: "Escape", key: "Escape" });
+    locate(ids);
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith([]);
+    locate([...ids]);
+    await waitFor(() => expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]));
+    expect(commands.updateMultipleSlots).not.toHaveBeenCalled();
+  });
+
   it("画布撤销使用当前模式的历史，预览未确认和历史为空时禁用", () => {
     const slots = [circle("a", 45, 50)];
     const { commands, svg, replace } = setup(slots);

@@ -391,6 +391,7 @@ describe("Mode Workspace Draft Action Area", () => {
     };
     const { result } = renderHook(() =>
       useSteppedWorkspace({
+        onLocateSlots: vi.fn(),
         model: model as never,
         interactionState: interactionState as never,
         onRequestParamImport,
@@ -422,11 +423,12 @@ describe("Mode Workspace Draft Action Area", () => {
         groupId: i ? "high" : group.id,
       })),
     };
-    const setSelectedSlotIds = vi.fn();
+    const onLocateSlots = vi.fn();
     const handleExportSTL = vi.fn();
     const { result } = renderHook(() => useSteppedWorkspace({
+      onLocateSlots,
       model: { params, handleExportSTL } as never,
-      interactionState: { activeSteppedGroupId: group.id, selectedSlotIds: [], setSelectedSlotIds } as never,
+      interactionState: { activeSteppedGroupId: group.id, selectedSlotIds: [] } as never,
       onRequestParamImport: vi.fn(),
       onRequestReset: requestResetMock,
       onRequestDraftLoad: requestDraftLoadMock,
@@ -434,7 +436,7 @@ describe("Mode Workspace Draft Action Area", () => {
     renderWorkspacePanel(result.current.panel);
     expect(screen.getByRole("status")).toHaveTextContent("完全遮挡 1 个");
     fireEvent.click(screen.getByRole("button", { name: "选中被挡槽" }));
-    expect(setSelectedSlotIds).toHaveBeenCalledWith(["slot-0"]);
+    expect(onLocateSlots).toHaveBeenCalledWith(["slot-0"]);
     fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
     expect(handleExportSTL).toHaveBeenCalledOnce();
   });
@@ -462,6 +464,7 @@ describe("Mode Workspace Draft Action Area", () => {
     const resetInteractionState = vi.fn();
     const { result } = renderHook(() =>
       useSteppedWorkspace({
+        onLocateSlots: vi.fn(),
         model: model as never,
         interactionState: {
           selectedSlotIds: [],

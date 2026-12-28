@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect, useMemo, type CSSProperties } from "react";
+import { useRef, useState, useCallback, useEffect, useEffectEvent, useMemo, type CSSProperties } from "react";
 import { Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type {
@@ -70,6 +70,7 @@ const MIDDLE_MOUSE_BUTTON = 1;
 interface LayoutCanvasProps {
   isActive?: boolean;
   canUndo?: boolean;
+  locateSlotIds?: string[];
   model: LayoutEditorViewportModel;
   commands: LayoutEditorViewportCommands;
 }
@@ -77,6 +78,7 @@ interface LayoutCanvasProps {
 export default function LayoutCanvas({
   isActive = true,
   canUndo = false,
+  locateSlotIds,
   model,
   commands,
 }: LayoutCanvasProps) {
@@ -462,13 +464,22 @@ export default function LayoutCanvas({
   } : undefined;
   const locateIssue = (ids: string[]) => {
     if (magnetDragRef.current) return;
-    const bounds = getSelectionBounds(ids.map(id => slotById.get(id)!));
+    const available = ids.filter(id => slotById.has(id));
+    const bounds = getSelectionBounds(available.map(id => slotById.get(id)!));
     if (!bounds) return;
     magnetEditing?.selectMagnet(null);
-    setSelectedIds(new Set(ids));
+    setSelectedIds(new Set(available));
     focusBounds(bounds);
     svgRef.current?.focus({ preventScroll: true });
   };
+
+  const locateFromPanel = useEffectEvent(locateIssue);
+  useEffect(() => {
+    if (!locateSlotIds) return;
+    // 从三维视图切换时，等画布恢复可交互后再缩放和聚焦。
+    const frame = requestAnimationFrame(() => locateFromPanel(locateSlotIds));
+    return () => cancelAnimationFrame(frame);
+  }, [locateSlotIds]);
 
   useCanvasKeyboard({
     enabled: isActive && !showHints,

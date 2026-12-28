@@ -27,6 +27,7 @@ interface UseSteppedViewportWorkspaceOptions {
 
 interface UseSteppedViewportWorkspaceReturn {
   workspace: ModeViewportWorkspace<"stepped">;
+  locateSlots: (ids: string[]) => void;
 }
 
 export function useSteppedViewportWorkspace({
@@ -35,6 +36,11 @@ export function useSteppedViewportWorkspace({
   splitPreview,
 }: UseSteppedViewportWorkspaceOptions): UseSteppedViewportWorkspaceReturn {
   const [rightView, setRightView] = useState<"2d" | "3d">("2d");
+  const [locateSlotIds, setLocateSlotIds] = useState<string[]>();
+  const locateSlots = useCallback((ids: string[]) => {
+    setRightView("2d");
+    setLocateSlotIds(ids);
+  }, []);
   const setContouredWorkingPreviewEnabled =
     model.setContouredWorkingPreviewEnabled;
   useEffect(() => {
@@ -58,10 +64,12 @@ export function useSteppedViewportWorkspace({
   const deactivate = useCallback(() => {
     model.cancelContinuousEdit();
     editInteractionChanged(false);
+    setLocateSlotIds(undefined);
     resetInteractionState();
   }, [editInteractionChanged, model, resetInteractionState]);
   const resetForSessionReplacement = useCallback(() => {
     editInteractionChanged(false);
+    setLocateSlotIds(undefined);
     resetInteractionState();
     setRightView("2d");
   }, [editInteractionChanged, resetInteractionState]);
@@ -82,6 +90,7 @@ export function useSteppedViewportWorkspace({
     () => (
       <LayoutCanvas
         key="stepped"
+        locateSlotIds={locateSlotIds}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
         model={buildSteppedLayoutEditorViewportModel({
@@ -115,7 +124,7 @@ export function useSteppedViewportWorkspace({
         }}
       />
     ),
-    [activeSteppedGroupId, editInteractionChanged, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
+    [activeSteppedGroupId, editInteractionChanged, locateSlotIds, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
   );
 
   const viewport = useMemo(
@@ -147,6 +156,7 @@ export function useSteppedViewportWorkspace({
   );
 
   return {
+    locateSlots,
     workspace: {
       mode: "stepped",
       viewport,

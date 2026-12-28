@@ -29,6 +29,7 @@ interface UseSteppedWorkspaceOptions {
   interactionState: ModeInteractionState;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
   onRequestReset: () => void;
+  onLocateSlots: (ids: string[]) => void;
   onRequestDraftLoad: Parameters<
     typeof useWorkspaceDraftSupport<"stepped">
   >[0]["requestDraftLoad"];
@@ -40,11 +41,11 @@ export function useSteppedWorkspace({
   interactionState,
   onRequestParamImport,
   onRequestReset,
+  onLocateSlots,
   onRequestDraftLoad,
 }: UseSteppedWorkspaceOptions): ModeWorkspace<"stepped"> {
   const {
     selectedSlotIds,
-    setSelectedSlotIds,
     previewGroupId,
     setPreviewGroupId,
     activeSteppedGroupId,
@@ -135,14 +136,14 @@ export function useSteppedWorkspace({
             <div className="flex items-center justify-between gap-1">
               请检查上层分组或槽位
               <Button type="button" size="xs" variant="link" className="text-inherit underline"
-                onClick={() => setSelectedSlotIds(covered.map(slot => slot.id))}>选中被挡槽</Button>
+                onClick={() => onLocateSlots(covered.map(slot => slot.id))}>选中被挡槽</Button>
             </div>
           </div>
         )}
         <PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", plan: model.baseHolePlan }} />
       </>;
     },
-    [covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, setSelectedSlotIds],
+    [covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, onLocateSlots],
   );
 
   const panel = useMemo(
