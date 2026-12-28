@@ -4,8 +4,7 @@
  * 从 stepped-global-optimize.ts 提取，提供槽位包围盒计算、坐标量化、
  * 原点归一化、按尺寸排序、交替排序、目标货架宽度估算等纯函数。
  */
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
-import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import { getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
 import { SEARCH_STEP, TARGET_WIDTH_TO_DEPTH_RATIO } from "@/lib/stepped-optimize-config";
 import type { SteppedSlot } from "@/types/custom-tray";
 
@@ -18,23 +17,14 @@ export interface SlotGeometry {
 
 /** 计算槽位的轴对齐半宽/半高（含 spacing margin） */
 export function getSlotGeometry(slot: SteppedSlot, spacing: number): SlotGeometry {
-  const profile = getFreeSlotProfileGeometry(slot);
-  const margin = spacing / 2 + profile.outerOffset;
-  const { halfW, halfH } = getEllipseBoundingBox(
-    profile.width,
-    profile.height,
-    slot.rotation,
-    slot.shape,
-    profile.profileExponent,
-    profile.outerOffset,
-  );
-
-  return {
-    halfW,
-    halfH,
-    effectiveHalfW: halfW + margin,
-    effectiveHalfH: halfH + margin,
-  };
+  // 零外扩的旧槽在建模时使用标准椭圆，排布同时包住画布上的超椭圆。
+  const profile = slot.outerOffset === 0 && (slot.profileExponent ?? 2) < 2
+    ? { ...slot, profileExponent: 2 } : slot;
+  const halfW = getSlotHalfSpan(profile, "x");
+  const halfH = getSlotHalfSpan(profile, "y");
+  // 槽中心保留三位小数，半宽向上取整，避免相邻坐标舍入后吃掉间距。
+  const padded = (half: number) => Math.ceil((half + spacing / 2) * 1000 - 1e-8) / 1000;
+  return { halfW, halfH, effectiveHalfW: padded(halfW), effectiveHalfH: padded(halfH) };
 }
 
 /** 按 SEARCH_STEP 量化坐标 */

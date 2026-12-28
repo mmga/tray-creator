@@ -5,6 +5,7 @@
  * 并在行内做对称排列（左右配平）。
  */
 import type { SteppedSlot } from "@/types/custom-tray";
+import { getHeightGroupSpacing } from "@/lib/canvas-collision-model";
 import {
   getSlotGeometry,
   roundPosition,
@@ -115,7 +116,7 @@ export function packSlotsIntoShelves(
   slots: SteppedSlot[],
   spacing: number,
   targetWidth: number,
-  startY: number = 0,
+  heights: ReadonlyMap<string, number>,
 ): PackedLayout {
   const rows: RowSlotEntry[][] = [];
   let currentRow: RowSlotEntry[] = [];
@@ -142,14 +143,29 @@ export function packSlotsIntoShelves(
   }
 
   const packed: SteppedSlot[] = [];
-  let cursorY = startY;
+  const extra = (a: RowSlotEntry, b: RowSlotEntry) =>
+    getHeightGroupSpacing(0, heights.get(a.slot.groupId), heights.get(b.slot.groupId));
+  let cursorY = 0;
   let symmetryPenalty = 0;
 
-  rows.map(arrangeRowSymmetrically).forEach((row) => {
-    let cursorX = (targetWidth - row.width) / 2;
+  rows.map(arrangeRowSymmetrically).forEach((row, index, layouts) => {
+    const previous = layouts[index - 1];
+    if (previous) {
+      // 相邻两行共用行距，只有跨高度的槽对需要额外保护。
+      let gap = 0;
+      for (const a of previous.entries) {
+        for (const b of row.entries) {
+          gap = Math.max(gap, extra(a, b) + (a.effectiveHeight + b.effectiveHeight - previous.height - row.height) / 2);
+        }
+      }
+      cursorY += gap;
+    }
+    const gaps = row.entries.map((entry, i) => i === 0 ? 0 : extra(row.entries[i - 1], entry));
+    let cursorX = (targetWidth - row.width - gaps.reduce((sum, gap) => sum + gap, 0)) / 2;
     const rowCenterY = cursorY + row.height / 2;
 
-    row.entries.forEach((entry) => {
+    row.entries.forEach((entry, i) => {
+      cursorX += gaps[i];
       packed.push({
         ...entry.slot,
         x: roundPosition(cursorX + entry.effectiveWidth / 2),

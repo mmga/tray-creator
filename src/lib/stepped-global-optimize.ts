@@ -119,6 +119,7 @@ function buildGroupCompactCandidates(
     buildAlternatingOrder(ordered),
   ];
   const candidates = new Map<string, GroupCompactCandidate>();
+  const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
 
   candidateWidths.forEach((targetWidth) => {
     orderVariants.forEach((variantSlots) => {
@@ -126,6 +127,7 @@ function buildGroupCompactCandidates(
         variantSlots,
         params.spacing,
         targetWidth,
+        heights,
       );
       const normalized = normalizeSlotsToOrigin(packed.slots, params.spacing);
       const metrics = evaluateCompactCandidate(

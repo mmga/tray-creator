@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getEllipseBoundingBox } from "@/lib/canvas-slot-geometry";
-import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
+import { getEllipseBoundingBox, getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
+import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTION_MM } from "@/lib/canvas-collision-model";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { calculateSteppedEffectiveDimensions } from "@/test/contoured-state";
@@ -77,6 +77,38 @@ function createParams() {
 }
 
 describe("stepped global optimize", () => {
+  it("紧凑排布在同行和换行后都满足画布的跨高度保护间距", () => {
+    const params = createParams();
+    const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
+    const slots = Array.from({ length: 10 }, (_, i) => ({
+      ...params.slots[i % 4], id: String(i), width: 25, height: 25,
+    }));
+    const [proposal] = generateSteppedOptimizationProposals({ ...params, slots, footprintStyle: "rectangular" });
+    const arranged = proposal.params.slots;
+    expect(new Set(arranged.map(slot => slot.y)).size).toBeGreaterThan(1);
+    const state = buildCanvasCollisionState(arranged, params.spacing, undefined, {
+      maxSpacing: params.spacing + HEIGHT_GROUP_PROTECTION_MM,
+      getPairSpacing: (a, b) => getHeightGroupSpacing(params.spacing, heights.get(a.groupId), heights.get(b.groupId)),
+    });
+    expect(state.collisionErrorCount).toBe(0);
+  });
+
+  it("分组不同但等高的旋转椭圆只保留一次外扩和基础间距", () => {
+    const params = createParams();
+    const slots = [params.slots[0], params.slots[2]].map((slot, i) => ({
+      ...slot, shape: "ellipse" as const, width: 48, height: 25, rotation: i ? 30 : -30,
+      outerOffset: 0.2, profileExponent: 2.6,
+    }));
+    const [proposal] = generateSteppedOptimizationProposals({
+      ...params, slots, footprintStyle: "rectangular",
+      groups: params.groups.map(group => ({ ...group, bottomHeight: 10 })),
+    });
+    const [a, b] = proposal.params.slots;
+    const channel = Math.abs(a.x - b.x) - getSlotHalfSpan(a, "x") - getSlotHalfSpan(b, "x");
+    expect(channel).toBeGreaterThanOrEqual(params.spacing - 1e-6);
+    expect(channel).toBeLessThan(params.spacing + 0.002);
+  });
+
   it("returns a deterministic compact-only proposal", { timeout: 15_000 }, () => {
     const params = createParams();
 
