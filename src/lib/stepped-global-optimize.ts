@@ -19,6 +19,7 @@ import {
 } from "@/lib/stepped-optimize-config";
 import {
   compareCompactCandidateEvaluations,
+  constructCandidateState,
   evaluateCompactCandidate,
   serializeSlots,
   type CompactCandidateEvaluation,
@@ -34,24 +35,6 @@ import {
 import {
   packSlotsIntoShelves,
 } from "@/lib/stepped-optimize-shelf-packer";
-import {
-  constructSteppedContouredFootprintsOutcome,
-  projectSteppedContouredFootprintInput,
-  type ConstructedSteppedContouredFootprints,
-} from "@/lib/stepped-contoured-footprint";
-import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
-
-function constructProposalState(
-  params: SteppedLayoutParams,
-): ContouredFootprintState<ConstructedSteppedContouredFootprints> {
-  if (params.footprintStyle === "rectangular") return { status: "inactive" };
-  const outcome = constructSteppedContouredFootprintsOutcome(
-    projectSteppedContouredFootprintInput(params),
-  );
-  return outcome.ok
-    ? { status: "ready", value: outcome.value }
-    : { status: "failed", error: outcome.error };
-}
 
 type ProposalKind = "compact";
 
@@ -119,6 +102,7 @@ function buildGroupCompactCandidates(
     buildAlternatingOrder(ordered),
   ];
   const candidates = new Map<string, GroupCompactCandidate>();
+  const slotAreas = new Map<string, number>();
   const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
 
   candidateWidths.forEach((targetWidth) => {
@@ -130,14 +114,11 @@ function buildGroupCompactCandidates(
         heights,
       );
       const normalized = normalizeSlotsToOrigin(packed.slots, params.spacing);
-      const metrics = evaluateCompactCandidate(
-        params,
-        normalized,
-        packed.symmetryPenalty,
-        packed.rowCount,
-      );
       const key = serializeSlots(normalized);
       const existing = candidates.get(key);
+      const metrics = existing
+        ? { ...existing.metrics, symmetryPenalty: packed.symmetryPenalty, rowCount: packed.rowCount }
+        : evaluateCompactCandidate(params, normalized, packed.symmetryPenalty, packed.rowCount, slotAreas);
 
       if (
         !existing ||
@@ -225,7 +206,7 @@ function finalizeProposal(
   const compactedParams = { ...params, slots: compactedSlots };
   const compactedDims = calculateSteppedEffectiveDimensions(
     compactedParams,
-    constructProposalState(compactedParams),
+    constructCandidateState(compactedParams),
   );
   const usesFixedRectangularFootprint =
     params.footprintStyle === "rectangular" &&
@@ -253,7 +234,7 @@ function finalizeProposal(
     : trimSteppedBaseplate(compactedParams, compactedDims);
   const contentDims = calculateSteppedEffectiveDimensions(
     nextParams,
-    constructProposalState(nextParams),
+    constructCandidateState(nextParams),
   );
   const dims = usesFixedRectangularFootprint
     ? {

@@ -37,7 +37,7 @@ export interface CompactCandidateEvaluation {
 
 const { measureArea } = measurements;
 
-function constructCandidateState(
+export function constructCandidateState(
   params: SteppedLayoutParams,
 ): ContouredFootprintState<ConstructedSteppedContouredFootprints> {
   if (params.footprintStyle === "rectangular") return { status: "inactive" };
@@ -52,13 +52,14 @@ function constructCandidateState(
 export function calculateHeightBandFootprintCost(
   params: SteppedLayoutParams,
   slots: SteppedSlot[],
+  slotAreas = new Map<string, number>(),
+  candidateState = constructCandidateState({ ...params, slots }),
 ) {
   if (slots.length === 0) {
     return { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0 };
   }
 
   const candidateParams = { ...params, slots };
-  const candidateState = constructCandidateState(candidateParams);
   const graph = buildSteppedCadFeatureGraph(candidateParams, candidateState);
   const heightByGroupId = new Map(
     graph.groups.map((group) => [group.groupId, group.columnHeight] as const),
@@ -75,17 +76,19 @@ export function calculateHeightBandFootprintCost(
       if (groupHeight + 1e-6 < layer.toHeight) {
         return sum;
       }
+      const knownArea = slotAreas.get(slot.id);
+      if (knownArea !== undefined) return sum + knownArea;
+      // 同一轮排布只移动槽。固定在原点测量，避免平移误差使临界尺寸向不同方向舍入。
       const slotParams = {
-        ...candidateParams,
-        slots: [slot],
+        ...params,
+        slots: [{ ...slot, x: 0, y: 0 }],
         boundarySpacing: 0,
         boundarySpacingIndependent: true,
       };
-      const dims = calculateSteppedEffectiveDimensions(
-        slotParams,
-        constructCandidateState(slotParams),
-      );
-      return sum + dims.width * dims.depth;
+      const dims = calculateSteppedEffectiveDimensions(slotParams, constructCandidateState(slotParams));
+      const slotArea = dims.width * dims.depth;
+      slotAreas.set(slot.id, slotArea);
+      return sum + slotArea;
     }, 0);
 
     heightBandArea += area;
@@ -101,15 +104,14 @@ export function evaluateCompactCandidate(
   slots: SteppedSlot[],
   symmetryPenalty: number,
   rowCount: number,
+  slotAreas = new Map<string, number>(),
 ): CompactCandidateEvaluation {
   const candidateParams = {
     ...params,
     slots,
   };
-  const dims = calculateSteppedEffectiveDimensions(
-    candidateParams,
-    constructCandidateState(candidateParams),
-  );
+  const state = constructCandidateState(candidateParams);
+  const dims = calculateSteppedEffectiveDimensions(candidateParams, state);
   const widthToDepthRatio =
     dims.depth <= 0 ? Number.POSITIVE_INFINITY : dims.width / dims.depth;
   const aspectPenalty = Number(
@@ -118,7 +120,7 @@ export function evaluateCompactCandidate(
       TARGET_WIDTH_TO_DEPTH_RATIO
     ).toFixed(3),
   );
-  const heightBandCost = calculateHeightBandFootprintCost(params, slots);
+  const heightBandCost = calculateHeightBandFootprintCost(params, slots, slotAreas, state);
 
   return {
     width: dims.width,

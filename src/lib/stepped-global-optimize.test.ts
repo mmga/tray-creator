@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as footprints from "@/lib/stepped-contoured-footprint";
 import { getEllipseBoundingBox, getSlotHalfSpan } from "@/lib/canvas-slot-geometry";
 import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTION_MM } from "@/lib/canvas-collision-model";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
@@ -77,6 +78,22 @@ function createParams() {
 }
 
 describe("stepped global optimize", () => {
+  it("同一轮排布中单槽包围盒不会随候选数量和高度层数重复构造", () => {
+    const params = createParams();
+    const build = vi.spyOn(footprints, "constructSteppedContouredFootprintsOutcome");
+    try {
+      generateSteppedOptimizationProposals(params);
+      const singles = build.mock.calls.flatMap(([input]) => {
+        const requests = input.plan.requests;
+        if (requests.length !== 1 || requests[0].slots.length !== 1) return [];
+        return [requests[0].slots[0].id];
+      });
+      expect(singles).toHaveLength(new Set(singles).size);
+    } finally {
+      build.mockRestore();
+    }
+  });
+
   it("紧凑排布在同行和换行后都满足画布的跨高度保护间距", () => {
     const params = createParams();
     const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));

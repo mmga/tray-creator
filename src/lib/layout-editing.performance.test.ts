@@ -6,16 +6,17 @@ import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
 import { calculateCanvasDragSnap } from "@/lib/canvas-snap-engine";
 import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
 import { buildSteppedPerfFixture, STEPPED_PERF_FIXTURE_SIZES } from "@/lib/stepped-perf-fixtures";
+import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
 import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
 import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { applyStorageSteppedTrayPreset } from "@/lib/storage-stepped-presets";
 
-function measure(label: string, run: () => unknown) {
-  for (let i = 0; i < 10; i++) run();
+function measure(label: string, run: () => unknown, iterations = 50) {
+  for (let i = 0; i < Math.min(10, iterations); i++) run();
   const samples = Array.from({ length: 7 }, () => {
     const start = performance.now();
-    for (let i = 0; i < 50; i++) run();
-    return (performance.now() - start) / 50;
+    for (let i = 0; i < iterations; i++) run();
+    return (performance.now() - start) / iterations;
   }).sort((a, b) => a - b);
   console.info(`${label}，每次中位耗时 ${samples[3].toFixed(3)} ms`);
 }
@@ -31,6 +32,13 @@ it("30×30 双铁片网格的底孔规划", () => {
   expect(plan.instructions).toHaveLength(1800);
   expect(plan.blocked).toBe(false);
   measure("1800 个磁吸孔规划及校验", run);
+});
+
+it.each(STEPPED_PERF_FIXTURE_SIZES)("%i 槽的阶梯紧凑排布", { timeout: 30_000 }, count => {
+  const params = buildSteppedPerfFixture(count);
+  const run = () => generateSteppedOptimizationProposals(params);
+  expect(run()[0].params.slots).toHaveLength(count);
+  measure(`${count} 槽紧凑排布`, run, 1);
 });
 
 it.each([
