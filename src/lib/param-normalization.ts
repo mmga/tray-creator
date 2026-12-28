@@ -529,6 +529,16 @@ function normalizeGridSlotInstances(
     obj.baseHoleStructure = "magnetic-base-hole";
   }
   const normalized = normalizeGridParams(params);
+  for (const key of ["rows", "columns"] as const) {
+    if (params[key] === normalized[key]) continue;
+    const { label, min, max } = PARAM_CONFIG[key];
+    recordValueAdjustment(recorder, {
+      path: key, label, previousValue: params[key], normalizedValue: normalized[key],
+      reason: Number.isInteger(params[key])
+        ? `当前允许范围为 ${min}–${max}`
+        : `按原切槽数量向上取整并限制在 ${min}–${max}，请复核外形尺寸和槽位`,
+    });
+  }
   Object.assign(params, normalized);
   if (
     previousHalfCircleSlots === true &&
@@ -578,8 +588,6 @@ function clampAndFillGridDerivedFields(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
-  clampField(obj, "columns", PARAM_CONFIG.columns, recorder, "columns", "列数");
-  clampField(obj, "rows", PARAM_CONFIG.rows, recorder, "rows", "行数");
   clampField(obj, "spacing", PARAM_CONFIG.spacing, recorder, "spacing", "凹槽间距");
   clampField(obj, "baseThickness", PARAM_CONFIG.baseThickness, recorder, "baseThickness", "底板厚度");
   clampField(obj, "holeDepth", PARAM_CONFIG.holeDepth, recorder, "holeDepth", "凹槽深度");

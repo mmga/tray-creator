@@ -10,6 +10,7 @@ import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { ContouredFootprintState } from "./contoured-footprint-state";
 import { createGridBaseHoleConstructionPlan, createCustomBaseHoleConstructionPlan } from "./base-hole-planning";
 import { calculateCustomTrayFootprint, type CustomTrayFootprint } from "./custom-layout-math";
+import { isGridCount, PARAM_CONFIG } from "./grid-config";
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
@@ -36,6 +37,9 @@ export interface FlatTrayGroove {
 
 export function planGridTrayConstruction(params: TrayParams) {
   const { rows, columns, baseThickness, holeDepth } = params;
+  if (!isGridCount(rows) || !isGridCount(columns)) {
+    throw new Error(`网格行列必须是 ${PARAM_CONFIG.rows.min} 至 ${PARAM_CONFIG.rows.max} 的整数`);
+  }
   const box = resolveStackableBoxParams(params.stackableBox);
   const slot = getGridCutGeometry(params);
   const { pitchX, pitchY } = getGridSlotPitchAxes(params);

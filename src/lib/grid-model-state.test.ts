@@ -14,6 +14,17 @@ import {
 } from "@/lib/grid-model-state";
 
 describe("grid model state", () => {
+  it("无效行列输入保留原状态，间距仍允许小数", () => {
+    const params = resetGridParams();
+    for (const key of ["rows", "columns"] as const) {
+      for (const value of [0, 1.5, 31, NaN, Infinity]) {
+        expect(updateGridParam(params, key, value)).toBe(params);
+      }
+      expect(updateGridParam(params, key, 30)[key]).toBe(30);
+    }
+    expect(updateGridParam(params, "spacing", 2.25).spacing).toBe(2.25);
+  });
+
   it("exposes all official Old World rectangular base presets with 0.2mm clearance per side", () => {
     expect(
       OLD_WORLD_RECTANGULAR_PRESETS.map(({ width, height }) =>

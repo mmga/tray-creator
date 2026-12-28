@@ -94,12 +94,6 @@ export function prepareStepConstruction(snapshot: FlatTraySnapshot) {
       params.baseThickness <= 0 || params.holeDepth <= 0 || params.cornerRadius < 0 || params.sideBevelWidth < 0) {
     throw new Error("托盘高度、槽深、圆角或斜面参数无效");
   }
-  if (snapshot.mode === "grid") {
-    const { rows, columns } = snapshot.params;
-    if (![rows, columns].every((value) => Number.isInteger(value) && value > 0 && value <= 30)) {
-      throw new Error("网格行列必须是 1 至 30 的整数");
-    }
-  }
   const contoured = snapshot.mode === "custom" ? buildCustomContouredState(snapshot.params) : { status: "inactive" as const };
   if (contoured.status === "failed") throw new Error(contoured.error.message);
   const plan = snapshot.mode === "grid"

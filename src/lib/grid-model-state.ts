@@ -1,7 +1,9 @@
-import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import {
+  DEFAULT_TRAY_PARAMS,
+  PARAM_CONFIG,
   createOldWorldGridSlotSnapshot,
   findOldWorldRectangularPreset,
+  isGridCount,
   resolveGridBaseHolePresetKey,
 } from "@/lib/grid-config";
 import { findCircleSlotDefinitionById } from "@/lib/slot-definitions";
@@ -55,6 +57,12 @@ function getNormalizedSlotSnapshot(next: TrayParams) {
 
 export function normalizeGridParams(next: TrayParams): TrayParams {
   const current = { ...next } as TrayParams & { enableBaseHole?: boolean };
+  for (const key of ["rows", "columns"] as const) {
+    if (!Number.isFinite(next[key])) throw new Error("网格行列必须是有限数值");
+    // 旧版按索引小于行列数生成槽位，向上取整才能保留末槽及其独立孔位。
+    const { min, max } = PARAM_CONFIG[key];
+    current[key] = Math.max(min, Math.min(max, Math.ceil(next[key])));
+  }
   const baseHoleParams = normalizeBaseHoleParams(
     current as unknown as Record<string, unknown>,
     "none",
@@ -81,7 +89,7 @@ export function normalizeGridParams(next: TrayParams): TrayParams {
   const halfCircleSlots =
     !basePlateOnly &&
     next.slotShape !== "rectangle" &&
-    (next.rows === 1 || next.columns === 1) &&
+    (current.rows === 1 || current.columns === 1) &&
     Boolean(next.halfCircleSlots) &&
     !resolveStackableBoxParams(next.stackableBox).enabled;
   const normalizedSlotParams = { ...next, ...slotSnapshot } as TrayParams;
@@ -96,7 +104,7 @@ export function normalizeGridParams(next: TrayParams): TrayParams {
     ...(current.magnetPostHoles && { magnetPostHoles: pruneMagnetHoleTargets(current.magnetPostHoles,
       Object.keys(current.magnetPostHoles.overridesByTargetId).filter((id) => {
         const match = /^grid-(0|[1-9]\d*)-(0|[1-9]\d*)$/.exec(id);
-        return match && Number(match[1]) < next.rows && Number(match[2]) < next.columns;
+        return match && Number(match[1]) < current.rows && Number(match[2]) < current.columns;
       })) }),
     spacing,
     spacingIndependent,
@@ -162,6 +170,8 @@ export function updateGridParam<K extends keyof TrayParams>(
   key: K,
   value: TrayParams[K],
 ): TrayParams {
+  if ((key === "rows" || key === "columns") && !isGridCount(value)) return params;
+
   if (key === "baseHoleStructure") {
     const nextStructure = value as TrayParams["baseHoleStructure"];
     return normalizeGridParams({

@@ -279,6 +279,30 @@ describe("param-io", () => {
     );
   });
 
+  it("旧小数行列按原循环实际槽数修正，报告外形变化并保留末槽独立孔位", () => {
+    const pattern = { diameter: 5, depth: 2, holes: [{ id: "a", offsetX: 0, offsetY: 0 }] };
+    const params = {
+      ...DEFAULT_TRAY_PARAMS, rows: 1.5, columns: 2.01,
+      magnetPostHoles: {
+        schemaVersion: 1 as const, defaultPattern: pattern,
+        overridesByTargetId: { "grid-1-2": { ...pattern, holes: [] } },
+      },
+    };
+    const file = buildParamFile("grid", params);
+    const original = JSON.stringify(file);
+    const preparation = prepareParamFileObject(file);
+    expect(preparation.status).toBe("ready");
+    if (preparation.status !== "ready") return;
+    const expected = { rows: 2, columns: 3, magnetPostHoles: params.magnetPostHoles };
+    expect(preparation.candidate.snapshot.params).toMatchObject(expected);
+    expect(preparation.candidate.report.adjustments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: "rows", previousValue: 1.5, normalizedValue: 2 }),
+      expect.objectContaining({ path: "columns", previousValue: 2.01, normalizedValue: 3 }),
+    ]));
+    expect(parseParamFileObject(file, "grid")).toMatchObject(expected);
+    expect(JSON.stringify(file)).toBe(original);
+  });
+
   it("在导入报告中列出底板孔位触发的自动增厚", () => {
     const preparation = prepareParamFileObject({
       version: 1,

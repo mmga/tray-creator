@@ -46,6 +46,12 @@ function getSerializedStlByteLength(model: ReturnType<typeof createTrayModel>) {
 }
 
 describe("tray model", () => {
+  it("直接建模时在切槽前拒绝小数行列和超限阵列", () => {
+    for (const patch of [{ rows: 1.5 }, { columns: 2.01 }, { rows: 0 }, { columns: 31 }]) {
+      expect(() => createTrayModel({ ...DEFAULT_TRAY_PARAMS, ...patch })).toThrow("网格行列");
+    }
+  });
+
   it("网格凹槽只向上留切削余量，磁吸腔上方保留 0.6 mm 顶壁", () => {
     const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1 };
     const model = createTrayModel(params);
