@@ -1093,9 +1093,7 @@ function normalizeSteppedSlotInstances(
 ) {
   const obj = params as unknown as Record<string, unknown>;
   const slots = obj.slots as Record<string, unknown>[];
-  const groupIds = new Set(
-    (obj.groups as { id: string }[]).map((group) => group.id),
-  );
+  const groupIds = new Set(params.groups.map(group => group.id));
   let normalizedSnapshotCount = 0;
   for (let index = 0; index < slots.length; index += 1) {
     const slot = slots[index];
@@ -1135,11 +1133,19 @@ function normalizeSteppedSlotInstances(
       delete slot.outerOffset;
       delete slot.profileExponent;
     }
-    if (
-      typeof slot.groupId !== "string" ||
-      !groupIds.has(slot.groupId as string)
-    ) {
-      slot.groupId = (obj.groups as { id: string }[])[0]?.id ?? "";
+    if (typeof slot.groupId !== "string" || !groupIds.has(slot.groupId)) {
+      const matches = params.groups.filter(group => slot.bottomHeight === undefined
+        ? !slot.groupId
+        : group.bottomHeight === slot.bottomHeight);
+      if (matches.length !== 1) {
+        throw new Error(`slots[${index}].groupId: 无法唯一确定所属阶梯分组，请确认分组标识和高度`);
+      }
+      recordMigration(recorder, {
+        path: `slots[${index}].groupId`, label: `第 ${index + 1} 个槽的阶梯分组`,
+        previousValue: slot.groupId, normalizedValue: matches[0].id,
+        reason: "已按唯一匹配的阶梯分组恢复槽位归属",
+      });
+      slot.groupId = matches[0].id;
     }
     delete slot.bottomHeight;
     if (JSON.stringify(slot) !== before) {

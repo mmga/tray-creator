@@ -898,6 +898,37 @@ describe("文件和草稿的槽位标识", () => {
     expect(normalizeMagnetHoleCandidate("storage-stepped", storage).trays[0].slots[0].id).toBe("old");
   });
 
+  it("混合旧高度时仅恢复唯一匹配的槽，保留已有分组及其设置", () => {
+    const groups = [8, 16].map(bottomHeight => ({
+      ...STEPPED_LAYOUT_DEFAULTS.groups[0], id: "g" + bottomHeight, bottomHeight,
+      useGroupSmoothingRadius: true, groupSmoothingRadius: 45,
+    }));
+    const slots = [
+      { ...pair[0], groupId: "g8", bottomHeight: 25 },
+      { ...pair[1], id: "b", bottomHeight: 16 },
+    ];
+    const old = { version: 1, mode: "stepped", params: { ...STEPPED_LAYOUT_DEFAULTS, groups, slots } };
+    const restored = readDraftParamArtifact(old, "stepped");
+    expect(restored.groups).toMatchObject(groups);
+    expect(restored.slots.map(slot => slot.groupId)).toEqual(["g8", "g16"]);
+    expect(restored.slots[0]).not.toHaveProperty("bottomHeight");
+    expect(old.params.slots[1]).not.toHaveProperty("groupId");
+    expect(normalizeMagnetHoleCandidate("stepped", restored)).toEqual(restored);
+  });
+
+  it("分组失联时拒绝错层及同高歧义，单一分组可补回未记录的引用", () => {
+    const group = STEPPED_LAYOUT_DEFAULTS.groups[0];
+    const groups = [group, { ...group, id: "other" }];
+    const read = (slots: unknown[], list = groups) => readDraftParamArtifact({
+      version: 2, mode: "stepped", params: { ...STEPPED_LAYOUT_DEFAULTS, groups: list, slots },
+    }, "stepped");
+    expect(() => read([{ ...pair[0], groupId: "lost" }])).toThrow("slots[0].groupId");
+    expect(() => read([{ ...pair[0], bottomHeight: group.bottomHeight }])).toThrow("slots[0].groupId");
+    expect(() => read([{ ...pair[0], bottomHeight: group.bottomHeight + 1 }])).toThrow("slots[0].groupId");
+    expect(() => read([{ ...pair[0], groupId: "lost" }], [])).toThrow("slots[0].groupId");
+    expect(read([pair[0]], [group]).slots[0].groupId).toBe(group.id);
+  });
+
   it("旧高度分组与缺失槽位标识可重复迁移，重复分组不能覆盖高度", () => {
     const slots = pair.map(({ x, y, width, height, shape, rotation }, i) =>
       ({ x, y, width, height, shape, rotation, bottomHeight: 10 + i * 10 }));

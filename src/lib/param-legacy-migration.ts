@@ -11,6 +11,7 @@
  */
 import type {
   CustomLayoutParams,
+  SlotGroup,
   SteppedLayoutParams,
 } from "@/types/custom-tray";
 import type { TrayParams } from "@/types/tray";
@@ -219,7 +220,7 @@ export function normalizeSteppedGroups(
   const rawSmoothingRadius = getRawSteppedSmoothingRadius(obj);
   const rawDisconnectDistance = getRawSteppedDisconnectDistance(obj);
   const groups = obj.groups as Record<string, unknown>[];
-  const reserved = new Set([...groups.map(group => group?.id), ...params.slots.map(slot => slot.groupId)]);
+  const reserved = new Set([...groups.map(group => group?.id), ...params.slots.map(slot => slot?.groupId)]);
   const seen = new Set<string>();
   let suffix = 1;
 
@@ -339,85 +340,53 @@ export function migrateSteppedLegacyShape(
     });
     delete obj.activeGroupId;
   }
-  let slots = obj.slots as Record<string, unknown>[];
-  const hasLegacyBottomHeight = slots.some(
-    (slot) => typeof slot.bottomHeight === "number" && !slot.groupId,
-  );
-  const hasMissingGroups =
-    !Array.isArray(obj.groups) || (obj.groups as unknown[]).length === 0;
-  const rawSmoothingRadius = getRawSteppedSmoothingRadius(obj);
-  const rawDisconnectDistance = getRawSteppedDisconnectDistance(obj);
+  const slots = obj.slots as Record<string, unknown>[];
+  if (obj.groups !== undefined && !Array.isArray(obj.groups)) {
+    throw new Error("缺少或无效的字段: groups");
+  }
 
-  if (hasLegacyBottomHeight || hasMissingGroups) {
-    const heightGroupMap = new Map<
-      number,
-      {
-        id: string;
-        name: string;
-        color: string;
-        bottomHeight: number;
-        useGroupSmoothingRadius: boolean;
-        groupSmoothingRadius: number;
-        useGroupDisconnectDistance: boolean;
-        groupDisconnectDistance: number;
-        splitPartGroupId?: string;
-      }
-    >();
-    const migratedSlots = slots.map((slot) => {
-      const bottomHeight =
-        typeof slot.bottomHeight === "number"
-          ? (slot.bottomHeight as number)
-          : 10;
-      let group = heightGroupMap.get(bottomHeight);
-      if (!group) {
-        const colorIndex = heightGroupMap.size % GROUP_COLORS.length;
-        group = {
-          id: `legacy-group-${heightGroupMap.size + 1}`,
-          name: `组 ${heightGroupMap.size + 1}`,
-          color: GROUP_COLORS[colorIndex],
-          bottomHeight,
-          ...createGroupStructureOverrides({
-            smoothingRadius: rawSmoothingRadius,
-            disconnectDistance: rawDisconnectDistance,
-          }),
-        };
-        heightGroupMap.set(bottomHeight, group);
-      }
-      return { ...slot, groupId: group.id };
+  // 只有未引入分组表的旧格式才按槽高重建，混合文件中的现有组保留原几何。
+  if (!params.groups?.length) {
+    const byHeight = new Map<number, SlotGroup>();
+    const overrides = createGroupStructureOverrides({
+      smoothingRadius: getRawSteppedSmoothingRadius(obj),
+      disconnectDistance: getRawSteppedDisconnectDistance(obj),
     });
-
-    const sortedGroups = [...heightGroupMap.values()].sort(
-      (left, right) => left.bottomHeight - right.bottomHeight,
-    );
-    if (sortedGroups.length === 0) {
-      sortedGroups.push({
-        id: "legacy-group-1",
-        name: "组 1",
-        color: GROUP_COLORS[0],
-        bottomHeight: 10,
-        ...createGroupStructureOverrides({
-          smoothingRadius: rawSmoothingRadius,
-          disconnectDistance: rawDisconnectDistance,
-        }),
-      });
+    function groupForHeight(bottomHeight: number) {
+      let group = byHeight.get(bottomHeight);
+      if (!group) {
+        const index = byHeight.size;
+        group = {
+          id: `legacy-group-${index + 1}`,
+          name: `组 ${index + 1}`,
+          color: GROUP_COLORS[index % GROUP_COLORS.length],
+          bottomHeight,
+          ...overrides,
+        };
+        byHeight.set(bottomHeight, group);
+      }
+      return group;
     }
-
-    obj.groups = sortedGroups;
-    obj.slots = migratedSlots;
-    slots = obj.slots as Record<string, unknown>[];
+    for (const [index, slot] of slots.entries()) {
+      if (!slot || typeof slot !== "object") throw new Error(`slots[${index}]: 无效的凹槽数据`);
+      if (slot.groupId && slot.bottomHeight === undefined) {
+        throw new Error(`slots[${index}].groupId: 缺少对应的阶梯分组和旧高度`);
+      }
+      const height = slot.bottomHeight === undefined ? 10 : slot.bottomHeight;
+      if (typeof height !== "number" || !Number.isFinite(height)) {
+        throw new Error(`slots[${index}].bottomHeight: 无效的阶梯高度`);
+      }
+      slot.groupId = groupForHeight(height).id;
+    }
+    if (!slots.length) groupForHeight(10);
+    params.groups = [...byHeight.values()].sort((a, b) => a.bottomHeight - b.bottomHeight);
     recordMigration(recorder, {
       path: "groups",
       label: "阶梯高度分组",
-      previousValue: hasLegacyBottomHeight
-        ? "Slot Instance bottomHeight"
-        : "缺少分组",
-      normalizedValue: `${sortedGroups.length} 个高度分组`,
+      previousValue: slots.some(slot => slot.bottomHeight !== undefined) ? "Slot Instance bottomHeight" : "缺少分组",
+      normalizedValue: `${params.groups.length} 个高度分组`,
       reason: "当前阶梯布局使用分组表达高度关系",
     });
-  }
-
-  if (!Array.isArray(obj.groups)) {
-    throw new Error("缺少或无效的字段: groups");
   }
   normalizeSteppedGroups(params, recorder);
 }
