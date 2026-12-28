@@ -238,6 +238,18 @@ describe("CAD Stepped Construction geometry", () => {
     for (const hole of graph.baseHoles) expectPartHasBaseHoleCavity(model, hole);
   });
 
+  it("带圆角的固定阶梯沿直边恰好保留 0.6 mm 磁吸孔侧壁", () => {
+    const base = createParams();
+    const plan = (x: number) => createSteppedBaseHoleConstructionPlan({
+      ...base, footprintStyle: "rectangular", traySizingMode: "fixed",
+      trayWidth: 100, trayDepth: 100, cornerRadius: 4,
+      baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "25",
+      slots: [{ ...base.slots[0], x, y: 50 }],
+    });
+    expect(plan(13.2).blocked).toBe(false);
+    expect(plan(13.199).blocked).toBe(true);
+  });
+
   it("高组磁吸腔位于连续底层时使用底层材料，跨入窄上层时仍阻断", () => {
     const base = createParams();
     const plan = (height: number) => createSteppedBaseHoleConstructionPlan({

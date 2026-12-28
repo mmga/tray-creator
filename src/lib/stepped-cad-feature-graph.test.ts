@@ -248,6 +248,20 @@ describe("stepped cad feature graph", () => {
     expect(highMax[0] - highMin[0]).toBeLessThan(200);
   });
 
+  it("矩形阶梯的圆角保留八个切点和四段足长直边", () => {
+    const layer = buildSteppedCadFootprintPlan({
+      ...createParams(), footprintStyle: "rectangular", traySizingMode: "fixed",
+      trayWidth: 200, trayDepth: 150, cornerRadius: 30,
+    }).layers[0];
+    const sides = geometries.geom2.toSides(layer.footprint);
+    const straight = sides.filter(([[x, y], [u, v]]) => Math.abs(x - u) < 1e-6 || Math.abs(y - v) < 1e-6);
+    expect(straight.map(([[x, y], [u, v]]) => Math.round(Math.hypot(x - u, y - v))).sort((a, b) => a - b))
+      .toEqual([90, 90, 140, 140]);
+    const n = RENDER_CONFIG.cornerSegments;
+    const expected = 200 * 150 - 4 * 30 ** 2 + n / 2 * 30 ** 2 * Math.sin(2 * Math.PI / n);
+    expect(measurements.measureArea(layer.footprint)).toBeCloseTo(expected, 6);
+  });
+
   it("固定尺寸使用托盘左下角坐标系且报告固定外尺寸", () => {
     const params = {
       ...createParams(),

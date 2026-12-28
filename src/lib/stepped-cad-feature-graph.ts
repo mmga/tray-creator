@@ -319,10 +319,6 @@ function calculateAxisAlignedEnvelope(
   };
 }
 
-/**
- * 构造矩形 Geom2（轴对齐，可选圆角）。
- * center 为矩形中心；rotateZ(0) 保证轴对齐。
- */
 function buildRectangleFootprint(
   bounds: { minX: number; maxX: number; minY: number; maxY: number },
   cornerRadius = 0,
@@ -333,29 +329,10 @@ function buildRectangleFootprint(
   const cy = (bounds.minY + bounds.maxY) / 2;
   const safeRadius = Math.max(0, Math.min(cornerRadius, width / 2 - 0.01, depth / 2 - 0.01));
 
-  if (safeRadius <= 0) {
-    return primitives.rectangle({ size: [width, depth], center: [cx, cy] });
-  }
-
-  // 圆角矩形：用 4 段圆弧 + 4 段直线采样构造闭合多边形
-  const segmentsPerArc = 8;
-  const points: [number, number][] = [];
-  const corners = [
-    { x: bounds.maxX - safeRadius, y: bounds.maxY - safeRadius, startAngle: 0 },
-    { x: bounds.minX + safeRadius, y: bounds.maxY - safeRadius, startAngle: Math.PI / 2 },
-    { x: bounds.minX + safeRadius, y: bounds.minY + safeRadius, startAngle: Math.PI },
-    { x: bounds.maxX - safeRadius, y: bounds.minY + safeRadius, startAngle: -Math.PI / 2 },
-  ];
-  for (const corner of corners) {
-    for (let i = 0; i < segmentsPerArc; i += 1) {
-      const angle = corner.startAngle + (Math.PI / 2) * (i / segmentsPerArc);
-      points.push([
-        corner.x + safeRadius * Math.cos(angle),
-        corner.y + safeRadius * Math.sin(angle),
-      ]);
-    }
-  }
-  return translate([0, 0], geom2.fromPoints(points));
+  return primitives.roundedRectangle({
+    center: [cx, cy], size: [width, depth],
+    roundRadius: safeRadius, segments: RENDER_CONFIG.cornerSegments,
+  });
 }
 
 /**
