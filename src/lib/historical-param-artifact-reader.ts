@@ -111,12 +111,16 @@ function isHistoricalMode(value: unknown): value is HistoricalMode {
   return typeof value === "string" && HISTORICAL_MODES.includes(value as HistoricalMode);
 }
 
-function cloneParamValue<M extends AppMode>(
-  value: Record<string, unknown>,
-): ParamsByMode[M] {
-  return (typeof structuredClone === "function"
-    ? structuredClone(value)
-    : JSON.parse(JSON.stringify(value))) as ParamsByMode[M];
+// JSON 的指数可以溢出。须在旧格式转换、补默认值和限幅之前检查原值。
+function assertFiniteParamNumbers(data: object, path: string) {
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      throw new Error(`${path}.${key}: 需要有限数字`);
+    }
+    if (value && typeof value === "object") {
+      assertFiniteParamNumbers(value, Array.isArray(data) ? `${path}[${key}]` : `${path}.${key}`);
+    }
+  }
 }
 
 function detectModesFromParamShape(data: Record<string, unknown>): AppMode[] {
@@ -266,11 +270,12 @@ function normalizeForMode<M extends AppMode>(
   migrateLegacyHoles: boolean,
 ): ParamsByMode[M] {
   try {
+    assertFiniteParamNumbers(rawParams, "params");
     const converted = applySimpleSteppedConversionIfNeeded(rawParams, mode, recorder);
     const params = applyHistoricalSteppedCapabilityDefault(converted, mode, declaredMode);
     return normalizeMagnetHoleCandidate(
       mode,
-      cloneParamValue<M>(params),
+      params as unknown as ParamsByMode[M],
       recorder,
       migrateLegacyHoles,
     );

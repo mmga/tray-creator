@@ -8,7 +8,7 @@ import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
 import historicalStepped from "@/lib/fixtures/historical-simple-stepped-base-holes.json";
-import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
+import { prepareParamFileObject, readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import {
   normalizeMagnetHoleCandidate,
   normalizeParamsForMode,
@@ -858,6 +858,17 @@ it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修
   const result = readLayout();
   expect(result?.overridesByTargetId.a.holes.map(({ id }) => id)).toEqual(["same", "a:magnet-1"]);
   expect(readLayout()).toEqual(result);
+});
+
+it("JSON 指数溢出在旧格式迁移和范围调整前按原字段拒绝", () => {
+  const overflow = JSON.parse("1e400");
+  const old = { ...historicalStepped, params: { ...historicalStepped.params, trayWidth: overflow } };
+  const grouped = { version: 2, mode: "stepped", params: { ...STEPPED_LAYOUT_DEFAULTS,
+    groups: [{ ...STEPPED_LAYOUT_DEFAULTS.groups[0], bottomHeight: -overflow }] } };
+  for (const [input, path] of [[old, "params.trayWidth"], [grouped, "params.groups[0].bottomHeight"]] as const) {
+    expect(() => prepareParamFileObject(input)).toThrow(path);
+    expect(() => readDraftParamArtifact(input, "stepped")).toThrow(path);
+  }
 });
 
 describe("损坏的槽位快照", () => {
