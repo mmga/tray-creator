@@ -99,10 +99,10 @@ export function useSteppedWorkspace({
           currentDraftId: draftActions.currentDraftId,
           hasUnsavedChanges: draftActions.hasUnsavedChanges,
           stale: model.isPreviewStale,
-          generate: modelGenerationAvailability(model.isGenerating, model.baseHoleFitBlockingReason),
-          exportWhole: modelExportAvailability(model.baseHoleFitBlockingReason),
-          exportSplit: model.baseHoleFitBlockingReason
-            ? { state: "blocked", reason: model.baseHoleFitBlockingReason }
+          generate: modelGenerationAvailability(model.isGenerating, model.blockingReason),
+          exportWhole: modelExportAvailability(model.blockingReason),
+          exportSplit: model.blockingReason
+            ? { state: "blocked", reason: model.blockingReason }
             : canExportSplit
               ? available
               : { state: "blocked", reason: persistedParams.enableSplitAssembly
@@ -171,6 +171,7 @@ export function useSteppedWorkspace({
           )
         }
         isGenerating={model.isGenerating}
+        blocked={Boolean(model.blockingReason)}
         volume={model.volume}
         contouredFootprintState={model.contouredFootprintState}
         baseHoleFitViolations={model.baseHoleFitViolations}

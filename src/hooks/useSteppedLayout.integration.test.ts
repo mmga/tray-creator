@@ -133,6 +133,45 @@ describe("useSteppedLayout", () => {
     vi.useRealTimers();
   });
 
+  it("空阶梯保留编辑能力，增加凹槽后才允许生成和导出", async () => {
+    randomIdFactoryMock.createId.mockReturnValue("slot-1");
+    const { result } = renderHook(() => useSteppedLayout());
+    expect(result.current.blockingReason).toContain("至少添加一个凹槽");
+    await act(async () => {
+      await result.current.handleGenerate();
+      await result.current.handleExportSTL();
+    });
+    expect(generateSteppedPreviewMock).not.toHaveBeenCalled();
+    expect(exportSteppedModelFilesMock).not.toHaveBeenCalled();
+
+    act(() => { result.current.addSlot(25); });
+    expect(result.current.blockingReason).toBeNull();
+    act(() => { result.current.undo(); });
+    expect(result.current.blockingReason).toContain("至少添加一个凹槽");
+  });
+
+  it("底板孔位不适配时整件和分件统一阻断", async () => {
+    const { result } = renderHook(() => useSteppedLayout());
+    act(() => result.current.setParams({
+      ...STEPPED_LAYOUT_DEFAULTS,
+      enableSplitAssembly: true,
+      baseHoleStructure: "magnet-post-hole",
+      magnetPostHoleDiameter: 15,
+      slots: [{
+        id: "small-slot", groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+        x: 30, y: 30, shape: "circle", width: 10, height: 10, rotation: 0,
+      }],
+    }));
+    expect(result.current.blockingReason).toContain("底板孔位不适配");
+    await act(async () => {
+      await result.current.handleGenerateSplitPreview();
+      await result.current.handleExportSplitParts();
+    });
+    expect(generateSteppedSplitPreviewMock).not.toHaveBeenCalled();
+    expect(exportSteppedSplitPartFilesMock).not.toHaveBeenCalled();
+    expect(toastMock).toHaveBeenCalledWith("error", expect.stringContaining("底板孔位不适配"));
+  });
+
   it("暴露现行 CAD split lifecycle", () => {
     const { result } = renderHook(() => useSteppedLayout());
 

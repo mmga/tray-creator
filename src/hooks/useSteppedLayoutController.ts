@@ -7,7 +7,7 @@ import type {
   SteppedLayoutParams,
   GroupOutlinePreview,
 } from "@/types/custom-tray";
-import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
+import { EMPTY_STEPPED_MESSAGE, STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import {
   useEditableParams,
   type EditTransactionOutcome,
@@ -117,7 +117,7 @@ export interface UseSteppedLayoutControllerReturn {
   isPreviewStale: boolean;
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHolePlan: BaseHoleConstructionPlan;
-  baseHoleFitBlockingReason: string | null;
+  blockingReason: string | null;
   bridgeWarning: BridgeWarning | null;
   optimizationProposals: SteppedOptimizationProposal[];
   isOptimizingLayout: boolean;
@@ -247,7 +247,7 @@ export function useSteppedLayoutController({
         effectiveDimensions,
       );
     },
-    validateSnapshot: () => null,
+    validateSnapshot: ({ params }) => params.slots.length === 0 ? EMPTY_STEPPED_MESSAGE : null,
     onInvalidate: () => {
       optimizationVariantRef.current = 0;
       clearOptimizationProposals();
@@ -280,16 +280,17 @@ export function useSteppedLayoutController({
     [contouredFootprintState, persistedParams],
   );
   const baseHoleFitViolations = baseHolePlan.violations;
-  const baseHoleFitBlockingReason =
+  const blockingReason =
+    (persistedParams.slots.length === 0 ? EMPTY_STEPPED_MESSAGE : null) ??
     (contouredFootprintState.status === "failed"
       ? contouredFootprintState.error.message
       : null) ??
     getBaseHoleFitBlockingReason(baseHoleFitViolations);
 
   const handleGenerate = useCallback(() => {
-    if (baseHoleFitBlockingReason) return Promise.resolve();
+    if (blockingReason) return Promise.resolve();
     return generatePreview();
-  }, [baseHoleFitBlockingReason, generatePreview]);
+  }, [blockingReason, generatePreview]);
 
   const applyMagnetPostHoles = useCallback((session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => {
     if (!isCurrentMagnetHoleEditSession(session, { epoch: sessionEpoch, revision: transactionRevision })) {
@@ -304,9 +305,9 @@ export function useSteppedLayoutController({
   }, [applyChange, paramsRef, sessionEpoch, transactionRevision]);
 
   const handleExportSTL = useCallback(() => {
-    if (baseHoleFitBlockingReason) return Promise.resolve();
+    if (blockingReason) return Promise.resolve();
     return exportSTL();
-  }, [baseHoleFitBlockingReason, exportSTL]);
+  }, [blockingReason, exportSTL]);
 
   const effectiveDimensions = useMemo(
     () => calculateSteppedEffectiveDimensions(persistedParams, contouredFootprintState),
@@ -605,7 +606,7 @@ export function useSteppedLayoutController({
     baseHolePlan,
     magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
     applyMagnetPostHoles,
-    baseHoleFitBlockingReason,
+    blockingReason,
     bridgeWarning,
     optimizationProposals,
     isOptimizingLayout,

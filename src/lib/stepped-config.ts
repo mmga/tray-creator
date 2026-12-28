@@ -12,6 +12,7 @@ export { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
  * 保持两种视图颜色一致并排除红色（红色保留给 2D 画布的碰撞/越界警示）。
  */
 export const GROUP_COLORS = VIEW_PALETTE;
+export const EMPTY_STEPPED_MESSAGE = "请至少添加一个凹槽后再锻造";
 
 const STEPPED_DEFAULT_GROUP_ID = "stepped-default-group";
 const STEPPED_DEFAULT_SMOOTHING_RADIUS = 60;

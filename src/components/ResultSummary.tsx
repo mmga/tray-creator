@@ -8,13 +8,14 @@ interface ResultSummaryProps {
   dimensions: [number, number, number];
   oversized?: boolean;
   generating?: boolean;
+  blocked?: boolean;
   stale?: boolean;
   details?: ReactNode;
 }
 
-export function ResultSummary({ itemLabel, dimensions, oversized = false, generating = false, stale = false, details }: ResultSummaryProps) {
+export function ResultSummary({ itemLabel, dimensions, oversized = false, blocked = false, generating = false, stale = false, details }: ResultSummaryProps) {
   const [open, setOpen] = useState(false);
-  const status = oversized ? "超出常规尺寸" : generating ? "正在锻造" : stale ? "预览待更新" : "可锻造";
+  const status = oversized ? "超出常规尺寸" : blocked ? "暂不可锻造" : generating ? "正在锻造" : stale ? "预览待更新" : "可锻造";
   return (
     <div className={`rounded-sm border bg-[#16140f] ${oversized ? "border-[#8b1a1a]" : stale ? "border-[#5a4a2a]" : "border-[#2e2a24]"}`}>
       <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-2 px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60">

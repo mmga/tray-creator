@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,11 +24,6 @@ import type {
   SteppedContinuousEditIntent,
   SteppedEditIntent,
 } from "@/lib/stepped-edit-intent";
-import {
-  getBaseHoleFitBlockingReason,
-} from "@/lib/base-hole-construction-plan";
-import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
-import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
@@ -38,8 +32,7 @@ interface UseSteppedCadSplitOrchestrationOptions {
   params: SteppedLayoutParams;
   contouredFootprintState?: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
   transactionRevision?: number;
-  /** 生产调用方传入 Mode Hook 的权威 Plan；缺失仅用于隔离测试兼容。 */
-  baseHolePlan?: BaseHoleConstructionPlan;
+  blockingReason: string | null;
   edit: (intent: SteppedEditIntent) => unknown;
   previewEdit: (intent: SteppedContinuousEditIntent) => unknown;
   generateSplitPreview: (
@@ -92,7 +85,7 @@ export function useSteppedCadSplitOrchestration(
     params,
     contouredFootprintState = { status: "inactive" },
     transactionRevision = 0,
-    baseHolePlan: authoritativeBaseHolePlan,
+    blockingReason,
     edit,
     previewEdit,
     generateSplitPreview,
@@ -109,15 +102,6 @@ export function useSteppedCadSplitOrchestration(
   >(null);
   const [isGeneratingSplitPreview, setIsGeneratingSplitPreview] =
     useState(false);
-  const baseHolePlan = useMemo(
-    () => authoritativeBaseHolePlan ?? createSteppedBaseHoleConstructionPlan(params, {
-      contouredState: contouredFootprintState,
-    }),
-    [authoritativeBaseHolePlan, contouredFootprintState, params],
-  );
-  const baseHoleFitBlockingReason = getBaseHoleFitBlockingReason(
-    baseHolePlan.violations,
-  );
   const updateSplitParam = useCallback(<K extends SteppedSplitParamKey>(
     key: K,
     value: SteppedLayoutParams[K],
@@ -190,13 +174,6 @@ export function useSteppedCadSplitOrchestration(
     }
 
     const currentParams = params;
-    const generationRevision = transactionRevision;
-    const requestId = splitPreviewRequestRef.current + 1;
-    splitPreviewRequestRef.current = requestId;
-    const blockingReason =
-      (contouredFootprintState.status === "failed"
-        ? contouredFootprintState.error.message
-        : null) ?? baseHoleFitBlockingReason;
     if (blockingReason) {
       toast("error", blockingReason);
       return;
@@ -206,6 +183,8 @@ export function useSteppedCadSplitOrchestration(
       return;
     }
 
+    const generationRevision = transactionRevision;
+    const requestId = ++splitPreviewRequestRef.current;
     setIsGeneratingSplitPreview(true);
     try {
       const parts = await generateSplitPreview(
@@ -233,8 +212,7 @@ export function useSteppedCadSplitOrchestration(
       }
     }
   }, [
-    contouredFootprintState,
-    baseHoleFitBlockingReason,
+    blockingReason,
     generateSplitPreview,
     params,
     replaceSplitPreviewParts,
@@ -254,10 +232,6 @@ export function useSteppedCadSplitOrchestration(
     }
 
     const currentParams = params;
-    const blockingReason =
-      (contouredFootprintState.status === "failed"
-        ? contouredFootprintState.error.message
-        : null) ?? baseHoleFitBlockingReason;
     if (blockingReason) {
       toast("error", blockingReason);
       return;
@@ -284,7 +258,7 @@ export function useSteppedCadSplitOrchestration(
       );
     }
   }, [
-    baseHoleFitBlockingReason,
+    blockingReason,
     contouredFootprintState,
     exportSplitParts,
     params,

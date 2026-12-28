@@ -28,12 +28,12 @@ import type {
 } from "@/lib/stepped-cad-split-partition-plan";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
-import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
+import { EMPTY_STEPPED_MESSAGE, MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
 
 const { intersect } = booleans;
 const { extrudeLinear } = extrusions;
 const { measureBoundingBox, measureVolume } = measurements;
-const { circle, ellipse } = primitives;
+const { circle } = primitives;
 const { translate } = transforms;
 const FEATURE_EPSILON = 0.02;
 const INTERFACE_FOOTPRINT_SEGMENTS = 24;
@@ -45,19 +45,12 @@ const LOCATOR_MAX_COUNT = 6;
 const LOCATOR_MIN_SPACING = 14;
 const MIN_VALID_VOLUME = 0.001;
 
-function createEmptyGeom() {
-  return extrudeLinear(
-    { height: 0.1 },
-    ellipse({ radius: [1, 1], segments: 4 }),
-  );
-}
-
 export function realizeSteppedCadWhole(
   graph: SteppedCadFeatureGraph,
   params: Readonly<SteppedLayoutParams>,
 ): Geom3 {
   if (graph.groups.length === 0) {
-    return createEmptyGeom();
+    throw new Error(EMPTY_STEPPED_MESSAGE);
   }
   // 贴合轮廓按当前高度仍有材料的分组求并集，矩形最低层则来自整板。
   const layers = params.footprintStyle === "rectangular"

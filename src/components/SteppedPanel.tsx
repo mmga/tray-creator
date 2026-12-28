@@ -118,6 +118,7 @@ interface SteppedPanelSharedProps {
         ellipseConfig?: EllipseSlotInstanceConfig,
     ) => void;
     isGenerating: boolean;
+    blocked?: boolean;
     volume: number;
     contouredFootprintState?: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
     baseHoleFitViolations?: readonly BaseHoleFitViolation[];
@@ -381,6 +382,7 @@ function SteppedPanelBody({
     setParams,
     onAddSlot,
     isGenerating,
+    blocked,
     volume,
     baseHoleFitViolations = [],
     baseHolePlan: authoritativeBaseHolePlan,
@@ -560,7 +562,7 @@ function SteppedPanelBody({
 
     return (
         <PanelShell
-            summary={<TrayResultSummary result={result} />}
+            summary={<TrayResultSummary result={result} blocked={blocked} />}
             actions={actions}
             sidebar={{ mode: "stepped", sections, issue, sessionKey: sessionEpoch }}
         >

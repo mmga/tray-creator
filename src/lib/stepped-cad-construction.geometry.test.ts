@@ -165,6 +165,12 @@ function expectPartHasBaseHoleCavity(
 }
 
 describe("CAD Stepped Construction geometry", () => {
+  it.each(["contoured", "rectangular"] as const)("无槽的 %s 阶梯不能导出占位实体", footprintStyle => {
+    const params = { ...createParams(), footprintStyle, slots: [] };
+    expect(() => createSteppedCadTrayModel(params)).toThrow("至少添加一个凹槽");
+    expect(createSteppedCadSplitParts(params)).toEqual([]);
+  });
+
   it("builds a non-empty main tray", () => {
     const geometry = createSteppedCadTrayModel(createParams());
     expect(measureVolume(geometry)).toBeGreaterThan(0);

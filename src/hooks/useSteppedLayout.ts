@@ -37,7 +37,7 @@ export type SteppedWorkspaceModel = Pick<
   | "isPreviewStale"
   | "baseHolePlan"
   | "baseHoleFitViolations"
-  | "baseHoleFitBlockingReason"
+  | "blockingReason"
   | "contouredFootprintState"
   | "bridgeWarning"
   | "optimizationProposals"
@@ -111,7 +111,7 @@ export function useSteppedLayout(): UseSteppedLayoutReturn {
     params: steppedModel.persistedParams,
     contouredFootprintState: steppedModel.contouredFootprintState,
     transactionRevision: steppedModel.transactionRevision,
-    baseHolePlan: steppedModel.baseHolePlan,
+    blockingReason: steppedModel.blockingReason,
     edit: steppedModel.edit,
     previewEdit: steppedModel.previewEdit,
     generateSplitPreview: generateSteppedSplitPreview,

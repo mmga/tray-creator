@@ -40,7 +40,7 @@ import { useSteppedCadSplitOrchestration } from "@/hooks/useSteppedCadSplitOrche
 
 const editMock = vi.fn();
 const previewEditMock = vi.fn();
-const editPorts = { edit: editMock, previewEdit: previewEditMock };
+const editPorts = { edit: editMock, previewEdit: previewEditMock, blockingReason: null };
 
 function createParams(): SteppedLayoutParams {
   return {
@@ -310,28 +310,12 @@ describe("useSteppedCadSplitOrchestration", () => {
     );
   });
 
-  it("底板孔位不适配时阻断拆件预览和导出", async () => {
-    const params: SteppedLayoutParams = {
-      ...createParams(),
-      baseHoleStructure: "magnet-post-hole",
-      magnetPostHoleDiameter: 15,
-      slots: [{
-        id: "small-slot",
-        groupId: "group-1",
-        x: 30,
-        y: 30,
-        shape: "circle",
-        width: 10,
-        height: 10,
-        slotWidth: 10.4,
-        slotHeight: 10.4,
-        rotation: 0,
-      }],
-    };
+  it("整件受阻时同步阻断拆件预览和导出", async () => {
     const { result } = renderHook(() =>
       useSteppedCadSplitOrchestration({
         ...editPorts,
-        params,
+        params: createParams(),
+        blockingReason: "底板孔位不适配",
         generateSplitPreview: generateSplitPreviewMock,
         exportSplitParts: exportSplitPartsMock,
       }),

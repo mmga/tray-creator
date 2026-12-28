@@ -8,6 +8,7 @@ import type {
 
 interface TrayResultSummaryProps {
   result: TrayResultProjection;
+  blocked?: boolean;
 }
 
 function ResultMetric({ label, value }: { label: string; value: string }) {
@@ -120,7 +121,7 @@ function modeSpecificMetrics(result: TrayResultProjection) {
   }
 }
 
-export function TrayResultSummary({ result }: TrayResultSummaryProps) {
+export function TrayResultSummary({ result, blocked }: TrayResultSummaryProps) {
   const { dimensions } = result;
   const weight =
     result.weight.status === "available"
@@ -196,6 +197,7 @@ export function TrayResultSummary({ result }: TrayResultSummaryProps) {
       dimensions={[dimensions.width, dimensions.depth, dimensions.height]}
       oversized={result.buildLimit.oversized}
       generating={result.generating}
+      blocked={blocked}
       stale={result.stale}
       details={details}
     />
