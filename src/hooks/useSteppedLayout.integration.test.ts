@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { browserDownloadPort } from "@/lib/download-port";
+import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
 import type {
   GroupOutlinePreview,
 } from "@/types/custom-tray";
@@ -28,6 +29,7 @@ const {
   toastMock: vi.fn(),
   trayWorkerServiceMock: {
     generateStepped: vi.fn(),
+    optimizeStepped: vi.fn(),
     exportSTL: vi.fn(),
     generateSteppedOutlinePreview: vi.fn(),
   },
@@ -101,6 +103,8 @@ describe("useSteppedLayout", () => {
     buildSteppedBridgeWarningMock.mockReset();
     toastMock.mockReset();
     trayWorkerServiceMock.generateStepped.mockReset();
+    trayWorkerServiceMock.optimizeStepped.mockReset().mockImplementation(async (params, variantIndex) =>
+      generateSteppedOptimizationProposals(params, { variantIndex }));
     trayWorkerServiceMock.exportSTL.mockReset();
     trayWorkerServiceMock.generateSteppedOutlinePreview.mockReset();
     randomIdFactoryMock.createId.mockReset();
@@ -394,6 +398,32 @@ describe("useSteppedLayout", () => {
     act(() => result.current.undo());
     expect(result.current.params.slots[1].x).toBe(175);
     expect(result.current.effectiveDimensions).toEqual(original);
+  });
+
+  it("延迟的排布结果和异常不能覆盖新请求或已替换的设计", async () => {
+    const stale = createDeferred<unknown[]>();
+    const pending = createDeferred<unknown[]>();
+    const { result } = renderHook(() => useSteppedLayout());
+    trayWorkerServiceMock.optimizeStepped
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(pending.promise);
+    act(() => {
+      result.current.generateOptimizationProposals();
+      result.current.generateOptimizationProposals();
+    });
+    expect(trayWorkerServiceMock.optimizeStepped).toHaveBeenLastCalledWith(result.current.persistedParams, 1);
+    await act(async () => stale.resolve([{ id: "old" }]));
+    expect(result.current.isOptimizingLayout).toBe(true);
+    expect(result.current.optimizationProposals).toEqual([]);
+    act(() => result.current.setParams({ ...STEPPED_LAYOUT_DEFAULTS, spacing: 8 }));
+    await act(async () => pending.reject(new Error("旧设计计算失败")));
+    expect(result.current.isOptimizingLayout).toBe(false);
+    expect(toastMock).not.toHaveBeenCalled();
+    trayWorkerServiceMock.optimizeStepped.mockRejectedValueOnce(new Error("无效轮廓"));
+    await act(async () => { result.current.generateOptimizationProposals(); });
+    expect(toastMock).toHaveBeenCalledWith("error", "排布建议生成失败：无效轮廓");
+    expect(result.current.isOptimizingLayout).toBe(false);
+    expect(result.current.params.spacing).toBe(8);
   });
 
   it("generates optimization proposals, applies them, and clears stale results", async () => {

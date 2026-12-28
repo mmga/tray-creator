@@ -53,6 +53,16 @@ describe("worker service", () => {
     vi.stubGlobal("Worker", FakeWorker as unknown as typeof Worker);
   });
 
+  it("将排布轮次交给建模线程并按请求编号接收建议", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const worker = FakeWorker.instances[0];
+    const promise = trayWorkerService!.optimizeStepped(STEPPED_LAYOUT_DEFAULTS, 2);
+    const [request] = worker.postMessage.mock.calls[0];
+    expect(request).toMatchObject({ type: "OPTIMIZE_STEPPED", params: STEPPED_LAYOUT_DEFAULTS, variantIndex: 2 });
+    worker.emit({ type: "STEPPED_OPTIMIZATION_SUCCESS", requestId: request.requestId, proposals: [] });
+    await expect(promise).resolves.toEqual([]);
+  });
+
   it("posts generation requests and resolves successful responses", async () => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const service = trayWorkerService;

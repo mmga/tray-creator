@@ -280,6 +280,18 @@ class TrayWorkerService {
     );
   }
 
+  public optimizeStepped(params: SteppedLayoutParams, variantIndex: number) {
+    return this.request(
+      (requestId) => ({ type: "OPTIMIZE_STEPPED", requestId, params, variantIndex }),
+      (data) => {
+        if (data.type !== "STEPPED_OPTIMIZATION_SUCCESS") {
+          throw new Error(`排布请求收到意外响应：${data.type}`);
+        }
+        return data.proposals;
+      },
+    );
+  }
+
   public async generateStepped(
     params: SteppedLayoutParams,
   ): Promise<{ geometry: Geom3; volume: number }> {

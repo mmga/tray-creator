@@ -107,6 +107,25 @@ describe("tray worker", () => {
     vi.clearAllMocks();
   });
 
+  it("在建模线程内生成可传回界面的真实阶梯排布建议", async () => {
+    const workerSelf = await loadWorkerModule();
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular",
+      slots: [40, 150].map(x => ({
+        id: String(x), x, y: 80, width: 25, height: 25, rotation: 0, shape: "circle",
+        groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+      })),
+    };
+    await workerSelf.onmessage?.({
+      data: { type: "OPTIMIZE_STEPPED", requestId: "layout", params, variantIndex: 1 },
+    } as MessageEvent);
+    const message = structuredClone(workerSelf.postMessage.mock.calls[0][0]);
+    expect(message).toMatchObject({ type: "STEPPED_OPTIMIZATION_SUCCESS", requestId: "layout" });
+    expect(message.proposals[0].params.slots).toHaveLength(2);
+    expect(message.proposals[0].metrics.width).toBeLessThan(110);
+    expect(params.slots.map(slot => slot.x)).toEqual([40, 150]);
+  });
+
   it("posts generation success for grid requests", async () => {
     const workerSelf = await loadWorkerModule();
     const geometry = { id: "grid-geom" };

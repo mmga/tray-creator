@@ -6,6 +6,7 @@ import {
   createSteppedCadTrayModel,
 } from "../stepped-cad-construction";
 import { buildSteppedOutlinePreview } from "../stepped-outline-preview";
+import { generateSteppedOptimizationProposals, type SteppedOptimizationProposal } from "../stepped-global-optimize";
 import { createStorageSteppedPartModel } from "../storage-stepped-model";
 import { measureVolume } from "@jscad/modeling/src/measurements";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -100,6 +101,12 @@ export type WorkerRequest =
       params: BaseConverterParams;
     }
   | {
+      type: "OPTIMIZE_STEPPED";
+      requestId: string;
+      params: SteppedLayoutParams;
+      variantIndex: number;
+    }
+  | {
       type: "GENERATE_STEPPED";
       requestId: string;
       params: SteppedLayoutParams;
@@ -162,6 +169,11 @@ export type WorkerResponse =
       lid: Geom3;
       bodyVolume: number;
       lidVolume: number;
+    }
+  | {
+      type: "STEPPED_OPTIMIZATION_SUCCESS";
+      requestId: string;
+      proposals: SteppedOptimizationProposal[];
     }
   | {
       type: "STEPPED_OUTLINE_PREVIEW_SUCCESS";
@@ -326,6 +338,9 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         geometry,
         volumeInfo: volume,
       });
+    } else if (req.type === "OPTIMIZE_STEPPED") {
+      const proposals = generateSteppedOptimizationProposals(req.params, { variantIndex: req.variantIndex });
+      self.postMessage({ type: "STEPPED_OPTIMIZATION_SUCCESS", requestId, proposals } satisfies WorkerResponse);
     } else if (req.type === "GENERATE_STEPPED") {
       const contouredState = buildSteppedContouredState(req.params);
       const geometry = createSteppedCadTrayModel(req.params, contouredState);

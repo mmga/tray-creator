@@ -35,10 +35,9 @@ import type {
   SteppedWorkerPort,
 } from "@/lib/model-ports";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
-import {
-  generateSteppedOptimizationProposals,
-  type SteppedOptimizationProposal,
-} from "@/lib/stepped-global-optimize";
+import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize";
+import { useRequestSequence } from "@/hooks/useRequestSequence";
+import { useToast } from "@/hooks/useToast";
 import type { SteppedPreviewResult } from "@/lib/stepped-model-service";
 import {
   captureModeParamSnapshot,
@@ -170,24 +169,15 @@ export function useSteppedLayoutController({
     ContouredFootprintState<ConstructedSteppedContouredFootprints>
   >({ status: "inactive" });
 
-  const optimizationRequestIdRef = useRef(0);
+  const { toast } = useToast();
+  const { nextSeq, isStale } = useRequestSequence();
   const optimizationVariantRef = useRef(0);
-  const optimizationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-  const cancelPendingOptimization = useCallback(() => {
-    optimizationRequestIdRef.current += 1;
-    if (optimizationTimeoutRef.current !== null) {
-      clearTimeout(optimizationTimeoutRef.current);
-      optimizationTimeoutRef.current = null;
-    }
-  }, []);
 
   const clearOptimizationProposals = useCallback(() => {
-    cancelPendingOptimization();
+    nextSeq();
     setOptimizationProposals([]);
     setIsOptimizingLayout(false);
-  }, [cancelPendingOptimization]);
+  }, [nextSeq]);
 
   const normalizeParams = useCallback(
     (nextParams: SteppedLayoutParams) => {
@@ -198,9 +188,9 @@ export function useSteppedLayoutController({
 
   useEffect(
     () => () => {
-      cancelPendingOptimization();
+      nextSeq();
     },
-    [cancelPendingOptimization],
+    [nextSeq],
   );
 
   const {
@@ -529,32 +519,22 @@ export function useSteppedLayoutController({
     return buildSteppedBridgeWarning(params);
   }, [params]);
 
-  const generateOptimizationProposalsForCurrentParams = useCallback(() => {
-    cancelPendingOptimization();
+  const generateOptimizationProposalsForCurrentParams = useCallback(async () => {
+    const requestId = nextSeq();
     setIsOptimizingLayout(true);
     setOptimizationProposals([]);
-    const variantIndex = optimizationVariantRef.current;
-    optimizationVariantRef.current += 1;
-    const requestId = optimizationRequestIdRef.current + 1;
-    optimizationRequestIdRef.current = requestId;
-    optimizationTimeoutRef.current = setTimeout(() => {
-      optimizationTimeoutRef.current = null;
-      try {
-        const proposals = generateSteppedOptimizationProposals(
-          paramsRef.current,
-          { variantIndex },
-        );
-        if (optimizationRequestIdRef.current !== requestId) {
-          return;
-        }
-        setOptimizationProposals(proposals);
-      } finally {
-        if (optimizationRequestIdRef.current === requestId) {
-          setIsOptimizingLayout(false);
-        }
+    try {
+      if (!trayWorkerService) throw new Error("当前环境无法使用后台建模服务");
+      const proposals = await trayWorkerService.optimizeStepped(paramsRef.current, optimizationVariantRef.current++);
+      if (!isStale(requestId)) setOptimizationProposals(proposals);
+    } catch (error) {
+      if (!isStale(requestId)) {
+        toast("error", `排布建议生成失败：${error instanceof Error ? error.message : "未知错误"}`);
       }
-    }, 0);
-  }, [cancelPendingOptimization, paramsRef]);
+    } finally {
+      if (!isStale(requestId)) setIsOptimizingLayout(false);
+    }
+  }, [isStale, nextSeq, paramsRef, toast]);
 
   const applyOptimizationProposal = useCallback(
     (proposalId: SteppedOptimizationProposal["id"]) => {
