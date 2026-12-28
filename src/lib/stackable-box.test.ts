@@ -140,6 +140,8 @@ describe("stackable-box required outer size", () => {
   it("rounds up to 0.1 mm and applies both insets", () => {
     expect(roundBoxDimensionUp(12.31)).toBe(12.4);
     expect(roundBoxDimensionUp(12.3)).toBe(12.3);
+    expect(roundBoxDimensionUp(12.300000000000002)).toBe(12.3);
+    expect(roundBoxDimensionUp(12.301)).toBe(12.4);
 
     const required = calculateBoxRequiredOuterSize(50, 50, enabledBox());
     expect(required).toEqual({ outerWidth: 66, outerDepth: 66 });

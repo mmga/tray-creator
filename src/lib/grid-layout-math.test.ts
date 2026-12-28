@@ -3,6 +3,7 @@ import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import {
   calculateGridBoxRequiredOuterSize,
   getGridBoxContentSize,
+  isGridSlotWithinBox,
   validateGridBox,
 } from "@/lib/grid-layout-math";
 
@@ -21,6 +22,19 @@ function boxParams() {
 }
 
 describe("grid box layout math", () => {
+  it("三列 25.6 mm 槽位自动适配后与盒口相切，缩小 0.001 mm 才越界", () => {
+    const params = { ...boxParams(), holeDiameter: 25, slotDiameter: 25.6 };
+    const box = { ...params.stackableBox, ...calculateGridBoxRequiredOuterSize(params) };
+    expect(box.outerWidth).toBe(102.8);
+    const fitted = { ...params, stackableBox: box };
+    expect(validateGridBox(fitted).valid).toBe(true);
+    expect(isGridSlotWithinBox(fitted, 1, 2)).toBe(true);
+    const narrow = { ...params, stackableBox: { ...box, outerWidth: 102.799 } };
+    expect(validateGridBox(narrow).valid).toBe(false);
+    expect(isGridSlotWithinBox(narrow, 1, 1)).toBe(true);
+    expect(isGridSlotWithinBox(narrow, 1, 2)).toBe(false);
+  });
+
   it("computes content size from final slot extents and pitch", () => {
     const params = boxParams();
     const { contentWidth, contentDepth } = getGridBoxContentSize(params);

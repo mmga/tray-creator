@@ -37,6 +37,9 @@ export const STACKABLE_BOX_SPECS = {
 /** 任一轴超过该尺寸仅警告，不阻断 (mm) */
 export const STACKABLE_BOX_MAX_BUILD_SIZE = 260;
 
+/** 只吸收毫米坐标运算的浮点尾差，不能用作装配间隙。 */
+export const BOX_EPSILON = 1e-6;
+
 /** 盒底从最低承重平面连续外扩到完整外轮廓的斜面总高度 (mm)。 */
 export function calculateBottomSeatSlopeHeight(
   params: Pick<StackableBoxParams, "xyFitClearance">,
@@ -253,10 +256,9 @@ export function calculateBoxHeightProjection(
   };
 }
 
-/** 向上取整到 0.1 mm 精度；先规整到 0.01 以消除浮点误差。 */
+/** 直接向上取整到 0.1 mm，避免旋转轮廓先四舍五入后欠尺寸。 */
 export function roundBoxDimensionUp(value: number): number {
-  const toHundredth = Math.round(value * 100) / 100;
-  return Math.ceil(toHundredth * 10) / 10;
+  return Math.ceil((value - BOX_EPSILON) * 10) / 10;
 }
 
 /** 由内容外接范围 + 两侧可用内缩计算所需外部尺寸（向上取 0.1 mm）。 */
@@ -267,8 +269,8 @@ export function calculateBoxRequiredOuterSize(
 ) {
   const { usableInset } = calculateBoxUsableOpening(params);
   return {
-    outerWidth: roundBoxDimensionUp(contentWidth + 2 * usableInset),
-    outerDepth: roundBoxDimensionUp(contentDepth + 2 * usableInset),
+    outerWidth: Math.max(STACKABLE_BOX_LIMITS.outerWidth.min, roundBoxDimensionUp(contentWidth + 2 * usableInset)),
+    outerDepth: Math.max(STACKABLE_BOX_LIMITS.outerDepth.min, roundBoxDimensionUp(contentDepth + 2 * usableInset)),
   };
 }
 
@@ -288,10 +290,10 @@ export function isPointWithinRoundedRectangle(
   area: RoundedRectangleArea,
 ): boolean {
   if (
-    x < area.x ||
-    x > area.x + area.width ||
-    y < area.y ||
-    y > area.y + area.depth
+    x < area.x - BOX_EPSILON ||
+    x > area.x + area.width + BOX_EPSILON ||
+    y < area.y - BOX_EPSILON ||
+    y > area.y + area.depth + BOX_EPSILON
   ) {
     return false;
   }
@@ -308,7 +310,7 @@ export function isPointWithinRoundedRectangle(
     Math.max(y, area.y + area.cornerRadius),
     area.y + area.depth - area.cornerRadius,
   );
-  return Math.hypot(x - centerX, y - centerY) <= area.cornerRadius + 1e-6;
+  return Math.hypot(x - centerX, y - centerY) <= area.cornerRadius + BOX_EPSILON;
 }
 
 export function isPolygonWithinRoundedRectangle(

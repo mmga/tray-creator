@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
+import { validateCustomBox } from "@/lib/custom-layout-math";
 import type { IdFactory } from "@/lib/model-ports";
 import {
   addCustomSlot,
@@ -363,6 +364,17 @@ describe("custom layout actions", () => {
     expect(expanded.stackableBox?.outerDepth).toBeCloseTo(36.4, 5);
     // 整组居中：原槽位中心 (40, 30) 平移到新盒中心 (18.2, 18.2)。
     expect(expanded.slots[0]).toMatchObject({ x: 18.2, y: 18.2 });
+  });
+
+  it.each([[20, 36.4], [10, 30]])("离原点较远的 %s mm 圆槽按最终盒体居中且不误报越界", (width, outerWidth) => {
+    const expanded = expandCustomBoxToFit({
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      stackableBox: { ...CUSTOM_LAYOUT_DEFAULTS.stackableBox!, enabled: true },
+      slots: [{ id: "a", x: 130.001, y: 130.001, shape: "circle", width, height: width, rotation: 0 }],
+    });
+    expect(expanded.stackableBox?.outerWidth).toBe(outerWidth);
+    expect(expanded.slots[0].x).toBeCloseTo(outerWidth / 2, 8);
+    expect(validateCustomBox(expanded).valid).toBe(true);
   });
 
   it("leaves an empty custom box unchanged", () => {
