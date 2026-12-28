@@ -45,4 +45,14 @@ STL 用于切片打印。STEP 将网格和自定义模式的参数快照交给�
 `pnpm test:step` 覆盖 STEP 能力、快照、实体构造及分件；底部镂空圆槽、非对称双孔旋转椭圆、零磁铁和堆叠盒体均与 JSCAD 体积对照。正交分件往返、曲面边界、断连零件和封闭磁吸腔有定向用例，见 [分件测试](../src/lib/step/step-split.test.ts)。[STEP 探索实验](../experiments/step-export/README.md)保留可复现的四组样本与 FreeCAD 检查脚本。
 
 - 默认网格、10 × 10 网格、圆椭混合与旋转椭圆已从静态生产页面下载，在 FreeCAD 1.1.4 导入并切削，见[独立模型验收](layout-and-drafts-improvements.md#独立模型验收)。大网格的体积读数可能受面顺序影响。其他 CAD 的兼容性、远程静态部署冷加载和连续复杂导出的内存占用仍需按目标环境单独验收。
+
+### 在 FreeCAD 中对照导出文件
+
+把同一参数快照、同一零件的 `.step` 和 `.stl` 放在独立目录中，扩展名前的文件名须一致。使用能导入 `FreeCAD`、`Part`、`Mesh` 的随包 Python，在仓库根目录运行以下命令。仅验收 STEP 时去掉 `--paired-stl`。
+
+```powershell
+& 'C:\Program Files\FreeCAD 1.1\bin\python.exe' -X utf8 experiments/step-export/verify-freecad.py ./tmp/paired --paired-stl
+```
+
+脚本回读 STEP 并切去底部 0.1 mm。配对模式还检查缺件、多余文件、网格闭合、非流形、面方向与自交报警。比较六个包围盒坐标可发现整体偏移，按有向三角面稳定累加体积可保留封闭内腔。坐标差超过 0.003 mm 或相对体积差超过 0.2% 时返回非零状态。两项阈值只用于样本回归，曲面离散差异和自交报警需要复核，实际孔位、壁厚与装配仍需单独验证。
 - 光滑超椭圆和随形闭合样条是后续研究。拟合需量化轮廓偏差、接缝连续性、外扩方向和布尔稳定性。
