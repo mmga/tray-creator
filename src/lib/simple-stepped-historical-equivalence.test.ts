@@ -5,6 +5,7 @@ import baseHolesArtifact from "@/lib/fixtures/historical-simple-stepped-base-hol
 import { ParamArtifactReadError, prepareParamFileObject, readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import { createSteppedCadTrayModel } from "@/lib/stepped-cad-construction";
 import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
+import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 
 const { measureBoundingBox, measureVolume } = measurements;
@@ -39,6 +40,19 @@ describe("历史 simple-stepped 模型等价性", () => {
     expect(() => prepareParamFileObject(input)).toThrow(ParamArtifactReadError);
     expect(() => readDraftParamArtifact(input, "stepped")).toThrow(/rows\[1\].id|slots\[4\].rowId/);
   });
+
+  it.each([{ width: undefined }, { depth: -1 }, { centerX: null }, { centerY: "12" }])(
+    "行带快照损坏时不以当前槽位包络替代承托面 %j", patch => {
+      const params = readDraftParamArtifact(mixedRowsArtifact, "stepped");
+      Object.assign(params.groups[1].legacyRectangularFootprint!, patch);
+      const file = { version: 2, mode: "stepped", params };
+      const path = "groups[1].legacyRectangularFootprint." + Object.keys(patch)[0];
+      expect(() => prepareParamFileObject(file)).toThrow(path);
+      expect(() => readDraftParamArtifact(file, "stepped")).toThrow(path);
+      expect(() => buildSteppedCadFeatureGraph(params)).toThrow(path);
+      expect(() => generateSteppedOptimizationProposals(params)).toThrow(path);
+    },
+  );
 
   it.each(historicalArtifacts)("%s：转换后关键几何满足旧后端黄金值", (_, artifact, expectedDimensions, expectedVolume) => {
     const preparation = prepareParamFileObject(structuredClone(artifact), {

@@ -12,6 +12,7 @@ import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import { getConnectivityRadius } from "@/lib/stepped-connectivity";
+import { assertLegacyRectangularFootprint } from "@/lib/stepped-group-params";
 import type { ContouredFootprintBounds } from "@/lib/contoured-footprint";
 import {
   getSteppedColumnHeights,
@@ -342,21 +343,11 @@ function buildRectangleFootprint(
 function buildRectangularGroupFootprint(
   ownSlotData: NormalizedSlotData[],
   boundarySpacing: number,
-  legacyFootprint?: SteppedLayoutParams["groups"][number]["legacyRectangularFootprint"],
-  trayWidth?: number,
-  trayDepth?: number,
+  legacyFootprint: SteppedLayoutParams["groups"][number]["legacyRectangularFootprint"],
+  trayWidth: number,
+  trayDepth: number,
 ): Geom2 | null {
-  if (
-    legacyFootprint &&
-    Number.isFinite(legacyFootprint.centerX) &&
-    Number.isFinite(legacyFootprint.centerY) &&
-    Number.isFinite(legacyFootprint.width) &&
-    Number.isFinite(legacyFootprint.depth) &&
-    legacyFootprint.width > 0 &&
-    legacyFootprint.depth > 0 &&
-    typeof trayWidth === "number" &&
-    typeof trayDepth === "number"
-  ) {
+  if (legacyFootprint) {
     const centerX = legacyFootprint.centerX - trayWidth / 2;
     const centerY = legacyFootprint.centerY - trayDepth / 2;
     return buildRectangleFootprint({
@@ -437,7 +428,7 @@ function constructSteppedCadFootprintPlan(
         : null;
 
   const groups = params.groups
-    .map<SteppedCadGroupFeature | null>((group) => {
+    .map<SteppedCadGroupFeature | null>((group, index) => {
       const ownSlots = slots.filter((slot) => slot.groupId === group.id);
       if (ownSlots.length === 0) {
         return null;
@@ -446,6 +437,7 @@ function constructSteppedCadFootprintPlan(
       const columnHeight = ownSlots[0].columnHeight;
       let footprint: Geom2 | null = null;
       if (footprintStyle === "rectangular") {
+        assertLegacyRectangularFootprint(group, index);
         footprint = buildRectangularGroupFootprint(
           ownSlots,
           boundarySpacing,

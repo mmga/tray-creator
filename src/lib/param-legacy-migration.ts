@@ -20,7 +20,7 @@ import {
   GROUP_COLORS,
   STEPPED_LAYOUT_DEFAULTS,
 } from "@/lib/stepped-config";
-import { createGroupStructureOverrides } from "@/lib/stepped-group-params";
+import { assertLegacyRectangularFootprint, createGroupStructureOverrides } from "@/lib/stepped-group-params";
 import type { ImportNormalizationRecorder } from "@/lib/param-import-report";
 import {
   recordDefault,
@@ -264,6 +264,7 @@ export function normalizeSteppedGroups(
       });
     }
     requireNumber(group as Record<string, unknown>, "bottomHeight");
+    assertLegacyRectangularFootprint(params.groups[index], index);
     if (typeof group.useGroupSmoothingRadius !== "boolean") {
       group.useGroupSmoothingRadius = false;
       recordDefault(recorder, {

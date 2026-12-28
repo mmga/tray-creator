@@ -13,6 +13,7 @@ import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTI
 import { calculateFixedCustomTrayUsableArea, isCustomSlotWithinFixedTrayUsableArea } from "@/lib/custom-layout-math";
 import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
+import { assertLegacyRectangularFootprint } from "@/lib/stepped-group-params";
 import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
 import { trimSteppedBaseplate } from "@/lib/stepped-layout-slot-actions";
@@ -68,6 +69,7 @@ export interface SteppedOptimizationProposal {
 
 // 历史行带是模型几何快照，移动凹槽不会移动承托它的矩形。
 function compactStoredBands(params: SteppedLayoutParams, heights: ReadonlyMap<string, number>) {
+  params.groups.forEach(assertLegacyRectangularFootprint);
   const active = params.groups.filter(group => heights.has(group.id));
   if (!active.every(group => group.legacyRectangularFootprint)) return null;
   const placed: SteppedSlot[] = [];
