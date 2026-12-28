@@ -87,6 +87,7 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
     buildAlternatingOrder(ordered),
   ];
   const candidates = new Map<string, CompactCandidate>();
+  const rejected = new Map<string, string>();
   const slotAreas = new Map<string, number>();
   const heights = getSteppedColumnHeights(params);
   const fixed = params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
@@ -111,10 +112,15 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
       placed = normalizeSlotsToOrigin(packed.slots, params.spacing);
     }
     const key = serializeSlots(placed);
+    if (rejected.has(key)) return;
     const existing = candidates.get(key);
     const metrics = existing
       ? { ...existing.metrics, symmetryPenalty: packed.symmetryPenalty, rowCount: packed.rowCount }
       : evaluateCompactCandidate(params, placed, packed.symmetryPenalty, packed.rowCount, slotAreas);
+    if (metrics.blockingReason) {
+      rejected.set(key, metrics.blockingReason);
+      return;
+    }
     if (!existing || compareCompactCandidateEvaluations(metrics, existing.metrics) < 0) {
       candidates.set(key, { key, metrics, slots: placed });
     }
@@ -137,6 +143,7 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
     }
   }
 
+  if (!candidates.size && rejected.size) throw new Error(rejected.values().next().value);
   const all = [...candidates.values()];
   const fitting = all.filter(fits);
   const layouts = hasClearLayout() ? fitting : all;

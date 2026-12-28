@@ -20,7 +20,7 @@ function checkedGraph(
 ) {
   const graph = buildSteppedCadFeatureGraph(params, contouredState);
   const issue = inspectRectangularSteppedSlots(params, graph)?.blockingReason ??
-    getBaseHoleFitBlockingReason(graph.baseHolePlan?.violations ?? []);
+    getBaseHoleFitBlockingReason(graph.baseHolePlan.violations);
   if (issue) throw new Error(issue);
   return graph;
 }

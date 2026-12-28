@@ -506,6 +506,18 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(postModel)).toBeLessThan(measureVolume(plainModel));
   });
 
+  it("底板孔位问题可供排布判定，直接生成整件或分件仍严格拦截", () => {
+    const params = createParams();
+    params.baseHoleStructure = "magnetic-base-hole";
+    params.smallBaseHoleSize = "25";
+    params.footprintStyle = "rectangular";
+    params.traySizingMode = "fixed";
+    params.slots[0].x = 12.8;
+    expect(buildSteppedCadFeatureGraph(params).baseHolePlan.blocked).toBe(true);
+    expect(() => createSteppedCadTrayModel(params)).toThrow(/底板孔位不适配.*侧壁/);
+    expect(() => createSteppedCadSplitParts(params)).toThrow(/底板孔位不适配.*侧壁/);
+  });
+
   it("阶梯特征图保留同槽两孔及各层实际安装面", () => {
     const base = createParams();
     const primary = base.slots[0];

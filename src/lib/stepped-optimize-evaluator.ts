@@ -6,6 +6,7 @@
  */
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
 import { buildSteppedCadFeatureGraph, coveredSlotOpenings } from "@/lib/stepped-cad-feature-graph";
+import { getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
 import { measurements } from "@jscad/modeling";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import {
@@ -34,6 +35,7 @@ export interface CompactCandidateEvaluation {
   heightBandWhitespace: number;
   estimatedVolume: number;
   coveredSlotCount: number;
+  blockingReason: string | null;
 }
 
 const { measureArea } = measurements;
@@ -56,12 +58,14 @@ export function calculateHeightBandFootprintCost(
   slotAreas = new Map<string, number>(),
   candidateState = constructCandidateState({ ...params, slots }),
 ) {
-  if (slots.length === 0) {
-    return { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0, coveredSlotCount: 0 };
-  }
+  const empty = { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0, coveredSlotCount: 0 };
+  if (slots.length === 0) return { ...empty, blockingReason: null };
+  if (candidateState.status === "failed") return { ...empty, blockingReason: candidateState.error.message };
 
   const candidateParams = { ...params, slots };
   const graph = buildSteppedCadFeatureGraph(candidateParams, candidateState);
+  const blockingReason = getBaseHoleFitBlockingReason(graph.baseHolePlan.violations);
+  if (blockingReason) return { ...empty, blockingReason };
   const heightByGroupId = new Map(
     graph.groups.map((group) => [group.groupId, group.columnHeight] as const),
   );
@@ -97,7 +101,7 @@ export function calculateHeightBandFootprintCost(
     estimatedVolume += area * bandHeight;
   });
 
-  return { heightBandArea, heightBandWhitespace, estimatedVolume, coveredSlotCount: coveredSlotOpenings(graph).length };
+  return { blockingReason, heightBandArea, heightBandWhitespace, estimatedVolume, coveredSlotCount: coveredSlotOpenings(graph).length };
 }
 
 export function evaluateCompactCandidate(

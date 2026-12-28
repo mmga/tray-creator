@@ -192,7 +192,7 @@ export interface SteppedCadFeatureGraph extends SteppedCadFootprintPlan {
   slotHoles: SteppedCadSlotHoleFeature[];
   baseHoles: SteppedCadBaseHoleFeature[];
   magnetPostHoles: SteppedCadMagnetPostHoleFeature[];
-  baseHolePlan?: BaseHoleConstructionPlan;
+  baseHolePlan: BaseHoleConstructionPlan;
 }
 
 export interface SteppedCadFootprintPlan {
@@ -767,11 +767,6 @@ export function buildSteppedCadFeatureGraph(
       containsMaterial,
     };
   })) : createSteppedBaseHoleConstructionPlan(params, { contouredState, footprint });
-  if (baseHolePlan.blocked && !layout) {
-    throw new Error(
-      baseHolePlan.violations[0]?.message ?? "底板孔位不适配",
-    );
-  }
   const instructionBySlotId = new Map(
     baseHolePlan.instructions.map((instruction) => [instruction.slotId, instruction]),
   );
@@ -812,6 +807,6 @@ export function buildSteppedCadFeatureGraph(
       return [{ id: hole.holeId, slotId: hole.slotId, groupId: slotGroupById.get(hole.slotId)!,
         cx: hole.x, cy: hole.y, topHeight: hole.top, diameter: hole.diameter, depth: hole.depth }];
     }) : magnetPostHoles,
-    ...(layout ? { baseHolePlan } : {}),
+    baseHolePlan,
   };
 }

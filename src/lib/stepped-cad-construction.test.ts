@@ -36,7 +36,7 @@ const params = {
   enableSplitRecess: true,
   enableSplitLocators: false,
 } as unknown as SteppedLayoutParams;
-const graph = { groups: [{ groupId: "group-a" }] };
+const graph = { groups: [{ groupId: "group-a" }], baseHolePlan: { violations: [] } };
 
 describe("CAD Stepped Construction", () => {
   beforeEach(() => {

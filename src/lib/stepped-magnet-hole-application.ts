@@ -23,7 +23,7 @@ export function prepareSteppedMagnetHoleApplication(
       if (candidate.footprintStyle !== "rectangular" && state.status !== "ready") {
         return state.status === "failed" ? state.error.message : "请等待阶梯轮廓计算完成";
       }
-      return getBaseHoleFitBlockingReason(buildSteppedCadFeatureGraph(candidate, state).baseHolePlan?.violations ?? []);
+      return getBaseHoleFitBlockingReason(buildSteppedCadFeatureGraph(candidate, state).baseHolePlan.violations);
     },
   });
 }

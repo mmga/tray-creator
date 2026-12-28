@@ -273,8 +273,7 @@ export function useSteppedLayoutController({
     () => {
       if (persistedParams.magnetPostHoles && persistedParams.baseHoleStructure === "magnet-post-hole" &&
           (persistedParams.footprintStyle === "rectangular" || contouredFootprintState.status === "ready")) {
-        const plan = buildSteppedCadFeatureGraph(persistedParams, contouredFootprintState).baseHolePlan;
-        if (plan) return plan;
+        return buildSteppedCadFeatureGraph(persistedParams, contouredFootprintState).baseHolePlan;
       }
       return createSteppedBaseHoleConstructionPlan(persistedParams, { contouredState: contouredFootprintState });
     },

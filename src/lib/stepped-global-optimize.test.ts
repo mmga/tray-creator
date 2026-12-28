@@ -5,7 +5,7 @@ import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTI
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { calculateSteppedEffectiveDimensions, steppedContouredStateForTest } from "@/test/contoured-state";
-import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
 import { normalizeSlotsToOrigin } from "@/lib/stepped-optimize-slot-geometry";
 import {
@@ -293,6 +293,31 @@ describe("stepped global optimize", () => {
     expect(generateSteppedOptimizationProposals(params)).toHaveLength(1);
     params.slots[0].slotWidth += 0.001;
     expect(generateSteppedOptimizationProposals(params)).toEqual([]);
+  });
+
+  it("同一行的磁吸孔贴边时跳过该候选，仍能按其他行宽排布", () => {
+    const params = {
+      ...fixed(3, 86.8, 120, 4), boundarySpacingIndependent: true, boundarySpacing: 0,
+      baseHoleStructure: "magnetic-base-hole" as const, smallBaseHoleSize: "25" as const,
+    };
+    const [proposal] = generateSteppedOptimizationProposals(params);
+    const graph = buildSteppedCadFeatureGraph(proposal.params);
+    expect(graph.baseHoles).toHaveLength(3);
+    expect(new Set(proposal.params.slots.map(slot => slot.y)).size).toBeGreaterThan(1);
+    expect(() => generateSteppedOptimizationProposals({ ...params, trayDepth: 50 }))
+      .toThrow(/底板孔位不适配.*侧壁/);
+  });
+
+  it("新桩孔排布不能推荐已被孔位计划拒绝的候选", () => {
+    const params = {
+      ...fixed(2, 120, 110), baseHoleStructure: "magnet-post-hole" as const,
+      magnetPostHoles: {
+        schemaVersion: 1 as const,
+        defaultPattern: { diameter: 5, depth: 2, holes: [{ id: "out", offsetX: 30, offsetY: 0 }] },
+        overridesByTargetId: {},
+      },
+    };
+    expect(() => generateSteppedOptimizationProposals(params)).toThrow("底板孔位不适配");
   });
 
   it("先排到固定底板的实际位置再校验磁吸孔，窄板也能单列排列", () => {
