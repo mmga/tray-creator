@@ -12,7 +12,7 @@ import {
   readMagnetHolePatternLibrary, writeMagnetHolePatternLibrary,
 } from "@/lib/magnet-hole-pattern-library";
 import { MAGNET_POST_HOLE_MIN_SIDE_WALL, resolveMagnetPatternHoles, validateMagnetPattern } from "@/lib/magnet-post-hole-layout";
-import type { MagnetHoleDefinition, MagnetPatternSnapshot } from "@/types/magnet-post-hole";
+import type { MagnetHoleDefinition, MagnetPatternLibraryItem, MagnetPatternSnapshot } from "@/types/magnet-post-hole";
 import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { RENDER_CONFIG } from "@/lib/config";
 import type { ApplyFlatMagnetHoleRequest } from "@/lib/flat-magnet-hole-application";
@@ -69,12 +69,13 @@ export default function MagnetPostHoleEditor({
   const [draft, setDraft] = useState(initial);
   const [savedDraft, setSavedDraft] = useState(initial);
   const [undoStack, setUndoStack] = useState<MagnetPatternSnapshot[]>([]);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState<"close" | MagnetPatternLibraryItem | null>(null);
   const [library, setLibrary] = useState(() => {
     try { return readMagnetHolePatternLibrary(window.localStorage); }
     catch { return null; }
   });
   const [name, setName] = useState("");
+  const [savedName, setSavedName] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState("");
   const [opener] = useState(() => document.activeElement);
@@ -98,6 +99,7 @@ export default function MagnetPostHoleEditor({
   const assessment = valid && preview && (!mixed || patternExplicit)
     ? preview({ ...selection, confirmActivation: false, pattern: draft }) : null;
   const changed = draft !== savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
+  const unsaved = changed || name.trim() !== savedName;
   function changePreview(id: string) {
     setPreviewId(id);
     setConfirmActivation(false);
@@ -160,7 +162,7 @@ export default function MagnetPostHoleEditor({
   }
 
   function requestClose() {
-    if (changed) setConfirmClose(true);
+    if (unsaved) setConfirmDiscard("close");
     else onClose();
   }
 
@@ -230,12 +232,13 @@ export default function MagnetPostHoleEditor({
     setMessage("");
   }
 
-  function selectPattern(id: string) {
-    const item = library?.items.find((entry) => entry.id === id);
-    setSelectedId(id);
+  function selectPattern(item?: MagnetPatternLibraryItem) {
+    setConfirmDiscard(null);
+    setSelectedId(item?.id ?? "");
     if (item) {
       setDraft(item.geometry); setSavedDraft(item.geometry); setUndoStack([]);
-      setName(item.name); setPatternExplicit(true); setConfirmActivation(false);
+      setName(item.name); setSavedName(item.name.trim());
+      setActiveHoleId(null); setPatternExplicit(true); setConfirmActivation(false);
     }
     setMessage("");
   }
@@ -247,6 +250,7 @@ export default function MagnetPostHoleEditor({
       const current = next.items.find((item) => item.id === selectedId);
       const stale = previous && JSON.stringify(previous) !== JSON.stringify(current);
       setLibrary(next);
+      setConfirmDiscard(null);
       if (stale) setSelectedId("");
       setMessage(stale ? "所选样式已变更，已保留编辑稿。请另存或重新选择样式。" : "已读取样式库");
     } catch (error) {
@@ -265,10 +269,11 @@ export default function MagnetPostHoleEditor({
       writeMagnetHolePatternLibrary(window.localStorage, library, next);
       setLibrary(readMagnetHolePatternLibrary(window.localStorage));
       setSelectedId(operation === "remove" ? "" : id);
+      setConfirmDiscard(null);
       if (operation !== "remove") {
         setSavedDraft(draft);
+        setSavedName(name.trim());
         setPatternExplicit(true);
-        setConfirmClose(false);
       }
       setMessage(operation === "remove" ? "已从样式库删除" : "已保存样式");
     } catch (error) {
@@ -341,7 +346,11 @@ export default function MagnetPostHoleEditor({
             <div className="flex flex-wrap items-end gap-2">
               <label className="min-w-[9rem] flex-1 text-sm">样式库
                 <select className="mt-1 h-9 w-full rounded-md border bg-background px-2"
-                  value={selectedId} onChange={(event) => selectPattern(event.target.value)}>
+                  value={selectedId} onChange={(event) => {
+                    const item = library?.items.find((entry) => entry.id === event.target.value);
+                    if (item && unsaved) setConfirmDiscard(item);
+                    else selectPattern(item);
+                  }}>
                   <option value="">选择样式</option>
                   {library?.items.map(({ id, name: itemName }) => <option value={id} key={id}>{itemName}</option>)}
                 </select>
@@ -478,10 +487,14 @@ export default function MagnetPostHoleEditor({
           {assessment?.status === "invalid" && <p role="alert" className="text-sm text-[#efa994]">{assessment.message}</p>}
           {!library && panel === "styles" && <p role="alert" className="text-sm text-[#efa994]">无法读取磁铁孔样式库</p>}
           {message && <p role="status" className="text-sm text-[#edc995]">{message}</p>}
-          {confirmClose ? <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm">
-            <span className="mr-auto">当前孔位有未保存的修改。</span>
-            <Button variant="outline" onClick={() => setConfirmClose(false)}>继续编辑</Button>
-            <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+          {confirmDiscard ? <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm">
+            <span className="mr-auto break-all">当前样式有未保存的修改。
+              {confirmDiscard !== "close" && `切换到“${confirmDiscard.name}”会丢失这些修改。`}
+            </span>
+            <Button variant="outline" onClick={() => setConfirmDiscard(null)}>继续编辑</Button>
+            {confirmDiscard === "close"
+              ? <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+              : <Button variant="destructive" onClick={() => selectPattern(confirmDiscard)}>放弃并切换</Button>}
           </div> : <div className="flex flex-wrap items-end justify-end gap-2">
             {apply && targets.length > 0 && <Button variant="ghost" size="sm" className="mr-auto self-center"
               aria-expanded={panel === "application"} onClick={() => togglePanel("application")}>

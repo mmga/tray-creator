@@ -138,6 +138,37 @@ it("切换预览、清空重选和混合确认都保留手动编辑，撤销只�
   expect(apply).not.toHaveBeenCalled();
 });
 
+it("切换样式前保护未保存的孔位、名称和本地撤销，明确放弃后才加载", () => {
+  window.localStorage.clear();
+  saveStyle(-2);
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor onClose={vi.fn()} apply={apply}
+    initialPattern={{ diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] }} />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  fireEvent.click(button("样式"));
+  const select = screen.getByLabelText("样式库");
+  const choose = () => fireEvent.change(select, { target: { value: "existing" } });
+  const x = screen.getByLabelText("孔 1 X");
+  fireEvent.focus(x);
+  fireEvent.change(x, { target: { value: "4.25" } });
+  fireEvent.blur(x);
+  choose();
+  expect(x).toHaveValue(4.25);
+  expect(select).toHaveValue("");
+  fireEvent.click(button("继续编辑"));
+  fireEvent.click(button("撤销孔位编辑"));
+  expect(x).toHaveValue(0);
+  fireEvent.change(screen.getByLabelText("样式名称"), { target: { value: "我的草稿" } });
+  choose();
+  expect(screen.getByLabelText("样式名称")).toHaveValue("我的草稿");
+  fireEvent.click(button("放弃并切换"));
+  expect(select).toHaveValue("existing");
+  expect(screen.getByLabelText("样式名称")).toHaveValue("偏心孔");
+  expect(x).toHaveValue(-2);
+  expect(button("撤销孔位编辑")).toBeDisabled();
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it("关闭未保存编辑稿需要确认，局部撤销不触发模型应用", () => {
   const close = vi.fn();
   const apply = vi.fn();
