@@ -1,9 +1,8 @@
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { ApplyFlatMagnetHoleRequest } from "./flat-magnet-hole-application";
-import { prepareOwnedMagnetHoleApplication } from "./owned-magnet-hole-application";
+import { getMagnetHolePlanIssue, prepareOwnedMagnetHoleApplication } from "./owned-magnet-hole-application";
 import { buildSteppedCadFeatureGraph } from "./stepped-cad-feature-graph";
-import { getBaseHoleFitBlockingReason } from "./base-hole-construction-plan";
 import { deriveStorageSteppedTraySize } from "./storage-stepped-plan";
 import { assessStorageSteppedTrayBaseHoles } from "./storage-stepped-base-hole";
 import { replaceStorageSteppedTray } from "./storage-stepped-config";
@@ -23,7 +22,7 @@ export function prepareSteppedMagnetHoleApplication(
       if (candidate.footprintStyle !== "rectangular" && state.status !== "ready") {
         return state.status === "failed" ? state.error.message : "请等待阶梯轮廓计算完成";
       }
-      return getBaseHoleFitBlockingReason(buildSteppedCadFeatureGraph(candidate, state).baseHolePlan.violations);
+      return getMagnetHolePlanIssue(buildSteppedCadFeatureGraph(candidate, state).baseHolePlan);
     },
   });
 }
@@ -43,7 +42,10 @@ export function prepareStorageMagnetHoleApplication(
       const assessment = assessStorageSteppedTrayBaseHoles(
         candidate, size.width, size.depth, params.interface.trayThickness,
       );
-      if (assessment.status === "blocked") return assessment.issues.map(({ message }) => message).join("。");
+      if (assessment.status === "blocked") {
+        const message = assessment.issues.map((issue) => issue.message).join("。");
+        return assessment.plan ? getMagnetHolePlanIssue(assessment.plan, message) : message;
+      }
     },
   });
   if (result.status !== "ready") return result;

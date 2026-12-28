@@ -242,6 +242,24 @@ it("目标面板按需展开，清除选择会拦截应用并更新按钮", () =
   expect(apply).toHaveBeenCalledWith(expect.objectContaining({ pattern, targetIds: ["b"] }));
 });
 
+it("批量启用定位未选中槽的孔，编辑稿自身重叠时指出冲突孔号", () => {
+  const reference = { shape: "circle" as const, width: 40, height: 40 };
+  const pattern = { diameter: 5, depth: 2, holes: [{ id: "a", offsetX: 0, offsetY: 0 }] };
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor apply={apply} onClose={vi.fn()} preselectedTargetIds={["a"]}
+    preview={() => ({ status: "invalid", message: "孔口越界", locations: [{ slotId: "b", holeNumber: 2 }] })}
+    targets={[
+      { id: "a", label: "槽位 1", pattern, reference },
+      { id: "b", label: "槽位 2", pattern, reference },
+    ]} />);
+  expect(screen.getByRole("alert")).toHaveTextContent(/槽位 2.*孔 2.*未选中.*孔口越界/);
+  fireEvent.click(screen.getByRole("button", { name: "添加孔" }));
+  fireEvent.change(screen.getByLabelText("孔 2 X"), { target: { value: "0" } });
+  expect(screen.getByRole("alert")).toHaveTextContent(/孔 1.*孔 2.*隔墙/);
+  expect(screen.getByRole("button", { name: "应用到 1 个槽位" })).toBeDisabled();
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it("单底盘不显示批量目标和预览控件，校验错误直接出现在页脚", () => {
   render(<MagnetPostHoleEditor singlePart apply={vi.fn()} onClose={vi.fn()}
     preview={() => ({ status: "invalid", message: "底壁不足" })}

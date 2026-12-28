@@ -16,6 +16,7 @@ import type { MagnetHoleDefinition, MagnetPatternLibraryItem, MagnetPatternSnaps
 import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { RENDER_CONFIG } from "@/lib/config";
 import type { ApplyFlatMagnetHoleRequest } from "@/lib/flat-magnet-hole-application";
+import type { MagnetHoleApplicationIssue } from "@/lib/owned-magnet-hole-application";
 
 export interface MagnetHoleReference {
   shape: "circle" | "ellipse" | "rectangle";
@@ -36,6 +37,7 @@ export interface MagnetPostHoleEditorProps {
   apply?: (request: ApplyFlatMagnetHoleRequest) => string | undefined;
   preview?: (request: ApplyFlatMagnetHoleRequest) => {
     status: "ready" | "invalid" | "confirm"; message?: string; otherHoleCount?: number; replacesMagneticBaseHoles?: boolean;
+    locations?: MagnetHoleApplicationIssue["locations"];
   };
 }
 
@@ -50,6 +52,18 @@ const references = {
 function patternCoordinates(pattern: MagnetPatternSnapshot) {
   return JSON.stringify(resolveMagnetPatternHoles(pattern)
     .map(({ offsetX, offsetY, diameter, depth }) => [offsetX, offsetY, diameter, depth]));
+}
+
+function findOverlap(holes: ReturnType<typeof resolveMagnetPatternHoles>) {
+  for (const [index, hole] of holes.entries()) {
+    for (let other = index + 1; other < holes.length; other++) {
+      const next = holes[other];
+      if (Math.hypot(hole.offsetX - next.offsetX, hole.offsetY - next.offsetY) <
+          (hole.diameter + next.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6) {
+        return `孔 ${index + 1} 和孔 ${other + 1} 之间需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 隔墙`;
+      }
+    }
+  }
 }
 
 /** 编辑稿和样式库独立于模型。模式只通过应用回调接收已确认的样式。 */
@@ -95,16 +109,26 @@ export default function MagnetPostHoleEditor({
   const displayed = operation === "clear" ? { ...(activeTarget?.pattern ?? draft), holes: [] }
     : operation === "restore" ? activeTarget?.defaultPattern ?? emptyPattern : draft;
   const holes = resolveMagnetPatternHoles(displayed);
-  const overlaps = holes.some((hole, index) => holes.slice(index + 1).some((other) =>
-    Math.hypot(hole.offsetX - other.offsetX, hole.offsetY - other.offsetY) <
-      (hole.diameter + other.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
-  const valid = !validateMagnetPattern(displayed) && !overlaps;
+  const overlap = findOverlap(holes);
+  const valid = !validateMagnetPattern(displayed) && !overlap;
   const missingTarget = targets.length > 0 && selectedTargets.length === 0;
   const needsTemplate = usesDraft && mixed && !patternExplicit;
   const request: ApplyFlatMagnetHoleRequest = usesDraft
     ? { targetIds, operation, pattern: draft, updateDefault: operation === "replace" && updateDefault }
     : { targetIds, operation };
   const assessment = valid && !missingTarget && !needsTemplate ? preview?.(request) : null;
+  const locations = assessment?.locations?.map(({ slotId, holeNumber }) => {
+    const target = targets.find(({ id }) => id === slotId);
+    if (!target) return;
+    let label = target.label;
+    if (holeNumber) label += ` · 孔 ${holeNumber}`;
+    if (!targetIds.includes(slotId)) return label + "（未选中）";
+    if (operation === "append" && holeNumber) {
+      const added = holeNumber - target.pattern.holes.length;
+      label += added > 0 ? `（追加孔 ${added}）` : "（原有）";
+    }
+    return label;
+  }).filter(Boolean).join("、");
   const canApply = valid && !missingTarget && !needsTemplate && assessment?.status !== "invalid" &&
     (assessment?.status !== "confirm" || confirmActivation);
   const changed = draft !== savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
@@ -505,8 +529,11 @@ export default function MagnetPostHoleEditor({
               `启用整盘磁铁桩孔。未选中槽位将恢复 ${assessment.otherHoleCount ?? 0} 个孔。`}
               {assessment.replacesMagneticBaseHoles && "现有磁吸孔将停止生成。"}</span>
           </label>}
-          {!valid && <p role="alert" className="text-sm text-[#efa994]">{overlaps ? "孔之间没有足够的隔墙" : "孔位或尺寸无效"}</p>}
-          {assessment?.status === "invalid" && <p role="alert" className="text-sm text-[#efa994]">{assessment.message}</p>}
+          {!valid && <p role="alert" className="text-sm text-[#efa994]">{overlap ?? "孔位或尺寸无效"}</p>}
+          {assessment?.status === "invalid" && <p role="alert" className="text-sm text-[#efa994]">
+            {locations && <span className="block font-medium">{locations}</span>}
+            {assessment.message}
+          </p>}
           {!library && panel === "styles" && <p role="alert" className="text-sm text-[#efa994]">无法读取磁铁孔样式库</p>}
           {message && <p role="status" className="text-sm text-[#edc995]">{message}</p>}
           {confirmDiscard ? <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm">

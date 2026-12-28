@@ -107,7 +107,7 @@ interface StorageSteppedBaseHoleIssue {
 
 type StorageSteppedBaseHoleResult =
   | { status: "ready"; plan: BaseHoleConstructionPlan }
-  | { status: "blocked"; issues: [StorageSteppedBaseHoleIssue, ...StorageSteppedBaseHoleIssue[]] };
+  | { status: "blocked"; plan?: BaseHoleConstructionPlan; issues: [StorageSteppedBaseHoleIssue, ...StorageSteppedBaseHoleIssue[]] };
 
 /** 统一孔位编辑、参数校验与实体建模的单阶底孔判定。 */
 export function assessStorageSteppedTrayBaseHoles(
@@ -152,6 +152,6 @@ export function assessStorageSteppedTrayBaseHoles(
   }
   const [firstIssue, ...remainingIssues] = issues;
   return firstIssue
-    ? { status: "blocked", issues: [firstIssue, ...remainingIssues] }
+    ? { status: "blocked", plan, issues: [firstIssue, ...remainingIssues] }
     : { status: "ready", plan };
 }

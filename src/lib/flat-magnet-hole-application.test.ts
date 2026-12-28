@@ -61,6 +61,10 @@ it("镂空清空和恢复只作用于本结构，不激活普通底板", () => {
   expect(restored.candidate.params.bottomHollowing?.magnetPostHoles).toEqual(hollowing);
   expect(restored.candidate.params.magnetPostHoles).toBe(ordinary);
   expect(restored.candidate.params.baseHoleStructure).toBe("none");
+  const invalid = prepareFlatMagnetHoleApplication({ mode: "custom", params }, {
+    ...request, operation: "append", pattern: { ...pattern, holes: [{ ...pattern.holes[0], offsetX: 1000 }] },
+  });
+  expect(invalid).toMatchObject({ status: "invalid", locations: [{ slotId: "a", holeNumber: 2 }] });
 });
 
 it("首次应用必须确认所有者级激活，并报告未选中槽位的孔数", () => {
@@ -97,7 +101,23 @@ it("首次启用时，未选中槽位的休眠孔越界会阻止整盘应用", (
 
   expect(prepareFlatMagnetHoleApplication(dormantSnapshot, {
     operation: "replace", targetIds: ["grid-0-0"], pattern,
-  })).toMatchObject({ status: "invalid", plan: { blocked: true } });
+  })).toMatchObject({
+    status: "invalid", plan: { blocked: true }, locations: [{ slotId: "grid-0-1", holeNumber: 1 }],
+  });
+});
+
+it("追加同名孔后按最终孔序同时定位两个冲突孔", () => {
+  const params = { ...snapshot.params, magnetPostHoles: {
+    schemaVersion: 1 as const, defaultPattern: pattern, overridesByTargetId: {},
+  } };
+  const result = prepareFlatMagnetHoleApplication({ mode: "grid", params }, {
+    operation: "append", targetIds: ["grid-0-1"], pattern,
+  });
+  expect(result).toMatchObject({ status: "invalid", locations: [
+    { slotId: "grid-0-1", holeNumber: 1 }, { slotId: "grid-0-1", holeNumber: 2 },
+  ] });
+  expect(result).not.toHaveProperty("candidate");
+  expect(params.magnetPostHoles.overridesByTargetId).toEqual({});
 });
 
 it("零孔追加校验目标和样式，但跳过现有孔位的几何校验", () => {

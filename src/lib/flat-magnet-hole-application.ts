@@ -1,11 +1,12 @@
 import type { FlatTraySnapshot } from "./manual-split-plan";
 import type { MagnetPatternSnapshot } from "@/types/magnet-post-hole";
-import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
 import { buildCustomContouredState } from "./custom-contoured-footprint";
 import { planCustomTrayConstruction, planGridTrayConstruction } from "./flat-tray-construction";
 import { migrateLegacyHollowingMagnetHoles } from "./magnet-post-hole-migration";
 import { getBottomHollowingBlockingReason } from "./custom-bottom-hollowing";
-import { prepareOwnedMagnetHoleApplication } from "./owned-magnet-hole-application";
+import {
+  getMagnetHolePlanIssue, prepareOwnedMagnetHoleApplication, type MagnetHoleApplicationIssue,
+} from "./owned-magnet-hole-application";
 
 export type ApplyFlatMagnetHoleRequest = {
   targetIds: readonly string[];
@@ -34,7 +35,7 @@ export function getFlatMagnetHoleTargetIds(snapshot: FlatTraySnapshot): string[]
 }
 
 type ApplyResult =
-  | { status: "invalid"; message: string; plan?: BaseHoleConstructionPlan }
+  | ({ status: "invalid" } & MagnetHoleApplicationIssue)
   | { status: "confirm"; otherHoleCount: number; replacesMagneticBaseHoles: boolean }
   | { status: "ready"; candidate: FlatTraySnapshot };
 
@@ -61,10 +62,7 @@ export function prepareFlatMagnetHoleApplication(
           baseHoleStructure: activate ? "magnet-post-hole" : params.baseHoleStructure,
         },
       }),
-      validate: (candidate) => {
-        const plan = planGridTrayConstruction(candidate.params).baseHoles;
-        if (plan.blocked) return { plan, message: plan.violations[0]?.message ?? "底板孔位不适配" };
-      },
+      validate: (candidate) => getMagnetHolePlanIssue(planGridTrayConstruction(candidate.params).baseHoles),
     });
   }
 
@@ -87,9 +85,17 @@ export function prepareFlatMagnetHoleApplication(
       const state = buildCustomContouredState(candidate.params);
       if (state.status === "failed") return state.error.message;
       const construction = planCustomTrayConstruction(candidate.params, state);
-      if (activeHollowing) return getBottomHollowingBlockingReason(construction.bottomHollowing);
-      const plan = construction.baseHoles;
-      if (plan.blocked) return { plan, message: plan.violations[0]?.message ?? "底板孔位不适配" };
+      if (!activeHollowing) return getMagnetHolePlanIssue(construction.baseHoles);
+      const layout = construction.bottomHollowing;
+      const message = getBottomHollowingBlockingReason(layout);
+      if (!message) return;
+      const violation = layout.violations[0];
+      const locations = violation.slotIds.map((slotId, index) => {
+        const slot = layout.slots.find((entry) => entry.slotId === slotId);
+        const position = slot?.seats.findIndex((seat) => seat.magnetId === violation.magnetIds?.[index]) ?? -1;
+        return position < 0 ? { slotId } : { slotId, holeNumber: position + 1 };
+      });
+      return { message, locations };
     },
   });
 }

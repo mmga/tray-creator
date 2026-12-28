@@ -415,7 +415,10 @@ describe("Storage Stepped 平板托盘几何", () => {
       expect(result.status).toBe("ready");
       expect(() => createStorageSteppedTrayModel(params, 0)).not.toThrow();
     } else {
-      expect(result).toMatchObject({ status: "invalid", message: errors.map(({ message }) => message).join("。") });
+      expect(result).toMatchObject({
+        status: "invalid", message: errors.map(({ message }) => message).join("。"),
+        locations: [{ slotId: "slot-1", holeNumber: 1 }],
+      });
       expect(() => createStorageSteppedTrayModel(params, 0)).toThrow(errors[0]?.message);
     }
   });

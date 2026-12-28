@@ -1,9 +1,33 @@
 import type { BaseHoleParams } from "@/types/tray";
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import type { ApplyFlatMagnetHoleRequest } from "./flat-magnet-hole-application";
-import type { BaseHoleConstructionPlan } from "./base-hole-construction-plan";
+import { getBaseHoleFitBlockingReason, type BaseHoleConstructionPlan } from "./base-hole-construction-plan";
 import { editMagnetHoleLayout, getMagnetPatternForTarget, validateMagnetPattern } from "./magnet-post-hole-layout";
 import { migrateLegacyMagnetPostHoles } from "./magnet-post-hole-migration";
+
+type MagnetHoleLocation = { slotId: string; holeNumber?: number };
+
+export interface MagnetHoleApplicationIssue {
+  message: string;
+  plan?: BaseHoleConstructionPlan;
+  locations?: MagnetHoleLocation[];
+}
+
+export function getMagnetHolePlanIssue(
+  plan: BaseHoleConstructionPlan,
+  message = getBaseHoleFitBlockingReason(plan.violations),
+): MagnetHoleApplicationIssue | undefined {
+  if (!plan.blocked && !message) return;
+  const violation = plan.violations[0];
+  // 同名孔追加后会重新分配标识，孔号按候选布局实际下刀顺序计算。
+  const locations = violation?.slotIds.flatMap<MagnetHoleLocation>((slotId) => {
+    const holes = plan.instructions.filter((hole) => hole.slotId === slotId);
+    const matches = holes.flatMap((hole, index) =>
+      "holeId" in hole && violation.holeIds?.includes(hole.holeId) ? [{ slotId, holeNumber: index + 1 }] : []);
+    return matches.length ? matches : [{ slotId }];
+  });
+  return { message: message ?? "底板孔位不适配", plan, locations };
+}
 
 export function prepareOwnedMagnetHoleApplication<T>({
   ids, owner, original, request, makeCandidate, validate,
@@ -13,7 +37,7 @@ export function prepareOwnedMagnetHoleApplication<T>({
   original: T;
   request: ApplyFlatMagnetHoleRequest;
   makeCandidate: (layout: MagnetHoleLayout, activate: boolean) => T;
-  validate: (candidate: T) => string | { message: string; plan: BaseHoleConstructionPlan } | undefined | null;
+  validate: (candidate: T) => string | MagnetHoleApplicationIssue | undefined | null;
 }) {
   const known = new Set(ids);
   if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
