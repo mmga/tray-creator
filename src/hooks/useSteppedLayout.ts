@@ -37,6 +37,7 @@ export type SteppedWorkspaceModel = Pick<
   | "isPreviewStale"
   | "baseHolePlan"
   | "baseHoleFitViolations"
+  | "slotIssues"
   | "blockingReason"
   | "contouredFootprintState"
   | "bridgeWarning"

@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   realizeSplitParts: vi.fn(),
 }));
 
-vi.mock("@/lib/stepped-cad-feature-graph", () => ({
+vi.mock("@/lib/stepped-cad-feature-graph", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/stepped-cad-feature-graph")>(),
   buildSteppedCadFeatureGraph: mocks.buildFeatureGraph,
 }));
 vi.mock("@/lib/stepped-cad-split-partition-plan", () => ({

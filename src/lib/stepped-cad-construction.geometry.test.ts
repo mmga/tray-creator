@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { measureArea, measureBoundingBox, measureVolume } from "@jscad/modeling/src/measurements";
 import { poly3 } from "@jscad/modeling/src/geometries";
 import { BASE_HOLE_CONFIG } from "@/lib/config";
+import { inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { triangulateJscad } from "@/lib/jscad-triangulation";
 import { openEdges } from "@/lib/mesh-junctions";
 import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
@@ -165,6 +166,33 @@ function expectPartHasBaseHoleCavity(
 }
 
 describe("CAD Stepped Construction geometry", () => {
+  it.each([
+    [290, 120, 4],
+    [272.8, 120, 4],
+    [264, 264, 30],
+  ])("固定矩形的槽在 (%s, %s) 与圆角 %s 的所属层没有共同面积时拒绝整件和分件", (x, y, cornerRadius) => {
+    const params = createParams();
+    params.footprintStyle = "rectangular";
+    params.traySizingMode = "fixed";
+    params.cornerRadius = cornerRadius;
+    Object.assign(params.slots[0], { x, y });
+    expect(() => createSteppedCadTrayModel(params)).toThrow("没有切入所属层");
+    expect(() => createSteppedCadSplitParts(params)).toThrow("没有切入所属层");
+  });
+
+  it("部分切边时仍然保留槽形并允许导出，休眠的固定尺寸不限制自动包络", () => {
+    const params = createParams();
+    params.footprintStyle = "rectangular";
+    params.traySizingMode = "fixed";
+    params.slots[0].x = 12.799;
+    expect(inspectRectangularSteppedSlots(params)?.clipped).toEqual(["slot-low"]);
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+    params.slots[0].x = -40;
+    params.traySizingMode = "auto";
+    expect(inspectRectangularSteppedSlots(params)?.blockingReason).toBeFalsy();
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+  });
+
   it.each(["contoured", "rectangular"] as const)("无槽的 %s 阶梯不能导出占位实体", footprintStyle => {
     const params = { ...createParams(), footprintStyle, slots: [] };
     expect(() => createSteppedCadTrayModel(params)).toThrow("至少添加一个凹槽");

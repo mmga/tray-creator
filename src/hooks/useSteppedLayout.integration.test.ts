@@ -150,6 +150,29 @@ describe("useSteppedLayout", () => {
     expect(result.current.blockingReason).toContain("至少添加一个凹槽");
   });
 
+  it("固定底板外的槽保留在草稿，整件和分件受阻，移回底板后自动恢复", async () => {
+    const { result } = renderHook(() => useSteppedLayout());
+    act(() => result.current.setParams({
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular", traySizingMode: "fixed",
+      trayWidth: 180, trayDepth: 110, enableSplitAssembly: true,
+      slots: [{
+        id: "outside", groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+        x: 217, y: 70, shape: "circle", width: 25, height: 25, rotation: 0,
+      }],
+    }));
+    expect(result.current.params.slots[0].x).toBe(217);
+    expect(result.current.blockingReason).toContain("没有切入所属层");
+    await act(async () => {
+      await result.current.handleExportSTL();
+      await result.current.handleExportSplitParts();
+    });
+    expect(exportSteppedModelFilesMock).not.toHaveBeenCalled();
+    expect(exportSteppedSplitPartFilesMock).not.toHaveBeenCalled();
+    expect(toastMock).toHaveBeenCalledWith("error", expect.stringContaining("没有切入所属层"));
+    act(() => { result.current.updateSlotPosition("outside", 80, 70); });
+    expect(result.current.blockingReason).toBeNull();
+  });
+
   it("底板孔位不适配时整件和分件统一阻断", async () => {
     const { result } = renderHook(() => useSteppedLayout());
     act(() => result.current.setParams({

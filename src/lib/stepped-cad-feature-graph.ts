@@ -635,6 +635,34 @@ export function positionSlotProfile(slot: SteppedCadSlotHoleFeature) {
   return translate([slot.cx, slot.cy], transforms.rotateZ(slot.rotation * (Math.PI / 180), slot.profile));
 }
 
+/** 槽必须切到自身开口高度的材料。只检查底板外框会误伤高层伸出部分，也会漏掉圆角。 */
+export function inspectRectangularSteppedSlots(
+  params: SteppedLayoutParams,
+  graph?: Pick<SteppedCadFeatureGraph, "layers" | "slotHoles">,
+) {
+  if (params.footprintStyle !== "rectangular" || !params.slots.length) return null;
+  if (!graph) {
+    const { slots, layers } = constructSteppedCadFootprintPlan(params);
+    graph = { layers, slotHoles: buildSlotHoles(slots, params) };
+  }
+  const sections = new Map(graph.layers.map(layer => [layer.toHeight, footprintPaths(layer.footprint)]));
+  const missing: string[] = [];
+  const clipped: string[] = [];
+  for (const hole of graph.slotHoles) {
+    const paths = footprintPaths(positionSlotProfile(hole));
+    const section = sections.get(hole.topHeight);
+    if (!section) missing.push(hole.id);
+    else if (difference(paths, section, FillRule.NonZero).length) {
+      if (intersect(paths, section, FillRule.NonZero).length) clipped.push(hole.id);
+      else missing.push(hole.id);
+    }
+  }
+  return {
+    missing, clipped,
+    blockingReason: missing.length ? `${missing.length} 个凹槽没有切入所属层，请调整槽位或底板尺寸` : null,
+  };
+}
+
 export function findCoveredSteppedSlots(
   params: SteppedLayoutParams,
   state: ContouredFootprintState<ConstructedSteppedContouredFootprints> = { status: "inactive" },

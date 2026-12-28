@@ -1,7 +1,7 @@
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
-import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { buildSteppedCadSplitPartitionPlan } from "@/lib/stepped-cad-split-partition-plan";
 import { buildSteppedCadSplitProfilePlan } from "@/lib/stepped-cad-split-profiles";
 import {
@@ -19,7 +19,8 @@ function checkedGraph(
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints>,
 ) {
   const graph = buildSteppedCadFeatureGraph(params, contouredState);
-  const issue = getBaseHoleFitBlockingReason(graph.baseHolePlan?.violations ?? []);
+  const issue = inspectRectangularSteppedSlots(params, graph)?.blockingReason ??
+    getBaseHoleFitBlockingReason(graph.baseHolePlan?.violations ?? []);
   if (issue) throw new Error(issue);
   return graph;
 }

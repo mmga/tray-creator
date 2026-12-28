@@ -55,7 +55,7 @@ import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contou
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import { isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession } from "@/lib/flat-magnet-hole-application";
 import { prepareSteppedMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
-import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 
 export interface UseSteppedLayoutControllerReturn {
   magnetHoleSession: MagnetHoleEditSession;
@@ -117,6 +117,7 @@ export interface UseSteppedLayoutControllerReturn {
   isPreviewStale: boolean;
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHolePlan: BaseHoleConstructionPlan;
+  slotIssues: ReturnType<typeof inspectRectangularSteppedSlots>;
   blockingReason: string | null;
   bridgeWarning: BridgeWarning | null;
   optimizationProposals: SteppedOptimizationProposal[];
@@ -279,12 +280,14 @@ export function useSteppedLayoutController({
     },
     [contouredFootprintState, persistedParams],
   );
+  const slotIssues = useMemo(() => inspectRectangularSteppedSlots(persistedParams), [persistedParams]);
   const baseHoleFitViolations = baseHolePlan.violations;
   const blockingReason =
     (persistedParams.slots.length === 0 ? EMPTY_STEPPED_MESSAGE : null) ??
     (contouredFootprintState.status === "failed"
       ? contouredFootprintState.error.message
       : null) ??
+    slotIssues?.blockingReason ??
     getBaseHoleFitBlockingReason(baseHoleFitViolations);
 
   const handleGenerate = useCallback(() => {
@@ -606,6 +609,7 @@ export function useSteppedLayoutController({
     baseHolePlan,
     magnetHoleSession: { epoch: sessionEpoch, revision: transactionRevision },
     applyMagnetPostHoles,
+    slotIssues,
     blockingReason,
     bridgeWarning,
     optimizationProposals,

@@ -129,7 +129,15 @@ export function useSteppedWorkspace({
         },
       };
       const full = covered.filter(slot => slot.fullyCovered).length;
+      const issues = model.slotIssues;
       return <>
+        {issues && (issues.missing.length > 0 || issues.clipped.length > 0) && (
+          <div className="mb-2 flex items-center justify-between gap-1 text-xs">
+            <span>{issues.clipped.length > 0 ? `${issues.clipped.length} 个凹槽切穿侧边，请检查` : "凹槽在所属层以外"}</span>
+            <Button type="button" size="xs" variant="link" className="shrink-0 underline"
+              onClick={() => onLocateSlots([...issues.missing, ...issues.clipped])}>选中越界槽</Button>
+          </div>
+        )}
         {covered.length > 0 && (
           <div role="status" className="mb-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
             <div>上层完全遮挡 {full} 个槽口，部分遮挡 {covered.length - full} 个</div>
