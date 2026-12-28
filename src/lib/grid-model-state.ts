@@ -3,6 +3,7 @@ import {
   PARAM_CONFIG,
   createOldWorldGridSlotSnapshot,
   findOldWorldRectangularPreset,
+  getGridSlotGeometry,
   isGridCount,
   resolveGridBaseHolePresetKey,
 } from "@/lib/grid-config";
@@ -20,26 +21,16 @@ function getFiniteOr(value: unknown, fallback: number) {
 }
 
 function getNormalizedSlotSnapshot(next: TrayParams) {
-  const rectangularPreset =
-    next.slotShape === "rectangle"
-      ? findOldWorldRectangularPreset(next.slotDefinitionId)
-      : undefined;
-
-  if (rectangularPreset) {
-    const defaults = createOldWorldGridSlotSnapshot(rectangularPreset);
-    const defaultBaseWidth = defaults.slotBaseWidth ?? rectangularPreset.width;
-    const defaultBaseHeight = defaults.slotBaseHeight ?? rectangularPreset.height;
-    const defaultSlotWidth = defaults.slotWidth ?? defaultBaseWidth + 0.4;
-    const defaultSlotHeight = defaults.slotHeight ?? defaultBaseHeight + 0.4;
-    const slotBaseWidth = getFiniteOr(next.slotBaseWidth, defaultBaseWidth);
-    const slotBaseHeight = getFiniteOr(next.slotBaseHeight, defaultBaseHeight);
+  const geometry = getGridSlotGeometry(next);
+  if (geometry.shape === "rectangle") {
     return {
-      ...defaults,
-      holeDiameter: Math.min(slotBaseWidth, slotBaseHeight),
-      slotBaseWidth,
-      slotBaseHeight,
-      slotWidth: getFiniteOr(next.slotWidth, defaultSlotWidth),
-      slotHeight: getFiniteOr(next.slotHeight, defaultSlotHeight),
+      slotShape: geometry.shape,
+      slotDefinitionId: next.slotDefinitionId,
+      holeDiameter: Math.min(geometry.baseWidth, geometry.baseHeight),
+      slotBaseWidth: geometry.baseWidth,
+      slotBaseHeight: geometry.baseHeight,
+      slotWidth: geometry.slotWidth,
+      slotHeight: geometry.slotHeight,
       slotDiameter: undefined,
     };
   }

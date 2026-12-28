@@ -151,7 +151,8 @@ export default function ParameterPanel({
           ? "完整矩形槽"
           : "完整圆槽";
   const selectedPresetValue = isRectangularSlot
-    ? params.slotDefinitionId
+    ? OLD_WORLD_RECTANGULAR_PRESETS.find(preset =>
+        preset.width === slotGeometry.baseWidth && preset.height === slotGeometry.baseHeight)?.id
     : BASE_PRESETS.some((preset) => preset.diameter === params.holeDiameter)
       ? `circle-${params.holeDiameter}`
       : undefined;
@@ -274,11 +275,13 @@ export default function ParameterPanel({
             <div className="space-y-1.5">
               <Label htmlFor="grid-base-preset" className="text-sm text-muted-foreground">底座规格</Label>
               <Select
-                value={selectedPresetValue}
+                value={selectedPresetValue ?? ""}
                 onValueChange={handlePresetChange}
               >
                 <SelectTrigger id="grid-base-preset" className="bg-[#1c1a16] border-[#2e2a24] text-foreground hover:border-primary/40 cursor-pointer transition-all duration-200">
-                  <SelectValue placeholder="选择底座规格" />
+                  <SelectValue placeholder={isRectangularSlot
+                    ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm`
+                    : "选择底座规格"} />
                 </SelectTrigger>
                 <SelectContent className="bg-[#16140f] border-[#2e2a24]">
                   <SelectGroup>

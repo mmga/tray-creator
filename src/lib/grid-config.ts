@@ -87,10 +87,19 @@ export function getZeroSpacingTolerance(params: TrayParams) {
 }
 
 export function getGridSlotGeometry(params: TrayParams) {
+  if (params.slotShape !== undefined && params.slotShape !== "circle" && params.slotShape !== "rectangle") {
+    throw new Error("slotShape: 无法识别网格凹槽形状");
+  }
   if (isRectangularGridSlot(params)) {
     const preset = findOldWorldRectangularPreset(params.slotDefinitionId);
-    const baseWidth = getFiniteOr(params.slotBaseWidth, preset?.width ?? params.holeDiameter);
-    const baseHeight = getFiniteOr(params.slotBaseHeight, preset?.height ?? params.holeDiameter);
+    const baseWidth = params.slotBaseWidth === undefined ? preset?.width : params.slotBaseWidth;
+    const baseHeight = params.slotBaseHeight === undefined ? preset?.height : params.slotBaseHeight;
+    if (baseWidth === undefined || !Number.isFinite(baseWidth) || baseWidth <= 0) {
+      throw new Error("slotBaseWidth: 无法确定矩形底座宽度");
+    }
+    if (baseHeight === undefined || !Number.isFinite(baseHeight) || baseHeight <= 0) {
+      throw new Error("slotBaseHeight: 无法确定矩形底座深度");
+    }
     return {
       shape: "rectangle" as const,
       baseWidth,

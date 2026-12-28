@@ -144,6 +144,25 @@ describe("grid model state", () => {
     ).toBe("20");
   });
 
+  it("矩形规格标识停用或缺失时保留实际尺寸、间距和磁吸孔规格", () => {
+    const params = {
+      ...DEFAULT_TRAY_PARAMS, slotShape: "rectangle" as const,
+      slotBaseWidth: 30, slotBaseHeight: 60, slotWidth: 30.2, slotHeight: 60.25,
+      halfCircleSlots: true, dualMagneticBaseHoles: true,
+    };
+    for (const slotDefinitionId of ["retired", undefined]) {
+      const restored = normalizeGridParams({ ...params, slotDefinitionId });
+      expect(updateGridParam(restored, "spacing", 7)).toMatchObject({
+        slotShape: "rectangle", holeDiameter: 30, slotBaseWidth: 30, slotBaseHeight: 60,
+        slotWidth: 30.2, slotHeight: 60.25, spacing: 7, halfCircleSlots: false,
+        dualMagneticBaseHoles: true, baseHoleSize: "25",
+      });
+    }
+    expect(() => normalizeGridParams({ ...params, slotBaseHeight: undefined })).toThrow("slotBaseHeight");
+    expect(() => normalizeGridParams({ ...params, slotBaseWidth: -1 })).toThrow("slotBaseWidth");
+    expect(() => normalizeGridParams({ ...params, slotShape: "other" as "circle" })).toThrow("slotShape");
+  });
+
   it("keeps legacy grid params circular when no rectangular shape is specified", () => {
     const normalized = normalizeGridParams({
       ...DEFAULT_TRAY_PARAMS,
