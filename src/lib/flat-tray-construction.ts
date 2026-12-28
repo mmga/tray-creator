@@ -9,7 +9,7 @@ import {
 import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { ContouredFootprintState } from "./contoured-footprint-state";
 import { createGridBaseHoleConstructionPlan, createCustomBaseHoleConstructionPlan } from "./base-hole-planning";
-import { calculateCustomTrayFootprint, type CustomTrayFootprint } from "./custom-layout-math";
+import { calculateCustomTrayFootprint, resolveCustomConstructionCenter } from "./custom-layout-math";
 import { isGridCount, PARAM_CONFIG } from "./grid-config";
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
@@ -96,19 +96,6 @@ export function planGridTrayConstruction(params: TrayParams) {
 function planCustomGroove(slot: FreeSlot, centerX: number, centerY: number, bottom: number, length: number): FlatTrayGroove {
   return { ...getFreeSlotProfileGeometry(slot), shape: slot.shape,
     cx: slot.x - centerX, cy: slot.y - centerY, rotation: slot.rotation || 0, bottom, length };
-}
-
-/** 自定义托盘构造中心：自动尺寸按布局外接框中心，固定尺寸与盒体按外形中心。 */
-export function resolveCustomConstructionCenter(
-  footprint: Pick<CustomTrayFootprint, "footprintStyle" | "sizingMode" | "hasSlots" | "width" | "depth" | "minX" | "maxX" | "minY" | "maxY">,
-  box: ReturnType<typeof resolveStackableBoxParams>,
-) {
-  const usesBox = box.enabled && footprint.footprintStyle === "rectangular";
-  const useLayoutCenter = !usesBox && footprint.sizingMode === "auto" && footprint.hasSlots;
-  return {
-    centerX: useLayoutCenter ? (footprint.minX + footprint.maxX) / 2 : (usesBox ? box.outerWidth : footprint.width) / 2,
-    centerY: useLayoutCenter ? (footprint.minY + footprint.maxY) / 2 : (usesBox ? box.outerDepth : footprint.depth) / 2,
-  };
 }
 
 export interface CustomTrayConstructionPlan {

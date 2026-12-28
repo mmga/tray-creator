@@ -16,6 +16,23 @@ import { customContouredStateForTest } from "@/test/contoured-state";
 import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
 
 describe("Base-hole Construction Plan Interface", () => {
+  it.each([
+    [40.03, 0.405, true], // 宽度 66.44 舍入为 66.4，实测侧壁 0.585。
+    [40, 0.39, false], // 宽度 66.38 舍入为 66.4，实测侧壁 0.6。
+    [40, 0.4, false],
+  ])("自动底板按成品外形检查磁吸孔，中心距 %s mm、边距 %s mm", (distance, margin, blocked) => {
+    const plan = createCustomBaseHoleConstructionPlan({
+      ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "rectangular", traySizingMode: "auto",
+      baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "25",
+      boundarySpacingIndependent: true, boundarySpacing: margin, cornerRadius: 10,
+      slots: [55, 55 + distance].map((x, i) => ({
+        id: String(i), shape: "circle", width: 25, height: 25, rotation: 0, x, y: 30,
+      })),
+    });
+    expect(plan.blocked).toBe(blocked);
+    expect(plan.violations.map(v => v.slotIds)).toEqual(blocked ? [["0"], ["1"]] : []);
+  });
+
   it("堆叠盒按实际盒底校验磁吸孔，不受休眠的托盘边距影响", () => {
     const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, spacing: 0,
       holeDiameter: 25, slotDiameter: 25.4, smallBaseHoleSize: "25" as const };

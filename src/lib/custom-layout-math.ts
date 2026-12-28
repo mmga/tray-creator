@@ -184,6 +184,19 @@ export function calculateCustomTrayFootprint(
   };
 }
 
+/** 自定义托盘构造中心：自动尺寸按布局外接框中心，固定尺寸与盒体按外形中心。 */
+export function resolveCustomConstructionCenter(
+  footprint: CustomTrayFootprint,
+  box: ReturnType<typeof resolveStackableBoxParams>,
+) {
+  const usesBox = box.enabled && footprint.footprintStyle === "rectangular";
+  const useLayoutCenter = !usesBox && footprint.sizingMode === "auto" && footprint.hasSlots;
+  return {
+    centerX: useLayoutCenter ? (footprint.minX + footprint.maxX) / 2 : (usesBox ? box.outerWidth : footprint.width) / 2,
+    centerY: useLayoutCenter ? (footprint.minY + footprint.maxY) / 2 : (usesBox ? box.outerDepth : footprint.depth) / 2,
+  };
+}
+
 export function calculateFixedCustomTrayUsableArea(
   params: Pick<CustomLayoutParams, "trayWidth" | "trayDepth" | "cornerRadius" | "sideBevelWidth"
     | "spacing" | "boundarySpacing" | "boundarySpacingIndependent">,
