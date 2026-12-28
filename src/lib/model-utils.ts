@@ -154,7 +154,7 @@ export function subtractBaseHoles(
     if (centers.length === 0) return tray;
 
     const { presets, topWall } = BASE_HOLE_CONFIG;
-    const baseHoles: Geom3[] = centers.flatMap(({
+    const baseHoles: Geom3[] = centers.map(({
         cx,
         cy,
         baseHoleSize,
@@ -169,8 +169,8 @@ export function subtractBaseHoles(
         const effectiveBaseThickness = centerBaseThickness ?? baseThickness;
         const bottomWall = effectiveBaseThickness - topWall - depth;
 
-        if (bottomWall < minBottomWall - BASE_HOLE_WALL_EPSILON) {
-            return [];
+        if (!Number.isFinite(bottomWall) || bottomWall < minBottomWall - BASE_HOLE_WALL_EPSILON) {
+            throw new Error(`磁吸孔需要至少 ${minBottomWall} mm 底壁`);
         }
 
         const bhRadius = diameter / 2;

@@ -246,6 +246,13 @@ function validateMagneticInstructions(
 
   for (const instruction of instructions) {
     const slot = slotById.get(instruction.slotId)!;
+    const { minBottomWall } = getBaseHolePreset(instruction.preset);
+    if (!Number.isFinite(instruction.bottom) || instruction.bottom < minBottomWall - 1e-6) {
+      violations.push({
+        kind: "magnetic-base-hole-fit", code: "bottom-wall", slotIds: [slot.id],
+        message: `磁吸孔需要至少 ${minBottomWall} mm 底壁`,
+      });
+    }
     const radius = instruction.diameter / 2 + MAGNETIC_BASE_HOLE_MIN_SIDE_WALL;
     if (!slot.containsExpandedHole(radius, instruction)) {
       violations.push({

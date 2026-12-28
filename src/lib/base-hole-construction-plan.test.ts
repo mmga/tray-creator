@@ -91,6 +91,19 @@ describe("Base-hole Construction Plan", () => {
     expect(plan.violations[4].message).toContain("双铁片");
   });
 
+  it.each([[25, 2.2], [32, 2.4], [60, 2.4]])(
+    "%s mm 槽按实际磁片检查底壁，少 0.001 mm 就阻止切削",
+    (nominalWidth, minimum) => {
+      const plan = (floorHeight: number) => createBaseHoleConstructionPlan(params(), [
+        slot({ nominalWidth, nominalHeight: nominalWidth, floorHeight }),
+      ]);
+      expect(plan(minimum).blocked).toBe(false);
+      expect(plan(minimum - 0.001)).toMatchObject({
+        blocked: true, violations: [{ code: "bottom-wall", slotIds: ["slot-1"] }],
+      });
+    },
+  );
+
   it("为每个投影槽位生成不可变语义的磁吸孔切割指令", () => {
     const plan = createBaseHoleConstructionPlan(params(), [
       slot(),

@@ -70,7 +70,7 @@ export function getSteppedGroupMinBottomHeight(
     return STEPPED_LIMITS.bottomHeight.min;
   }
 
-  const baseHoleSize = resolveLargestPresetForSlots(slots);
+  const baseHoleSize = resolveLargestPresetForSlots(slots, params.smallBaseHoleSize);
   return Math.max(
     STEPPED_LIMITS.bottomHeight.min,
     params.holeDepth + getBaseHoleMinBaseThickness(baseHoleSize),

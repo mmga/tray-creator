@@ -165,6 +165,24 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(geometry)).toBeGreaterThan(0);
   });
 
+  it.each([["20", 2.2], ["25", 2.4]] as const)(
+    "25 mm 槽按所选 %s mm 磁片自动增厚，整件和分件均保留实际磁吸腔",
+    (smallBaseHoleSize, thickness) => {
+      const base = createParams();
+      const params: SteppedLayoutParams = {
+        ...base, footprintStyle: "rectangular", baseHoleStructure: "magnetic-base-hole",
+        smallBaseHoleSize, groups: [{ ...base.groups[0], bottomHeight: 3 }], slots: [base.slots[0]],
+      };
+      const [hole] = buildSteppedCadFeatureGraph(params).baseHoles;
+      expect(hole.baseHoleSize).toBe(smallBaseHoleSize);
+      expect(hole.baseThickness).toBeCloseTo(thickness, 6);
+      const [part] = createSteppedCadSplitParts(params);
+      for (const model of [createSteppedCadTrayModel(params), part.geometry]) {
+        expectPartHasBaseHoleCavity(model, hole);
+      }
+    },
+  );
+
   it("cuts magnetic base holes from the layered CAD main tray", () => {
     const baseParams = createParams();
     const params = {
