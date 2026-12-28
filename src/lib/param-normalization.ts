@@ -8,7 +8,9 @@ import type {
   FreeSlot,
   SteppedLayoutParams,
 } from "@/types/custom-tray";
-import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
+import { BASE_MAGNET_TARGETS, normalizeBaseConverterParams } from "@/lib/base-converter-config";
+import { pruneMagnetHoleTargets } from "@/lib/magnet-hole-slot-edits";
+import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import {
   CUSTOM_LAYOUT_DEFAULTS,
   CUSTOM_LIMITS,
@@ -399,37 +401,64 @@ export function normalizeMagnetHoleCandidate<M extends AppMode>(
   migrateLegacyHoles = true,
 ): ParamsByMode[M] {
   const candidate = normalizeParamsForMode(mode, structuredClone(source), recorder);
-  const attach = (raw: BaseHoleParams, normalized: BaseHoleParams, path: string) => {
+  const retain = (
+    owner: Pick<BaseHoleParams, "magnetPostHoles">, path: string, layout: MagnetHoleLayout, ids?: string[],
+  ) => {
+    // 网格已按归一化后的行列过滤，不能再用原件覆盖。
+    if (ids) owner.magnetPostHoles = pruneMagnetHoleTargets(layout, ids);
+    const before = Object.keys(layout.overridesByTargetId).length;
+    const after = Object.keys(owner.magnetPostHoles!.overridesByTargetId).length;
+    if (before !== after) recordMigration(recorder, {
+      path: path + ".overridesByTargetId", label: "磁铁桩孔独立编排",
+      previousValue: before, normalizedValue: after, count: before - after,
+      reason: "已清理目标不存在的独立编排，新增槽位将继承默认样式",
+    });
+  };
+  const attach = (
+    raw: BaseHoleParams, normalized: BaseHoleParams, path: string, slots?: readonly { id: string }[],
+  ) => {
     const layout = resolveImportedMagnetHoleLayout(raw.magnetPostHoles, path);
-    if (layout) normalized.magnetPostHoles = layout;
+    if (layout) retain(normalized, path, layout, slots?.map(slot => slot.id));
     else if (migrateLegacyHoles && normalized.baseHoleStructure === "magnet-post-hole") {
       normalized.magnetPostHoles = migrateLegacyMagnetPostHoles(normalized);
     }
   };
   switch (mode) {
-    case "base-converter":
+    case "base-converter": {
+      const base = candidate as BaseConverterParams;
+      if (base.magnetPostHoles) {
+        retain(base, "magnetPostHoles", base.magnetPostHoles, Object.values(BASE_MAGNET_TARGETS));
+      }
       break;
+    }
     case "storage-stepped": {
       const raw = source as StorageSteppedParams;
       for (const tray of (candidate as StorageSteppedParams).trays) {
-        attach(raw.trays[tray.stepIndex], tray, `trays[${tray.stepIndex}].magnetPostHoles`);
+        attach(raw.trays[tray.stepIndex], tray, `trays[${tray.stepIndex}].magnetPostHoles`, tray.slots);
       }
       break;
     }
     case "custom": {
       const raw = source as CustomLayoutParams;
       const next = candidate as CustomLayoutParams;
-      attach(raw, next, "magnetPostHoles");
-      if (migrateLegacyHoles && raw.bottomHollowing && next.bottomHollowing && !next.bottomHollowing.magnetPostHoles) {
-        const layout = migrateImportedHollowingMagnetHoles(raw.bottomHollowing, next.bottomHollowing);
-        if (layout) next.bottomHollowing.magnetPostHoles = layout;
+      attach(raw, next, "magnetPostHoles", next.slots);
+      const hollow = next.bottomHollowing;
+      if (hollow?.magnetPostHoles) {
+        retain(hollow, "bottomHollowing.magnetPostHoles", hollow.magnetPostHoles, next.slots.map(slot => slot.id));
+      } else if (migrateLegacyHoles && raw.bottomHollowing && hollow) {
+        const layout = migrateImportedHollowingMagnetHoles(raw.bottomHollowing, hollow);
+        if (layout) hollow.magnetPostHoles = layout;
       }
       break;
     }
     case "grid":
-    case "stepped":
-      attach(source as BaseHoleParams, candidate as BaseHoleParams, "magnetPostHoles");
+      attach(source as TrayParams, candidate as TrayParams, "magnetPostHoles");
       break;
+    case "stepped": {
+      const next = candidate as SteppedLayoutParams;
+      attach(source as SteppedLayoutParams, next, "magnetPostHoles", next.slots);
+      break;
+    }
   }
   return candidate;
 }

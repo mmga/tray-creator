@@ -10,6 +10,7 @@ import {
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
 import {
+  BASE_MAGNET_TARGETS,
   normalizeBaseConverterParams,
   resolveBaseConverterGeometry,
   validateBaseConverterParams,
@@ -89,20 +90,20 @@ export function getBaseConverterMagnetTarget(params: BaseConverterParams) {
   if (params.generationKind === "conversion") {
     const geometry = resolveBaseConverterGeometry(params);
     return {
-      id: "conversion", floorHeight: geometry.params.floorThickness,
+      id: BASE_MAGNET_TARGETS.conversion, floorHeight: geometry.params.floorThickness,
       shape: geometry.source.shape,
       width: geometry.recess.width, height: geometry.recess.depth, profile: createRecessProfile(geometry),
     };
   }
   if (params.generationKind === "plain" && params.plainBaseShape === "square") {
     const top = getSquareBaseTopDimensions(params.squareBaseSnapshot);
-    return { id: "plain-square", floorHeight: params.squareBaseSnapshot.height,
+    return { id: BASE_MAGNET_TARGETS.square, floorHeight: params.squareBaseSnapshot.height,
       shape: "rectangle" as const, width: top.width, height: top.depth,
       profile: roundedRectangle({ size: [top.width, top.depth], roundRadius: top.cornerRadius,
         segments: RENDER_CONFIG.cornerSegments }) };
   }
   const width = getRoundBaseTopDiameter(params.roundBaseSnapshot);
-  return { id: params.generationKind === "push-fit" ? "push-fit" : "plain-circle",
+  return { id: params.generationKind === "push-fit" ? BASE_MAGNET_TARGETS.pushFit : BASE_MAGNET_TARGETS.circle,
     floorHeight: params.roundBaseSnapshot.height, shape: "circle" as const, width, height: width,
     profile: ellipse({ radius: [width / 2, width / 2], segments: RENDER_CONFIG.cylinderSegments }) };
 }

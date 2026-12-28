@@ -164,6 +164,10 @@ const DEFAULT_TARGET = TARGET_BASE_STANDARDS[0];
 const DEFAULT_ROUND_BASE = ROUND_BASE_STANDARDS[2];
 const DEFAULT_SQUARE_BASE = SQUARE_BASE_STANDARDS[0];
 
+export const BASE_MAGNET_TARGETS = {
+  conversion: "conversion", square: "plain-square", circle: "plain-circle", pushFit: "push-fit",
+} as const;
+
 export const BASE_CONVERTER_DEFAULTS: BaseConverterParams = {
   generationKind: "conversion",
   plainBaseShape: "circle",

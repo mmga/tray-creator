@@ -3,6 +3,8 @@ import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 import { getBaseHoleMinBaseThickness } from "@/lib/config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
+import { updateGridParam } from "@/lib/grid-model-state";
+import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { createDefaultStorageSteppedParams } from "@/lib/storage-stepped-config";
 import historicalStepped from "@/lib/fixtures/historical-simple-stepped-base-holes.json";
@@ -856,6 +858,55 @@ it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修
   const result = readLayout();
   expect(result?.overridesByTargetId.a.holes.map(({ id }) => id)).toEqual(["same", "a:magnet-1"]);
   expect(readLayout()).toEqual(result);
+});
+
+it("导入网格不恢复越界的零孔覆盖，扩回原尺寸时新增槽位继承默认孔", () => {
+  const pattern = { diameter: 5, depth: 2, holes: [{ id: "center", offsetX: 0, offsetY: 0 }] };
+  const empty = { ...pattern, holes: [] };
+  const params: TrayParams = {
+    ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, baseHoleStructure: "magnet-post-hole",
+    magnetPostHoles: { schemaVersion: 1, defaultPattern: pattern,
+      overridesByTargetId: { "grid-0-0": empty, "grid-1-0": empty, "grid-01-0": empty } },
+  };
+  const { recorder, adjustments } = createImportNormalizationRecorder();
+  const restored = normalizeMagnetHoleCandidate("grid", params, recorder);
+  expect(restored.magnetPostHoles?.overridesByTargetId).toEqual({ "grid-0-0": empty });
+  expect(adjustments).toContainEqual(expect.objectContaining({ path: "magnetPostHoles.overridesByTargetId", count: 2 }));
+  expect(planGridTrayConstruction(updateGridParam(restored, "rows", 2)).baseHoles.instructions)
+    .toMatchObject([{ slotId: "grid-1-0" }]);
+  expect(Object.keys(params.magnetPostHoles!.overridesByTargetId)).toHaveLength(3);
+});
+
+it("按实际托盘分别清理不存在的目标，保留特殊槽名、零孔与底盘休眠区域", () => {
+  const empty = { diameter: 5, depth: 2, holes: [] };
+  const layout = {
+    schemaVersion: 1 as const, defaultPattern: empty,
+    overridesByTargetId: { ["__proto__"]: empty, gone: empty },
+  };
+  const slot = { id: "__proto__", x: 40, y: 40, width: 32, height: 32, rotation: 0, shape: "circle" as const };
+  const { recorder, adjustments } = createImportNormalizationRecorder();
+  const custom = normalizeMagnetHoleCandidate("custom", {
+    ...CUSTOM_LAYOUT_DEFAULTS, slots: [slot], magnetPostHoles: layout,
+    bottomHollowing: { ...CUSTOM_LAYOUT_DEFAULTS.bottomHollowing!, magnetPostHoles: layout },
+  }, recorder);
+  const stepped = normalizeMagnetHoleCandidate("stepped", {
+    ...STEPPED_LAYOUT_DEFAULTS, magnetPostHoles: layout,
+    slots: [{ ...slot, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id }],
+  }, recorder);
+  const storage = createDefaultStorageSteppedParams();
+  storage.trays[0] = { ...storage.trays[0], slots: [slot], magnetPostHoles: layout };
+  const tray = normalizeMagnetHoleCandidate("storage-stepped", storage, recorder).trays[0];
+  for (const owner of [custom, custom.bottomHollowing!, stepped, tray]) {
+    expect(Object.entries(owner.magnetPostHoles!.overridesByTargetId)).toEqual([["__proto__", empty]]);
+  }
+  const regions = { "plain-circle": empty, "plain-square": empty, "push-fit": empty, conversion: empty };
+  const converter = normalizeMagnetHoleCandidate("base-converter", {
+    ...BASE_CONVERTER_DEFAULTS, magnetPostHoles: { ...layout, overridesByTargetId: { ...regions, gone: empty } },
+  }, recorder);
+  expect(converter.magnetPostHoles?.overridesByTargetId).toEqual(regions);
+  expect(adjustments.filter(a => a.path.endsWith(".overridesByTargetId")).map(a => a.count))
+    .toEqual([1, 1, 1, 1, 1]);
+  expect(Object.keys(layout.overridesByTargetId)).toEqual(["__proto__", "gone"]);
 });
 
 it("保留网格、阶梯、底盘生成及各阶收纳托盘的共享布局", () => {
