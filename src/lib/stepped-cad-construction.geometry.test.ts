@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { measureBoundingBox, measureVolume } from "@jscad/modeling/src/measurements";
 import { BASE_HOLE_CONFIG } from "@/lib/config";
 import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
+import { exportStl } from "@/lib/stl-export";
 import {
   buildSteppedCadFeatureGraph,
   createSteppedCadSplitParts,
@@ -288,6 +289,18 @@ describe("CAD Stepped Construction geometry", () => {
       const parts = createSteppedCadSplitParts(params);
       expectPartHasBaseHoleCavity(parts[1].geometry, hole);
     }
+  });
+
+  it.each([[3.6, 52], [10, 65]])("榫头顶点靠近舍入边界时仍能闭合导出（高差 %s，中心距 %s）", async (rise, pitch) => {
+    const base = createParams();
+    const parts = createSteppedCadSplitParts({
+      ...base, footprintStyle: "rectangular", traySizingMode: "auto", cornerRadius: 4,
+      baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "25",
+      splitGrooveType: "profile", enableSplitRecess: false, enableSplitLocators: false,
+      slots: base.slots.map((slot, i) => ({ ...slot, x: 55 + i * pitch, y: 70 })),
+      groups: [base.groups[0], { ...base.groups[1], bottomHeight: 10 + rise }],
+    });
+    await exportStl(parts[1].geometry, "高层.stl", true);
   });
 
   it("builds one split part per isolated split unit", () => {

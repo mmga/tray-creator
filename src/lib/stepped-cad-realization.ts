@@ -35,7 +35,6 @@ import type {
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
-import generalizeModule from "@jscad/modeling/src/operations/modifiers/generalize";
 
 const { intersect, union } = booleans;
 const { extrudeLinear } = extrusions;
@@ -55,10 +54,6 @@ const LOCATOR_TAPER_STEPS = 6;
 const LOCATOR_MAX_COUNT = 6;
 const LOCATOR_MIN_SPACING = 14;
 const MIN_VALID_VOLUME = 0.001;
-const generalize = generalizeModule as unknown as (
-  options: { snap?: boolean; simplify?: boolean; triangulate?: boolean },
-  geometry: Geom3,
-) => Geom3;
 
 function createEmptyGeom() {
   return extrudeLinear(
@@ -156,14 +151,6 @@ type CadBaseCutPlan =
       holes: readonly SteppedCadMagnetPostHoleFeature[];
     };
 
-type CadFinishingPlan =
-  | { kind: "rectangular-fast-path" }
-  | {
-      kind: "repair";
-      preserveSmallFeatures: boolean;
-      rejectAtOrBelowVolume: number | null;
-    };
-
 interface CadEntityRealizationPlan {
   body: CadBodyPlan;
   assemblyAdditions: readonly CadSolidRecipe[];
@@ -171,7 +158,7 @@ interface CadEntityRealizationPlan {
   manufacturingAdditions: readonly CadSolidRecipe[];
   primaryCuts: readonly CadSolidRecipe[];
   baseCuts: CadBaseCutPlan;
-  finishing: CadFinishingPlan;
+  finishing: "rectangular-fast-path" | "whole" | "split";
 }
 
 interface CadSplitPartRealizationPlan extends CadEntityRealizationPlan {
@@ -256,54 +243,6 @@ function buildSplitPartIdLabel(groups: readonly SteppedCadGroupFeature[]) {
   return groups
     .map((group) => group.groupId.replace(/[^a-zA-Z0-9_-]+/g, "_"))
     .join("_");
-}
-
-function cleanupSplitPartMesh(
-  part: Geom3,
-  simplify = true,
-  triangulate = false,
-) {
-  return generalize(
-    {
-      snap: true,
-      simplify,
-      triangulate,
-    },
-    part,
-  ) as Geom3;
-}
-
-function cleanupIfBeneficial(part: Geom3, preserveSmallFeatures = false) {
-  const [[, , originalMinZ], [, , originalMaxZ]] = measureBoundingBox(part);
-
-  const cleanupOptions = preserveSmallFeatures
-    ? [
-        { simplify: false, triangulate: false },
-        { simplify: false, triangulate: true },
-      ]
-    : [
-        { simplify: true, triangulate: false },
-        { simplify: false, triangulate: false },
-        { simplify: true, triangulate: true },
-        { simplify: false, triangulate: true },
-      ];
-
-  for (const { simplify, triangulate } of cleanupOptions) {
-    try {
-      const cleaned = cleanupSplitPartMesh(part, simplify, triangulate);
-      const [[, , cleanedMinZ], [, , cleanedMaxZ]] = measureBoundingBox(cleaned);
-      const keepsZExtents =
-        cleanedMinZ <= originalMinZ + FEATURE_EPSILON &&
-        cleanedMaxZ >= originalMaxZ - FEATURE_EPSILON;
-
-      if (keepsZExtents && Math.abs(measureVolume(cleaned)) > MIN_VALID_VOLUME) {
-        return cleaned;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return part;
 }
 
 function orientPositiveVolume(geometry: Geom3) {
@@ -654,13 +593,7 @@ function buildWholeRealizationPlan(
       graph.magnetPostHoles,
       params.baseHoleSize,
     ),
-    finishing: rectangularFastPath
-      ? { kind: "rectangular-fast-path" }
-      : {
-          kind: "repair",
-          preserveSmallFeatures: baseHoleStructure === "magnet-post-hole",
-          rejectAtOrBelowVolume: null,
-        },
+    finishing: rectangularFastPath ? "rectangular-fast-path" : "whole",
   };
 }
 
@@ -738,20 +671,11 @@ function realizeCadEntity(plan: CadEntityRealizationPlan): Geom3 | null {
   body = applyCuts(body, plan.primaryCuts);
   body = applyBaseCuts(body, plan.baseCuts);
 
-  if (plan.finishing.kind === "rectangular-fast-path") {
-    return body;
-  }
-
-  const finished = orientPositiveVolume(
-    cleanupIfBeneficial(body, plan.finishing.preserveSmallFeatures),
-  );
-  if (
-    plan.finishing.rejectAtOrBelowVolume !== null &&
-    Math.abs(measureVolume(finished)) <= plan.finishing.rejectAtOrBelowVolume
-  ) {
-    return null;
-  }
-  return finished;
+  // 在三角化时统一舍入，提前按模型尺寸吸附会把同一接缝分到相邻格点。
+  if (plan.finishing === "rectangular-fast-path") return body;
+  const volume = measureVolume(body);
+  if (plan.finishing === "split" && Math.abs(volume) <= MIN_VALID_VOLUME) return null;
+  return volume < 0 ? geom3.invert(body) : body;
 }
 
 function requireSplitMagneticSupport(
@@ -930,11 +854,7 @@ function buildSplitPartRealizationPlans({
         splitUnit.magnetPostHoles,
         params.baseHoleSize,
       ),
-      finishing: {
-        kind: "repair",
-        preserveSmallFeatures: baseHoleStructure === "magnet-post-hole",
-        rejectAtOrBelowVolume: MIN_VALID_VOLUME,
-      },
+      finishing: "split",
       metadata: {
         index,
         filenameLabel,
