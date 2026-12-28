@@ -86,6 +86,16 @@ export function useSteppedViewportWorkspace({
     }
   }, [activeSteppedGroupId, model.params.slots, selectedSlotIds, setActiveSteppedGroupId]);
 
+  const boundaryLabels = useMemo(() => {
+    const issues = model.slotIssues;
+    if (!issues) return;
+    const labels = new Map<string, string>();
+    for (const id of issues.clipped) labels.set(id, "槽口切边");
+    for (const id of issues.floating) labels.set(id, "上层悬空");
+    for (const id of issues.missing) labels.set(id, "凹槽越界");
+    return labels.size ? labels : undefined;
+  }, [model.slotIssues]);
+
   const canvas = useMemo(
     () => (
       <LayoutCanvas
@@ -97,6 +107,8 @@ export function useSteppedViewportWorkspace({
           params: model.params,
           focusedGroupId: previewGroupId,
           groupOutlines: model.outlinePreview,
+          // 拖动中不把上次提交的材料检查结果套用到新位置。
+          boundaryLabels: model.params === persistedParams ? boundaryLabels : undefined,
           contouredState:
             model.workingContouredFootprintState?.status !== "inactive"
               ? (model.workingContouredFootprintState ?? { status: "inactive" })
@@ -124,7 +136,7 @@ export function useSteppedViewportWorkspace({
         }}
       />
     ),
-    [activeSteppedGroupId, editInteractionChanged, locateSlotIds, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
+    [activeSteppedGroupId, boundaryLabels, editInteractionChanged, locateSlotIds, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
   );
 
   const viewport = useMemo(

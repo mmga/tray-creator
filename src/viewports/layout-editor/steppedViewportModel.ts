@@ -10,11 +10,13 @@ export function buildSteppedLayoutEditorViewportModel({
   params,
   focusedGroupId,
   groupOutlines,
+  boundaryLabels,
   contouredState,
 }: {
   params: SteppedLayoutParams;
   focusedGroupId: string | null;
   groupOutlines: GroupOutlinePreview[] | null;
+  boundaryLabels?: ReadonlyMap<string, string>;
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
 }): LayoutEditorViewportModel {
   // boundary spacing 缺失时跟随 spacing（CONTEXT:613）
@@ -50,6 +52,7 @@ export function buildSteppedLayoutEditorViewportModel({
       // 该函数已按 footprintStyle 分流（rectangular 复用 feature-graph 矩形 footprint）
       groupOutlines,
       slotGroups: params.groups,
+      boundaryLabels,
       footprintWarnings,
     },
     interactions: {},

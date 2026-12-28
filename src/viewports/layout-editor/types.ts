@@ -29,6 +29,7 @@ export interface LayoutEditorViewportModel {
   slots: LayoutEditorSlot[];
   overlays: {
     collisionState?: CanvasCollisionState<LayoutEditorSlot>;
+    boundaryLabels?: ReadonlyMap<string, string>;
     focusedGroupId?: string | null;
     groupOutlines?: GroupOutlinePreview[] | null;
     slotGroups?: SlotGroup[] | null;

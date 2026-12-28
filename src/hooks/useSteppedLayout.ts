@@ -78,6 +78,7 @@ export type SteppedViewportModel = Pick<
   UseSteppedLayoutReturn,
   | "params"
   | "persistedParams"
+  | "slotIssues"
   | "setContouredWorkingPreviewEnabled"
   | "cancelContinuousEdit"
   | "outlinePreview"

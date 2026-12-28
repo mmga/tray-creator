@@ -3,6 +3,7 @@ import type { CanvasConnectorPair } from "@/lib/canvas-collision-model";
 
 interface CanvasIssueNavigatorProps {
   boundaryIds: readonly string[];
+  boundaryLabels?: ReadonlyMap<string, string>;
   pairs: readonly CanvasConnectorPair[];
   selectedIds: ReadonlySet<string>;
   onLocate: (ids: string[]) => void;
@@ -10,11 +11,12 @@ interface CanvasIssueNavigatorProps {
 }
 
 export function CanvasIssueNavigator({
-  boundaryIds, pairs, selectedIds, onLocate, disabled,
+  boundaryIds, boundaryLabels, pairs, selectedIds, onLocate, disabled,
 }: CanvasIssueNavigatorProps) {
   const count = boundaryIds.length + pairs.length;
   if (!count) return null;
-  const issue = boundaryIds.length && pairs.length ? "问题" : pairs.length ? "间距不足" : "越界槽";
+  const slotLabel = boundaryLabels ? "问题槽" : "越界槽";
+  const issue = boundaryIds.length && pairs.length ? "问题" : pairs.length ? "间距不足" : slotLabel;
 
   // 由当前选区反查序号，修复或删除凹槽后不会沿用旧下标。
   const pair = selectedIds.size === 2
@@ -45,12 +47,12 @@ export function CanvasIssueNavigator({
       )}
       <button type="button" className={buttonClass} disabled={disabled}
         aria-label={count > 1 ? "定位下一个布局问题" : "定位布局问题"}
-        title={`${boundaryIds.length} 个越界槽，${pairs.length} 对间距不足`}
+        title={`${boundaryIds.length} 个${slotLabel}，${pairs.length} 对间距不足`}
         onClick={() => locate(1)}>
         <LocateFixed aria-hidden="true" className="size-4" />
         <span aria-live="polite">
           {current < 0 ? `定位${issue} · ${count}`
-            : `${pair < 0 ? "凹槽越界" : "间距不足"} · ${current + 1}/${count}`}
+            : `${pair < 0 ? boundaryLabels?.get(boundaryIds[current]) ?? "凹槽越界" : "间距不足"} · ${current + 1}/${count}`}
         </span>
         {count > 1 && <ChevronRight aria-hidden="true" className="size-4" />}
       </button>

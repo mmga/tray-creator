@@ -106,6 +106,7 @@ export default function LayoutCanvas({
       focusedGroupId,
       groupOutlines,
       slotGroups,
+      boundaryLabels,
       footprintWarnings,
       bottomHollowing,
       magnetPostHoles,
@@ -266,14 +267,14 @@ export default function LayoutCanvas({
   const collisionOptions = useMemo(
     () => ({
       ...heightGroupSpacingOptions,
-      getBoundaryReasons: fixedUsableArea
-        ? (slot: FreeSlot | SteppedSlot) =>
-            isCustomSlotWithinFixedTrayUsableArea(slot, fixedUsableArea)
-              ? []
-              : ["超出固定托盘可用区域"]
-        : undefined,
+      getBoundaryReasons: (slot: FreeSlot | SteppedSlot) => {
+        const label = boundaryLabels?.get(slot.id);
+        if (label) return [label];
+        return fixedUsableArea && !isCustomSlotWithinFixedTrayUsableArea(slot, fixedUsableArea)
+          ? ["超出固定托盘可用区域"] : [];
+      },
     }),
-    [fixedUsableArea, heightGroupSpacingOptions],
+    [boundaryLabels, fixedUsableArea, heightGroupSpacingOptions],
   );
 
   const collisionState = useMemo(
@@ -1165,6 +1166,7 @@ export default function LayoutCanvas({
         <div className={`absolute ${isEffectiveOversized ? "top-24" : "top-14"} right-3 z-10`}>
           <CanvasIssueNavigator
             boundaryIds={boundaryIds}
+            boundaryLabels={boundaryLabels}
             pairs={connectorPairs}
             selectedIds={effectiveSelectedIds}
             onLocate={locateIssue}

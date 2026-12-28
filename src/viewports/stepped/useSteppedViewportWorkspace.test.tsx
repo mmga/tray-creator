@@ -14,6 +14,7 @@ describe("useSteppedViewportWorkspace", () => {
       persistedParams: STEPPED_LAYOUT_DEFAULTS,
       setContouredWorkingPreviewEnabled: vi.fn(),
       cancelContinuousEdit,
+      slotIssues: null,
       outlinePreview: null,
       workingContouredFootprintState: { status: "inactive" },
       contouredFootprintState: { status: "inactive" },

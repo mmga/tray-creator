@@ -8,14 +8,14 @@ function circle(id: string, x: number, y: number): FreeSlot {
   return { id, x, y, shape: "circle", width: 20, height: 20, slotWidth: 20, rotation: 0 };
 }
 
-function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>) {
+function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>, boundaryLabels?: ReadonlyMap<string, string>) {
   const model: LayoutEditorViewportModel = {
     trayFrame: {
       width: 240, depth: 180, spacing: 5, boundarySpacing: 0, cornerRadius: 0,
       sideBevelWidth: 0, showEffectiveBaseplate: false, showMaxBuildBoundary: false,
       fixedUsableArea: { x: 0, y: 0, width: 240, depth: 180, cornerRadius: 0 },
     },
-    slots, overlays: {}, interactions: { slotHeightById },
+    slots, overlays: { boundaryLabels }, interactions: { slotHeightById },
   };
   const commands = {
     undo: vi.fn(),
@@ -186,6 +186,20 @@ describe("布局定位和选区操作", () => {
     fireEvent.click(screen.getByRole("button", { name: "对齐" }));
     expect(svg.querySelector("[data-transform-preview]")).toBeNull();
     expect(commands.updateMultipleSlots).toHaveBeenCalledTimes(1);
+  });
+
+  it("阶梯材料问题与相同槽的净距冲突分别定位，删槽后清除标记", () => {
+    const high = circle("high", 100, 50), other = circle("other", 120, 50);
+    const { commands, replace } = setup([high, other], undefined, new Map([["high", "上层悬空"]]));
+    const next = screen.getByRole("button", { name: "定位下一个布局问题" });
+    fireEvent.click(next);
+    expect(next).toHaveTextContent("上层悬空 · 1/2");
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["high"]);
+    fireEvent.click(next);
+    expect(next).toHaveTextContent("间距不足 · 2/2");
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["high", "other"]);
+    replace([other]);
+    expect(screen.queryByRole("group", { name: "布局问题定位" })).toBeNull();
   });
 
   it("从越界槽循环定位到冲突对，修复、删槽后按最新布局定位", () => {
