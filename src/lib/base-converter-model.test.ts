@@ -16,6 +16,8 @@ import {
   resolveBaseConverterGeometry,
 } from "@/lib/base-converter-config";
 import { createBaseConverterModel } from "@/lib/base-converter-model";
+import { triangulateJscad } from "@/lib/jscad-triangulation";
+import { openEdges } from "@/lib/mesh-junctions";
 import { RENDER_CONFIG } from "@/lib/config";
 import { prepareBaseConverterMagnetHoleApplication } from "@/lib/base-converter-magnet-hole-application";
 import { getBaseConverterSTLFilename } from "@/lib/base-converter-model-service";
@@ -246,6 +248,15 @@ describe("base converter model", () => {
     expect(max[1] - min[1]).toBeCloseTo(25, 1);
     expect(max[2] - min[2]).toBeCloseTo(3.2, 2);
     expect(measurements.measureVolume(geometry)).toBeCloseTo(767.696165, 5);
+  });
+
+  it("70×105 mm 椭圆斜面与凹槽相切处的细接缝在预览阶段闭合", () => {
+    const geometry = createBaseConverterModel(normalizeBaseConverterParams({
+      sourceStandardId: "source-50x100", targetStandardId: "target-ellipse-70x105",
+      floorThickness: 3, recessDepth: 2, conversionClearance: 0.2, sideBevelWidth: 1.8,
+    }));
+    const faces = triangulateJscad(geometry);
+    expect(openEdges(faces.map((face) => face.vertices))).toEqual([]);
   });
 
   it("creates the reference 50x100 to 70x105 oval conversion", () => {
