@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ParamSlider } from "@/components/ui/ParamSlider";
@@ -253,6 +253,23 @@ describe("ParamSlider", () => {
 
     expect(onParentKeyDown).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("从数字输入直接切换到另一个滑块时先提交输入", () => {
+    const events: string[] = [];
+    const config = { min: 1, max: 30, step: 1 };
+    render(<>
+      <ParamSlider label="列数" value={2} config={config}
+        onChange={(value) => events.push(`列数 ${value}`)} />
+      <ParamSlider label="行数" value={5} config={config}
+        onChange={vi.fn()} onContinuousChange={vi.fn()}
+        onContinuousChangeStart={() => { events.push("开始拖动行数"); }} />
+    </>);
+    const columns = screen.getByRole("spinbutton", { name: "列数" });
+    act(() => columns.focus());
+    fireEvent.change(columns, { target: { value: "7" } });
+    fireEvent.pointerDown(screen.getByRole("slider", { name: "行数滑块" }));
+    expect(events).toEqual(["列数 7", "开始拖动行数"]);
   });
 
   it("把一次滑动表达为 begin、preview、commit 生命周期", () => {

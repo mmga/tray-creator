@@ -56,10 +56,11 @@ export function ParamSlider({
     );
     const beginContinuousChange = (event: React.PointerEvent) => {
         if (!onContinuousChange) return;
-        if (drag.current || event.button > 0 || onContinuousChangeStart?.() === false) {
-            event.preventDefault();
-            return;
-        }
+        if (drag.current || event.button > 0) return event.preventDefault();
+        // 指针按下发生在原输入框失焦之前，先提交数值再开启连续编辑。
+        const active = event.currentTarget.ownerDocument.activeElement;
+        if (active instanceof HTMLInputElement && active.type === "number") active.blur();
+        if (onContinuousChangeStart?.() === false) return event.preventDefault();
         drag.current = { target: event.target as Element, id: event.pointerId };
     };
     const commitContinuousChange = () => {
