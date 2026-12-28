@@ -12,6 +12,7 @@ vi.mock("@/components/ui/slider", () => ({
     onKeyDownCapture,
     onPointerDownCapture,
     onPointerCancel,
+    onLostPointerCapture,
     onValueChange,
     onValueCommit,
     "aria-label": ariaLabel,
@@ -24,6 +25,7 @@ vi.mock("@/components/ui/slider", () => ({
     onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>;
     onPointerDownCapture?: React.PointerEventHandler<HTMLDivElement>;
     onPointerCancel?: React.PointerEventHandler<HTMLDivElement>;
+    onLostPointerCapture?: React.PointerEventHandler<HTMLDivElement>;
     onValueChange?: (value: number[]) => void;
     onValueCommit?: (value: number[]) => void;
     "aria-label"?: string;
@@ -33,6 +35,7 @@ vi.mock("@/components/ui/slider", () => ({
       <div
         onPointerDownCapture={onPointerDownCapture}
         onPointerCancel={onPointerCancel}
+        onLostPointerCapture={onLostPointerCapture}
       >
         <div
           data-testid="slider-props"
@@ -280,6 +283,28 @@ describe("ParamSlider", () => {
     expect(preview).toHaveBeenCalledWith(11);
     expect(commit).toHaveBeenCalledTimes(1);
     expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it("没有提交事件时释放捕获会结束编辑，正常提交后不重复取消", () => {
+    const begin = vi.fn();
+    const cancel = vi.fn();
+    const commit = vi.fn();
+    const change = vi.fn();
+    render(<ParamSlider label="长度" value={10} config={{ min: 0, max: 20, step: 1 }}
+      onChange={change} onContinuousChange={vi.fn()} onContinuousChangeStart={begin}
+      onContinuousChangeCommit={commit} onContinuousChangeCancel={cancel} />);
+    const control = screen.getByRole("button", { name: "preview next value" });
+    fireEvent.pointerDown(control);
+    fireEvent.lostPointerCapture(control);
+    expect(cancel).toHaveBeenCalledOnce();
+    fireEvent.pointerDown(control);
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("button", { name: "commit value" }));
+    fireEvent.lostPointerCapture(control);
+    expect(begin).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(change).not.toHaveBeenCalled();
   });
 
   it("begin 被拒绝时不进入连续预览", () => {

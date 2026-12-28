@@ -43,7 +43,7 @@ export function ParamSlider({
     const [inputDraft, setInputDraft] = useState(() => String(safeValue));
     const [isInputFocused, setIsInputFocused] = useState(false);
     const skipNextBlurCommitRef = useRef(false);
-    const continuousEditActiveRef = useRef(false);
+    const drag = useRef<{ target: Element; id: number } | null>(null);
     const sliderValue = useMemo(() => [safeValue], [safeValue]);
     const displayedInputValue = isInputFocused ? inputDraft : String(safeValue);
     const handleValueChange = useCallback(
@@ -54,29 +54,24 @@ export function ParamSlider({
         },
         [onChange, safeValue],
     );
-    const beginContinuousChange = useCallback((): boolean => {
-        if (!onContinuousChange) return false;
-        if (continuousEditActiveRef.current) return true;
-        if (onContinuousChangeStart?.() === false) return false;
-        continuousEditActiveRef.current = true;
-        return true;
-    }, [onContinuousChange, onContinuousChangeStart]);
-    const previewContinuousChange = useCallback((nextValue: number) => {
-        if (!onContinuousChange) {
-            handleValueChange(nextValue);
+    const beginContinuousChange = (event: React.PointerEvent) => {
+        if (!onContinuousChange) return;
+        if (drag.current || event.button > 0 || onContinuousChangeStart?.() === false) {
+            event.preventDefault();
             return;
         }
-        if (!beginContinuousChange()) return;
-        if (nextValue !== safeValue) onContinuousChange(nextValue);
-    }, [beginContinuousChange, handleValueChange, onContinuousChange, safeValue]);
-    const commitContinuousChange = useCallback(() => {
-        if (!continuousEditActiveRef.current) return;
-        continuousEditActiveRef.current = false;
+        drag.current = { target: event.target as Element, id: event.pointerId };
+    };
+    const commitContinuousChange = () => {
+        if (!drag.current) return;
+        drag.current = null;
         onContinuousChangeCommit?.();
-    }, [onContinuousChangeCommit]);
+    };
     const cancelContinuousChange = useCallback(() => {
-        if (!continuousEditActiveRef.current) return;
-        continuousEditActiveRef.current = false;
+        const pointer = drag.current;
+        if (!pointer) return;
+        drag.current = null;
+        if (pointer.target.hasPointerCapture?.(pointer.id)) pointer.target.releasePointerCapture(pointer.id);
         onContinuousChangeCancel?.();
     }, [onContinuousChangeCancel]);
     const cancelContinuousChangeRef = useRef(cancelContinuousChange);
@@ -181,12 +176,26 @@ export function ParamSlider({
                 max={effectiveMax}
                 step={config.step}
                 onPointerDownCapture={beginContinuousChange}
-                onPointerCancel={cancelContinuousChange}
+                onPointerCancel={(event) => {
+                    if (drag.current?.id === event.pointerId) cancelContinuousChange();
+                }}
+                // Radix 在只点击滑块或拖回原值时不触发提交。
+                onLostPointerCapture={(event) => {
+                    if (drag.current?.id === event.pointerId) cancelContinuousChange();
+                }}
                 onKeyDownCapture={(event) => {
-                    if (event.key === "Escape") cancelContinuousChange();
+                    if (event.key === "Escape" && drag.current) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        cancelContinuousChange();
+                    }
                     blockArrowKeyParamAdjust(event);
                 }}
-                onValueChange={([v]) => previewContinuousChange(v)}
+                onValueChange={([next]) => {
+                    if (next === safeValue) return;
+                    if (drag.current && onContinuousChange) onContinuousChange(next);
+                    else handleValueChange(next);
+                }}
                 onValueCommit={commitContinuousChange}
                 className="py-1"
             />

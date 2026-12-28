@@ -1,9 +1,21 @@
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 
 describe("ParamSlider with Radix Slider", () => {
+  it("键盘跳转只提交一次离散编辑，不开启悬挂的连续预览", () => {
+    const onChange = vi.fn();
+    const begin = vi.fn();
+    const preview = vi.fn();
+    render(<ParamSlider label="行数" value={5} config={{ min: 1, max: 30, step: 1 }}
+      onChange={onChange} onContinuousChangeStart={begin} onContinuousChange={preview} />);
+    fireEvent.keyDown(screen.getByRole("slider"), { key: "End" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(30);
+    expect(begin).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+  });
+
   it("does not call onChange while rendering a controlled value", () => {
     const onChange = vi.fn();
 
