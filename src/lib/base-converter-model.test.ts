@@ -16,6 +16,7 @@ import {
   resolveBaseConverterGeometry,
 } from "@/lib/base-converter-config";
 import { createBaseConverterModel } from "@/lib/base-converter-model";
+import { RENDER_CONFIG } from "@/lib/config";
 import { prepareBaseConverterMagnetHoleApplication } from "@/lib/base-converter-magnet-hole-application";
 import { getBaseConverterSTLFilename } from "@/lib/base-converter-model-service";
 
@@ -42,6 +43,26 @@ describe("base converter model", () => {
       measurements.measureVolume(createBaseConverterModel({ ...plain, magnetPostHolesEnabled: false })),
     );
     expect(prepareBaseConverterMagnetHoleApplication(plain, request)).toMatchObject({ status: "invalid" });
+  });
+
+  it.each([0.596, 0.599, 0.6, 0.601])("直壁转换底盘按成品外轮廓检查 %s mm 桩孔侧壁", (wall) => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3 };
+    const offset = (12.5 - (2.5 + wall) / Math.cos(Math.PI / RENDER_CONFIG.cylinderSegments)) / Math.SQRT2;
+    const pattern = { diameter: 5, depth: 1.5, holes: [{ id: "p", offsetX: offset, offsetY: offset }] };
+    const result = prepareBaseConverterMagnetHoleApplication(params, {
+      targetIds: ["conversion"], operation: "replace", pattern, confirmActivation: true,
+    });
+    const create = () => createBaseConverterModel({
+      ...params, magnetPostHolesEnabled: true,
+      magnetPostHoles: { schemaVersion: 1, defaultPattern: pattern, overridesByTargetId: {} },
+    });
+    if (wall < 0.6) {
+      expect(result).toMatchObject({ status: "invalid", message: expect.stringContaining("侧壁") });
+      expect(create).toThrow("侧壁");
+    } else {
+      expect(result.status).toBe("ready");
+      expect(create).not.toThrow();
+    }
   });
 
   it("底盘预览按实际切孔顺序报告越界孔及六边贯穿孔冲突", () => {

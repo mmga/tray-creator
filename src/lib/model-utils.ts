@@ -19,6 +19,11 @@ const { mat4 } = maths;
 
 // ── 共享建模工具 ──────────────────────────
 
+export function profileEdges(shape: Geom2) {
+    return geom2.toSides(shape).map(([[ax, ay], [bx, by]]) =>
+      [{ x: ax, y: ay }, { x: bx, y: by }] as const);
+}
+
 /** 同一工序先合并切体，避免 JSCAD 为每一个孔重新构造整块托盘的空间分区。 */
 export function subtractCutters(body: Geom3, cutters: Geom3[]): Geom3 {
     if (!cutters.length) return body;

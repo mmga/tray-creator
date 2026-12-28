@@ -8,6 +8,7 @@ import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import { RENDER_CONFIG } from "@/lib/config";
 import { roundLayoutDimensionToTenth } from "@/lib/custom-layout-math";
 import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { profileEdges } from "@/lib/model-utils";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
@@ -537,17 +538,12 @@ export function buildSteppedCadFootprintPlan(
   };
 }
 
-function toEdges(shape: Geom2) {
-  return geom2.toSides(shape).map(([[ax, ay], [bx, by]]) =>
-    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
-}
-
 /** 孔腔经过的每个高度带都要有足够材料，二维预览的分组标签不能代表实体。 */
 export function steppedLayerMaterial(
   layers: readonly Pick<SteppedCadLayerFeature, "fromHeight" | "toHeight" | "footprint">[],
 ) {
   const sections = layers.map(({ fromHeight, toHeight, footprint }) => ({
-    fromHeight, toHeight, edges: toEdges(footprint),
+    fromHeight, toHeight, edges: profileEdges(footprint),
   }));
   return (x: number, y: number, radius: number, bottom: number, top: number) => {
     let covered = bottom;
@@ -746,7 +742,7 @@ export function buildSteppedCadFeatureGraph(
   const layout = params.baseHoleStructure === "magnet-post-hole" ? params.magnetPostHoles : undefined;
   const containsMaterial = layout && steppedLayerMaterial(footprintPlan.layers);
   const baseHolePlan = layout && containsMaterial ? createProjectedMagnetPostHolePlan(layout, "stepped", slotHoles.map((slot) => {
-    const edges = toEdges(slot.profile);
+    const edges = profileEdges(slot.profile);
     const angle = slot.rotation * Math.PI / 180;
     const sin = Math.sin(angle);
     const cos = Math.cos(angle);

@@ -30,7 +30,7 @@ import {
 import type { BaseConverterParams } from "@/types/custom-tray";
 import { createProjectedMagnetPostHolePlan } from "@/lib/base-hole-construction-plan";
 import { circleFitsMaterialEdges } from "@/lib/slot-profile-geometry";
-import { subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
+import { profileEdges, subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
 
 const { intersect, subtract, union } = booleans;
 const { extrudeFromSlices, extrudeLinear, slice } = extrusions;
@@ -123,11 +123,14 @@ export function planBaseConverterModel(params: BaseConverterParams) {
   const layout = normalized.magnetPostHolesEnabled ? normalized.magnetPostHoles : undefined;
   if (!layout) return { body };
   const target = getBaseConverterMagnetTarget(normalized);
-  const edges = geom2.toSides(target.profile).map(([[ax, ay], [bx, by]]) =>
-    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
+  const edges = profileEdges(target.profile);
+  // 直壁转换件在槽底以下是等截面实心体，按孔的标称半径测净距，避免内接探针漏判。
+  const straightWalls = normalized.generationKind === "conversion" && normalized.sideBevelWidth === 0
+    ? profileEdges(targetProfile(normalized.geometrySnapshot.target, 0)) : undefined;
   const containsMaterial = (x: number, y: number, radius: number, bottom: number, top: number) => {
     const height = top - bottom;
     if (bottom < -1e-6 || height <= 0) return false;
+    if (straightWalls) return circleFitsMaterialEdges(straightWalls, x, y, radius);
     const probe = translate([x, y, bottom + height / 2],
       primitives.cylinder({ radius, height, segments: RENDER_CONFIG.cylinderSegments }));
     const expected = measurements.measureVolume(probe);
