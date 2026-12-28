@@ -283,7 +283,7 @@ export default function MagnetPostHoleEditor({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) requestClose(); }}>
-      <DialogContent className="flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] max-w-[66rem] flex-col overflow-hidden rounded-xl border-[#40382c] bg-[#16130f] md:h-[min(46rem,92dvh)]"
+      <DialogContent className="flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] max-w-[66rem] flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border-[#40382c] bg-[#16130f] md:h-[min(46rem,92dvh)]"
         onPointerDownOutside={(event) => event.preventDefault()}
         onKeyDown={(event) => {
           event.stopPropagation();
@@ -313,7 +313,7 @@ export default function MagnetPostHoleEditor({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4 [@media(max-height:42rem)]:flex-none [@media(max-height:42rem)]:overflow-visible">
           {chooseTargets && panel === "targets" && <section aria-label="应用目标" className="mb-3 space-y-2 rounded-lg border border-[#40382c] bg-[#1d1913] p-3">
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => changeTargetIds(targets.map(({ id }) => id))}>全选</Button>
@@ -367,7 +367,7 @@ export default function MagnetPostHoleEditor({
             </div>
           </section>}
 
-          <div className="grid h-full gap-3 md:auto-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <div className="grid h-full gap-3 [@media(max-height:42rem)]:h-auto md:auto-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <section aria-label="孔位画布" className={`${mobileView === "canvas" ? "flex" : "hidden md:flex"} min-w-0 flex-col gap-3 rounded-lg border border-[#383024] bg-[#1b1711] p-3`}>
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" className="border-[#8a7049] bg-[#33291a] text-[#eed7a8]"
@@ -388,7 +388,7 @@ export default function MagnetPostHoleEditor({
                   <option value="circle">圆形</option><option value="ellipse">椭圆</option><option value="rectangle">矩形</option>
                 </select>
               </label>}
-            <svg ref={svg} aria-label="孔位预览" role="img" className="h-0 min-h-[13rem] w-full flex-1 touch-none rounded-lg border border-[#3a3328] bg-[#0e0c09] md:min-h-[17rem]"
+            <svg ref={svg} aria-label="孔位预览" role="img" className="h-0 min-h-[13rem] max-h-[60dvh] w-full flex-1 rounded-lg border border-[#3a3328] bg-[#0e0c09] md:min-h-[17rem]"
               viewBox={`${-width / 2 - padding} ${-height / 2 - padding} ${width + padding * 2} ${height + padding * 2}`}
               onPointerMove={moveDrag} onPointerUp={(event) => endDrag(event)} onPointerCancel={(event) => endDrag(event, true)}
               onLostPointerCapture={(event) => endDrag(event, true)}>
@@ -398,7 +398,7 @@ export default function MagnetPostHoleEditor({
                   fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />}
               {holes.map((hole) => <circle key={hole.id} cx={hole.offsetX} cy={-hole.offsetY} r={Math.max(0, hole.diameter / 2)}
                 fill={hole.id === activeHole?.id ? "#fbce74" : "#15110e"} stroke="#fbce74" strokeWidth={0.4}
-                className="cursor-grab" onPointerDown={(event) => startDrag(event, hole)} />)}
+                className="cursor-grab touch-none" onPointerDown={(event) => startDrag(event, hole)} />)}
             </svg>
             </section>
 
