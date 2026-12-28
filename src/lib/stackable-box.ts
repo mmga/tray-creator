@@ -90,14 +90,14 @@ export const STACKABLE_BOX_LIMITS = {
     // 高度使用动态结构下限（trayTopZ + 过渡斜面 + 顶部导向），静态下限仅为兜底值。
     min: 1,
     max: 5000,
-    step: 0.1,
+    step: 0.01,
     unit: "mm",
   },
   minimumWallClearance: {
     label: "最小内壁间距",
     min: 0,
     max: 20,
-    step: 1,
+    step: 0.1,
     unit: "mm",
   },
   xyFitClearance: {
@@ -400,10 +400,10 @@ export function validateBoxBaseGeometry(
     holeDepth,
     basePlateOnly,
   );
-  if (params.outerHeight < height.minimumOuterHeight) {
+  if (params.outerHeight < height.minimumOuterHeight - BOX_EPSILON) {
     reasons.push({
       code: "outer-height-below-minimum",
-      message: `盒体外高低于结构下限 ${height.minimumOuterHeight.toFixed(1)} mm`,
+      message: `盒体外高低于结构下限 ${Number(height.minimumOuterHeight.toFixed(6))} mm`,
     });
   }
 

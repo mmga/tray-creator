@@ -1,4 +1,6 @@
-import { calculateBottomGuideInset, calculateBottomSeatSlopeHeight, calculateTopSeatSupportHeight, STACKABLE_BOX_SPECS } from "./stackable-box";
+import {
+  BOX_EPSILON, calculateBottomGuideInset, calculateBottomSeatSlopeHeight, calculateTopSeatSupportHeight, STACKABLE_BOX_SPECS,
+} from "./stackable-box";
 import type { TrayBodyProfile } from "./tray-body-profiles";
 
 export interface StackableBoxLidInput {
@@ -45,13 +47,13 @@ export function planStackableBoxBody(input: StackableBoxBodyInput) {
   const topSeat = outerHeight - guide;
   const transition = topSeat - support;
   const wallStart = Math.max(trayTopZ, bottomSlope);
-  if (transition < wallStart) {
-    throw new Error(`盒体外高 ${outerHeight} mm 不足以容纳上下互补斜面和承重座（至少需要 ${(wallStart + support + guide).toFixed(1)} mm）`);
+  if (transition < wallStart - BOX_EPSILON) {
+    throw new Error(`盒体外高 ${outerHeight} mm 不足以容纳上下互补斜面和承重座（至少需要 ${Number((wallStart + support + guide).toFixed(6))} mm）`);
   }
-  const lowerCavity = trayTopZ < bottomSlope
+  const lowerCavity = trayTopZ < bottomSlope - BOX_EPSILON
     ? [boxProfile(input, trayTopZ, bottomInset * (1 - trayTopZ / bottomSlope) + wall), boxProfile(input, bottomSlope, wall)]
     : [boxProfile(input, trayTopZ, wall)];
-  if (transition > wallStart) lowerCavity.push(boxProfile(input, transition, wall));
+  if (transition > wallStart + BOX_EPSILON) lowerCavity.push(boxProfile(input, transition, wall));
   lowerCavity.push(boxProfile(input, topSeat, rim + xyFitClearance));
   return { envelope, lowerCavity, upperCavity: [boxProfile(input, topSeat, guide), boxProfile(input, outerHeight)] };
 }

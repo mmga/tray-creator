@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { planStackableBoxBody } from "./stackable-box-construction";
 import {
   booleans,
   geometries,
@@ -155,6 +156,13 @@ describe("stackable box body", () => {
 
   it("allows a base plate thinner than the stacking slope", () => {
     expect(() => createBody({ trayTopZ: 2.4 })).not.toThrow();
+  });
+
+  it.each([[0.3, 12.7], [0.31, 12.71]])("配合间隙 %s mm 时恰好达到最小高度，不产生重合截面", (xyFitClearance, outerHeight) => {
+    const input = { outerWidth: W, outerDepth: D, trayTopZ: 4.4, xyFitClearance, outerHeight };
+    expect(planStackableBoxBody(input).lowerCavity).toHaveLength(2);
+    expect(measureVolume(createBody(input))).toBeGreaterThan(0);
+    expect(() => createBody({ ...input, outerHeight: outerHeight - 0.001 })).toThrow("盒体外高");
   });
 
   it("rejects an outer height that cannot contain both stacking slopes", () => {

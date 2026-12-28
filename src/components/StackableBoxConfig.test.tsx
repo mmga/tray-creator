@@ -49,6 +49,12 @@ describe("StackableBoxConfig", () => {
     expect(screen.getByText("外部深度")).toBeInTheDocument();
     expect(screen.getByText("外部高度")).toBeInTheDocument();
     expect(screen.getByText("最小内壁间距")).toBeInTheDocument();
+    const clearance = screen.getByRole("spinbutton", { name: "XY 配合间隙" });
+    expect(clearance).toHaveAttribute("step", "0.01");
+    expect(clearance).toBeValid();
+    const height = screen.getByRole("spinbutton", { name: "外部高度" });
+    fireEvent.change(height, { target: { value: "12.69" } });
+    expect(height).toBeValid();
   });
 
   it("槽位越界时展示差值并触发扩展", () => {

@@ -214,6 +214,13 @@ describe("stackable-box base geometry validation", () => {
     );
   });
 
+  it("结构高度下限保留配合间隙精度，容许浮点尾差但拒绝欠高", () => {
+    const box = enabledBox({ outerHeight: 12.69, xyFitClearance: 0.29 });
+    expect(validateBoxBaseGeometry(box, 2.4, 2).valid).toBe(true);
+    const short = validateBoxBaseGeometry({ ...box, outerHeight: 12.689 }, 2.4, 2);
+    expect(short.blockingReasons[0].message).toContain("12.69 mm");
+  });
+
   it("warns on a shallow box and oversized axes without blocking", () => {
     const shallow = validateBoxBaseGeometry(enabledBox({ outerHeight: 8.5 }), 3, 3);
     expect(shallow.warnings).toContainEqual(

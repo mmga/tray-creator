@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Box, ChevronsUpDown, Expand } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -37,18 +38,20 @@ function NumberField({
 }: {
   label: string;
   value: number;
-  config: { label: string; min: number; max: number; unit: string };
+  config: { min: number; max: number; step: number };
   onChange: (value: number) => void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <DraftNumberInput
+        id={id}
         value={value}
         onValueChange={onChange}
         min={config.min}
         max={config.max}
-        step={config.min === 0.15 ? 0.01 : 0.1}
+        step={config.step}
         className="bg-[#1c1a16] border-[#2e2a24] text-foreground"
       />
     </div>
