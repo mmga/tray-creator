@@ -6,6 +6,22 @@ export interface SlotProfilePoint {
   y: number;
 }
 
+export function circleFitsMaterialEdges(
+  edges: readonly (readonly [SlotProfilePoint, SlotProfilePoint])[], x: number, y: number, radius: number,
+): boolean {
+  let inside = false;
+  for (const [a, b] of edges) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared === 0) continue;
+    if ((a.y > y) !== (b.y > y) && x < a.x + dx * (y - a.y) / dy) inside = !inside;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
+    if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) < radius - 1e-6) return false;
+  }
+  return inside;
+}
+
 export function sampleSlotProfilePoints(
   width: number,
   height: number,

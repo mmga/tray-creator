@@ -29,7 +29,7 @@ import {
 } from "@/lib/push-fit-hex-hole";
 import type { BaseConverterParams } from "@/types/custom-tray";
 import { createProjectedMagnetPostHolePlan } from "@/lib/base-hole-construction-plan";
-import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
+import { circleFitsMaterialEdges } from "@/lib/slot-profile-geometry";
 import { subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
 
 const { intersect, subtract, union } = booleans;

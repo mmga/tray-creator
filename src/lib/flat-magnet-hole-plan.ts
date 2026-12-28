@@ -2,27 +2,12 @@ import { geometries, primitives } from "@jscad/modeling";
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import { createProjectedMagnetPostHolePlan, type MagnetPostHoleTarget } from "./base-hole-construction-plan";
 import { RENDER_CONFIG } from "./config";
-import { sampleSlotProfilePoints } from "./slot-profile-geometry";
+import { circleFitsMaterialEdges, sampleSlotProfilePoints, type SlotProfilePoint } from "./slot-profile-geometry";
 import type { TrayBodyProfile } from "./tray-body-profiles";
 import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { FlatTrayGroove } from "./flat-tray-construction";
 
-type Point = { x: number; y: number };
-type Ring = readonly Point[];
-
-export function circleFitsMaterialEdges(edges: readonly (readonly [Point, Point])[], x: number, y: number, radius: number): boolean {
-  let inside = false;
-  for (const [a, b] of edges) {
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const lengthSquared = dx * dx + dy * dy;
-      if (lengthSquared === 0) continue;
-      if ((a.y > y) !== (b.y > y) && x < a.x + dx * (y - a.y) / dy) inside = !inside;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
-      if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) < radius - 1e-6) return false;
-  }
-  return inside;
-}
+type Ring = readonly SlotProfilePoint[];
 
 function circleFitsMaterialRings(rings: readonly Ring[], x: number, y: number, radius: number): boolean {
   return circleFitsMaterialEdges(rings.flatMap((ring) =>

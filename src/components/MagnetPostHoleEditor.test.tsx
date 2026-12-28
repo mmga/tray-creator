@@ -3,6 +3,30 @@ import { expect, it, vi } from "vitest";
 import MagnetPostHoleEditor from "./MagnetPostHoleEditor";
 import { readMagnetHolePatternLibrary } from "@/lib/magnet-hole-pattern-library";
 
+it("横向放不下时按独立孔径向纵向添加，一步撤销只移除新孔", () => {
+  render(<MagnetPostHoleEditor onClose={vi.fn()}
+    targetReference={{ shape: "rectangle", width: 8, height: 40 }}
+    initialPattern={{ diameter: 5, depth: 2, holes: [{ id: "a", diameter: 8, offsetX: 0, offsetY: 0 }] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "添加孔" }));
+  expect(screen.getByLabelText("孔 2 X")).toHaveValue(0);
+  expect(screen.getByLabelText("孔 2 Y")).toHaveValue(7.1);
+  fireEvent.click(screen.getByRole("button", { name: "撤销孔位编辑" }));
+  expect(screen.getByLabelText("孔 1 X")).toHaveValue(0);
+  expect(screen.queryByLabelText("孔 2 X")).toBeNull();
+});
+
+it.each([
+  { shape: "circle" as const, width: 18, height: 18, count: 5 },
+  { shape: "circle" as const, width: 25.2, height: 25.2, count: 9 },
+  { shape: "rectangle" as const, width: 80, height: 3, count: 0 },
+])("自动放孔不超出 $width × $height 参考轮廓", ({ count, ...reference }) => {
+  render(<MagnetPostHoleEditor onClose={vi.fn()} targetReference={reference} />);
+  const add = screen.getByRole("button", { name: "添加孔" });
+  for (let i = 0; i <= count; i++) fireEvent.click(add);
+  expect(screen.getByRole("img", { name: "孔位预览" }).querySelectorAll("circle")).toHaveLength(count);
+  expect(screen.getByText(/没有自动放置位置/)).toBeInTheDocument();
+});
+
 it("独立样式库保存后可在模型编辑器读取，保存与应用互不触发", () => {
   const storage = window.localStorage;
   storage.clear();

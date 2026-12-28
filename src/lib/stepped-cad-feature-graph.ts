@@ -7,7 +7,7 @@ import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import { RENDER_CONFIG } from "@/lib/config";
 import { roundLayoutDimensionToTenth } from "@/lib/custom-layout-math";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
@@ -24,7 +24,6 @@ import type { BaseHolePresetKey } from "@/types/tray";
 import {
   createBaseHoleConstructionPlan, createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
-import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
 import { footprintPaths, unionGeom2Parts } from "@/lib/footprint-boolean";
 import {
   areaPaths, booleanOpWithPolyTree, ClipType, difference, FillRule, intersect, PolyTree64,

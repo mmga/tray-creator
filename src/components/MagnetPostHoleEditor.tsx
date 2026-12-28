@@ -13,7 +13,8 @@ import {
 } from "@/lib/magnet-hole-pattern-library";
 import { MAGNET_POST_HOLE_MIN_SIDE_WALL, resolveMagnetPatternHoles, validateMagnetPattern } from "@/lib/magnet-post-hole-layout";
 import type { MagnetHoleDefinition, MagnetPatternSnapshot } from "@/types/magnet-post-hole";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { RENDER_CONFIG } from "@/lib/config";
 import type { ApplyFlatMagnetHoleRequest } from "@/lib/flat-magnet-hole-application";
 
 export interface MagnetHoleReference {
@@ -138,7 +139,7 @@ export default function MagnetPostHoleEditor({
   const { width, height } = reference;
   const outline = reference.shape === "rectangle" ? null :
     sampleSlotProfilePoints(width, height, reference.shape, "outerOffset" in reference ? reference.outerOffset ?? 0 : 0,
-      64, "profileExponent" in reference ? reference.profileExponent : 2);
+      RENDER_CONFIG.cylinderSegments, "profileExponent" in reference ? reference.profileExponent : 2);
 
   function remember(previous: MagnetPatternSnapshot) {
     setUndoStack((stack) => [...stack.slice(-49), previous]);
@@ -205,17 +206,26 @@ export default function MagnetPostHoleEditor({
       setMessage("请先修正孔位和规格");
       return;
     }
-    const step = draft.diameter + MAGNET_POST_HOLE_MIN_SIDE_WALL;
-    if (!Number.isFinite(step) || step <= 0) return;
-    const candidates = draft.diameter <= Math.min(width, height) ? [0] : [];
-    for (let x = step; x + draft.diameter / 2 <= width / 2; x += step) candidates.push(x, -x);
-    const offsetX = candidates.find((x) => holes.every((hole) =>
-      Math.hypot(hole.offsetX - x, hole.offsetY) >=
-        (hole.diameter + draft.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
-    if (offsetX === undefined) { setMessage("没有自动放置位置，请调整相邻孔或参考轮廓"); return; }
+    const radius = draft.diameter / 2;
+    const edges = outline?.map((a, i) => [a, outline[(i + 1) % outline.length]] as const);
+    // 只试中心和已有孔的四邻，旧参数的超大轮廓不会放大搜索范围。
+    const candidates = [{ offsetX: 0, offsetY: 0 }];
+    for (const { offsetX: x, offsetY: y, diameter } of holes) {
+      const step = diameter / 2 + radius + MAGNET_POST_HOLE_MIN_SIDE_WALL;
+      candidates.push(
+        { offsetX: x + step, offsetY: y }, { offsetX: x - step, offsetY: y },
+        { offsetX: x, offsetY: y + step }, { offsetX: x, offsetY: y - step },
+      );
+    }
+    const position = candidates.find(({ offsetX: x, offsetY: y }) =>
+      (edges ? circleFitsMaterialEdges(edges, x, y, radius)
+        : Math.abs(x) + radius <= width / 2 && Math.abs(y) + radius <= height / 2) &&
+      holes.every((hole) => Math.hypot(hole.offsetX - x, hole.offsetY - y) >=
+        hole.diameter / 2 + radius + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
+    if (!position) { setMessage("没有自动放置位置，请调整相邻孔或参考轮廓"); return; }
     const id = randomIdFactory.createId();
     remember(draft);
-    setDraft((old) => ({ ...old, holes: [...old.holes, { id, offsetX, offsetY: 0 }] }));
+    setDraft((old) => ({ ...old, holes: [...old.holes, { id, ...position }] }));
     setActiveHoleId(id);
     setMessage("");
   }
