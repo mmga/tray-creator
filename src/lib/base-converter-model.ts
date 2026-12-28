@@ -29,7 +29,7 @@ import {
 } from "@/lib/push-fit-hex-hole";
 import type { BaseConverterParams } from "@/types/custom-tray";
 import { createProjectedMagnetPostHolePlan } from "@/lib/base-hole-construction-plan";
-import { circleFitsMaterialEdges } from "@/lib/slot-profile-geometry";
+import { circleFitsMaterialEdges, type SlotProfilePoint } from "@/lib/slot-profile-geometry";
 import { profileEdges, subtractBaseHoleConstructionPlan } from "@/lib/model-utils";
 
 const { intersect, subtract, union } = booleans;
@@ -108,6 +108,27 @@ export function getBaseConverterMagnetTarget(params: BaseConverterParams) {
     profile: ellipse({ radius: [width / 2, width / 2], segments: RENDER_CONFIG.cylinderSegments }) };
 }
 
+/** 转换件在槽底以下实心。沿实际侧面求交，保留椭圆斜面三角剖分处的折点。 */
+function conversionFloorSection(outer: Geom3, height: number) {
+  const edges: [SlotProfilePoint, SlotProfilePoint][] = [];
+  let nested = true;
+  for (const face of geometries.geom3.toPolygons(outer)) {
+    const points: SlotProfilePoint[] = [];
+    const { vertices } = face;
+    for (const [i, a] of vertices.entries()) {
+      const b = vertices[(i + 1) % vertices.length];
+      if ((a[2] < height) === (b[2] < height)) continue;
+      const t = (height - a[2]) / (b[2] - a[2]);
+      points.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t });
+    }
+    if (points.length !== 2) continue;
+    edges.push([points[0], points[1]]);
+    // 两层放样的外壁全部向内收时，槽底是孔腔经过的最窄截面。
+    if (geometries.poly3.plane(face)[2] < -1e-9) nested = false;
+  }
+  return { edges, nested };
+}
+
 export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
   const { body, holes } = planBaseConverterModel(params);
   return holes ? subtractBaseHoleConstructionPlan(body, holes) : body;
@@ -119,18 +140,19 @@ export function planBaseConverterModel(params: BaseConverterParams) {
     throw new Error(validationError);
   }
   const normalized = normalizeBaseConverterParams(params);
-  const body = createBaseConverterBodyWithoutMagnetHoles(normalized);
+  const { body, outer } = createBaseConverterBodyWithoutMagnetHoles(normalized);
   const layout = normalized.magnetPostHolesEnabled ? normalized.magnetPostHoles : undefined;
   if (!layout) return { body };
   const target = getBaseConverterMagnetTarget(normalized);
   const edges = profileEdges(target.profile);
-  // 直壁转换件在槽底以下是等截面实心体，按孔的标称半径测净距，避免内接探针漏判。
-  const straightWalls = normalized.generationKind === "conversion" && normalized.sideBevelWidth === 0
-    ? profileEdges(targetProfile(normalized.geometrySnapshot.target, 0)) : undefined;
+  const section = outer && conversionFloorSection(outer, target.floorHeight);
   const containsMaterial = (x: number, y: number, radius: number, bottom: number, top: number) => {
     const height = top - bottom;
     if (bottom < -1e-6 || height <= 0) return false;
-    if (straightWalls) return circleFitsMaterialEdges(straightWalls, x, y, radius);
+    if (section) {
+      if (!circleFitsMaterialEdges(section.edges, x, y, radius)) return false;
+      if (section.nested) return true;
+    }
     const probe = translate([x, y, bottom + height / 2],
       primitives.cylinder({ radius, height, segments: RENDER_CONFIG.cylinderSegments }));
     const expected = measurements.measureVolume(probe);
@@ -147,16 +169,16 @@ export function planBaseConverterModel(params: BaseConverterParams) {
   return { body, holes };
 }
 
-function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterParams): Geom3 {
+function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterParams): { body: Geom3; outer?: Geom3 } {
   if (normalized.generationKind !== "conversion") {
     if (
       normalized.generationKind === "plain"
       && normalized.plainBaseShape === "square"
     ) {
-      return createSquareBaseBody(normalized.squareBaseSnapshot);
+      return { body: createSquareBaseBody(normalized.squareBaseSnapshot) };
     }
     const body = createRoundBaseBody(normalized.roundBaseSnapshot);
-    if (normalized.generationKind === "plain") return body;
+    if (normalized.generationKind === "plain") return { body };
     const holeProfile = geom2.fromPoints(
       createPushFitHexHoleVertices(normalized.pushFitHexHole).map(
         (point): [number, number] => [point.x, point.y],
@@ -190,7 +212,7 @@ function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterPara
       createRoundBaseOuterBody(normalized.roundBaseSnapshot),
       wallOuter,
     );
-    return subtract(union(body, clippedWall), holeCut);
+    return { body: subtract(union(body, clippedWall), holeCut) };
   }
   const resolved = resolveBaseConverterGeometry(normalized);
   const {
@@ -211,5 +233,5 @@ function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterPara
       recessProfile,
     ),
   );
-  return subtract(body, recessCut);
+  return { body: subtract(body, recessCut), outer: body };
 }

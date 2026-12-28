@@ -45,9 +45,12 @@ describe("base converter model", () => {
     expect(prepareBaseConverterMagnetHoleApplication(plain, request)).toMatchObject({ status: "invalid" });
   });
 
-  it.each([0.596, 0.599, 0.6, 0.601])("直壁转换底盘按成品外轮廓检查 %s mm 桩孔侧壁", (wall) => {
-    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3 };
-    const offset = (12.5 - (2.5 + wall) / Math.cos(Math.PI / RENDER_CONFIG.cylinderSegments)) / Math.SQRT2;
+  it.each([0, 1.5].flatMap((bevel) =>
+    [0.58, 0.596, 0.599, 0.6, 0.601].map((wall) => ({ bevel, wall })),
+  ))("转换底盘按斜面 $bevel mm 的槽底外轮廓检查 $wall mm 桩孔侧壁", ({ bevel, wall }) => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3, sideBevelWidth: bevel };
+    const floorRadius = 12.5 - bevel * params.floorThickness / (params.floorThickness + params.recessDepth);
+    const offset = (floorRadius - (2.5 + wall) / Math.cos(Math.PI / RENDER_CONFIG.cylinderSegments)) / Math.SQRT2;
     const pattern = { diameter: 5, depth: 1.5, holes: [{ id: "p", offsetX: offset, offsetY: offset }] };
     const result = prepareBaseConverterMagnetHoleApplication(params, {
       targetIds: ["conversion"], operation: "replace", pattern, confirmActivation: true,
