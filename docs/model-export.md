@@ -68,11 +68,23 @@ STL 用于切片打印。STEP 将网格和自定义模式的参数快照交给�
 
 ### 在 FreeCAD 中对照导出文件
 
-把同一参数快照、同一零件的 `.step` 和 `.stl` 放在独立目录中，扩展名前的文件名须一致。使用能导入 `FreeCAD`、`Part`、`Mesh` 的随包 Python，在仓库根目录运行以下命令。仅验收 STEP 时去掉 `--paired-stl`。
+从项目根目录运行 `pnpm test:manufacturing` 可重建一批独立样本，环境中需要能导入 `FreeCAD`、`Part`、`Mesh` 的 Python。默认从 `PATH` 查找 `python`。也可直接指定 FreeCAD 随包解释器。
+
+```powershell
+$env:FREECAD_PYTHON = 'C:\Program Files\FreeCAD 1.1\bin\python.exe'
+pnpm test:manufacturing
+```
+
+[验收用例](../scripts/verify-manufacturing.test.ts)从现行参数文件回读后导出严格 STL。网格组覆盖 16 份参数和其中 7 个盒盖，逐件与 STEP 配对。阶梯组采用矩形和贴合样式各 20、50 槽，另含一个保留历史行带的 5 槽旧档。每次在 `tmp/` 下新建两份样本目录，单独保留输出以便复查。未成功运行 FreeCAD 时命令失败。这项检查独立于 `pnpm test`，不依赖浏览器或打印机。
+
+手动核对下载文件时，把同一参数快照、同一零件的 `.step` 和 `.stl` 放在独立目录中，扩展名前的文件名须一致。仅验收 STEP 时去掉 `--paired-stl`。
 
 ```powershell
 & 'C:\Program Files\FreeCAD 1.1\bin\python.exe' -X utf8 experiments/step-export/verify-freecad.py ./tmp/paired --paired-stl
 ```
 
 脚本回读 STEP 并切去底部 0.1 mm。配对模式还检查缺件、多余文件、网格闭合、非流形、面方向与自交报警。比较六个包围盒坐标可发现整体偏移，按有向三角面稳定累加体积可保留封闭内腔。坐标差超过 0.003 mm 或相对体积差超过 0.2% 时返回非零状态。两项阈值只用于样本回归，曲面离散差异和自交报警需要复核，实际孔位、壁厚与装配仍需单独验证。
+
+`--stepped-slots` 用于上述无底孔、未补高、单连通的圆槽阶梯整件，目录中每个 STL 需要同名的现行 JSON。脚本根据参数独立还原槽位，在距中心约 0.14 mm 处从上下两面发射射线，核对分组高度减去槽深与底面零高，并检查外形是否在 260 mm 的基准平台内。射线只检测局部通道，局部切边或遮挡仍需检查完整槽口轮廓。更多排查步骤见[项目验收技能](../.agents/skills/verify-tray-models/SKILL.md)。
+
 - 光滑超椭圆和随形闭合样条是后续研究。拟合需量化轮廓偏差、接缝连续性、外扩方向和布尔稳定性。

@@ -1,0 +1,101 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { exportSTEP, type Shape3D } from "replicad";
+import { expect, it } from "vitest";
+import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
+import historicalRows from "@/lib/fixtures/historical-simple-stepped-mixed-rows.json";
+import { createOldWorldGridSlotSnapshot, DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
+import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
+import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
+import { normalizeParamsForMode } from "@/lib/param-normalization";
+import { createStackableBoxLid } from "@/lib/stackable-box-model";
+import { loadStepKernel } from "@/lib/step/step-kernel";
+import { prepareStepConstruction, realizeStepLid, realizeStepTray, validateStepSolid } from "@/lib/step/step-realization";
+import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
+import { buildSteppedPerfFixture, STEPPED_PERF_FIXTURE_SIZES } from "@/lib/stepped-perf-fixtures";
+import { exportStl } from "@/lib/stl-export";
+import { createTrayModel } from "@/lib/tray-model";
+import { createSteppedCadTrayModel } from "@/test/contoured-state";
+import type { TrayParams } from "@/types/tray";
+
+async function roundTrip<M extends "grid" | "stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
+  const json = serializeCurrentParamArtifact(snapshot);
+  await writeFile(base + ".json", json);
+  const restored = readDraftParamArtifact(JSON.parse(json), snapshot.mode);
+  expect(restored, base).toEqual(snapshot.params);
+  return restored;
+}
+
+async function writeModel(base: string, model: Parameters<typeof exportStl>[0], shape?: Shape3D) {
+  try {
+    const { blob } = await exportStl(model, base + ".stl", true);
+    await writeFile(base + ".stl", new Uint8Array(await blob.arrayBuffer()));
+    if (shape) {
+      expect(validateStepSolid(shape, base).solidCount).toBe(1);
+      const data = exportSTEP([{ shape, name: "tray" }], { unit: "MM", modelUnit: "MM" });
+      await writeFile(base + ".step", new Uint8Array(await data.arrayBuffer()));
+    }
+  } finally {
+    shape?.delete();
+  }
+}
+
+function verify(folder: string, option: string) {
+  execFileSync(process.env.FREECAD_PYTHON || "python",
+    ["-X", "utf8", "experiments/step-export/verify-freecad.py", folder, option], { stdio: "inherit" });
+}
+
+it("网格盘和堆叠盒从参数回读到 STEP 与严格 STL 配对验收", async () => {
+  const box = { ...DEFAULT_TRAY_PARAMS.stackableBox!, enabled: true };
+  const dual = { ...createOldWorldGridSlotSnapshot(findOldWorldRectangularPreset("old-world-30x60")!), dualMagneticBaseHoles: true };
+  const cases: Record<string, Partial<TrayParams>> = {
+    basic: {}, normal: { rows: 5, columns: 2 }, none: { baseHoleStructure: "none" },
+    half: { halfCircleSlots: true }, post: { baseHoleStructure: "magnet-post-hole" },
+    twin: { ...dual, rows: 2, columns: 2 }, plate: { ...dual, basePlateOnly: true },
+    boxed: { stackableBox: box, holeDiameter: 25, slotDiameter: 25.4, smallBaseHoleSize: "25", spacing: 0 },
+    thin: { stackableBox: { ...box, minimumWallClearance: 0, outerWidth: 32.8 }, holeDiameter: 20, slotDiameter: 20.4 },
+    corner: { sideBevelWidth: 4, cornerRadius: 1, rows: 2, columns: 2 },
+    axes: { rows: 3, columns: 3, spacing: 0, boundarySpacingIndependent: true, boundarySpacing: 5 },
+  };
+  for (const xyFitClearance of [0.29, 0.3, 0.31, 0.4, 0.6]) {
+    const outerHeight = Number((Math.max(4.4, 4 + xyFitClearance) + 8 + xyFitClearance).toFixed(2));
+    cases[`limit-${Math.round(xyFitClearance * 100)}`] = {
+      baseThickness: 2.4, holeDepth: 2, stackableBox: { ...box, xyFitClearance, outerHeight },
+    };
+  }
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/paired-");
+  console.log("网格样本", folder);
+  await loadStepKernel();
+  for (const [name, patch] of Object.entries(cases)) {
+    const base = join(folder, name);
+    const params = await roundTrip(base, {
+      mode: "grid", params: normalizeParamsForMode("grid", { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, ...patch }),
+    });
+    const plan = prepareStepConstruction({ mode: "grid", params });
+    expect(plan.box.enabled, name).toBe(Boolean(patch.stackableBox?.enabled));
+    await writeModel(base, createTrayModel(params), realizeStepTray(plan));
+    if (plan.box.enabled) await writeModel(base + "-lid", createStackableBoxLid(plan.box), realizeStepLid(plan));
+  }
+  verify(folder, "--paired-stl");
+});
+
+it("阶梯排布建议写成现行参数后重建并独立测量每个槽底", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/stepped-");
+  console.log("阶梯样本", folder);
+  const cases = STEPPED_PERF_FIXTURE_SIZES.flatMap(n =>
+    (["rectangular", "contoured"] as const).map(footprintStyle => ({
+      name: `${footprintStyle}-${n}`, input: { ...buildSteppedPerfFixture(n), footprintStyle },
+    })));
+  for (const { name, input } of [...cases, { name: "bands", input: readDraftParamArtifact(historicalRows, "stepped") }]) {
+    const [first] = generateSteppedOptimizationProposals(normalizeParamsForMode("stepped", input));
+    expect(first, name).toBeDefined();
+    expect(first.params.slots).toHaveLength(input.slots.length);
+    const base = join(folder, name);
+    const params = await roundTrip(base, { mode: "stepped", params: first.params });
+    await writeModel(base, createSteppedCadTrayModel(params));
+  }
+  verify(folder, "--stepped-slots");
+});

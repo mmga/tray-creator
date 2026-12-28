@@ -14,6 +14,7 @@
     "test:unit": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:step": "vitest run src/lib/step/",
+    "test:manufacturing": "vitest run --config vitest.manufacturing.config.ts",
     "test:performance": "vitest run --config vitest.performance.config.ts",
     "test:static-server": "node --test scripts/serve-static.test.mjs"
   },
