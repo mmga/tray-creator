@@ -55,24 +55,17 @@ export function normalizeSlotsToOrigin(
 
   let minLeft = Infinity;
   let minBottom = Infinity;
-  const geometryById = new Map(
-    slots.map((slot) => [slot.id, getSlotGeometry(slot, spacing)] as const),
-  );
+  for (const slot of slots) {
+    const { halfW, halfH } = getSlotGeometry(slot, spacing);
+    minLeft = Math.min(minLeft, slot.x - halfW);
+    minBottom = Math.min(minBottom, slot.y - halfH);
+  }
 
-  slots.forEach((slot) => {
-    const geometry = geometryById.get(slot.id);
-    if (!geometry) {
-      return;
-    }
-
-    minLeft = Math.min(minLeft, slot.x - geometry.halfW);
-    minBottom = Math.min(minBottom, slot.y - geometry.halfH);
-  });
-
+  // 统一平移不再逐槽舍入，否则同一间距的两个端点可能向相反方向取整。
   return slots.map((slot) => ({
     ...slot,
-    x: roundPosition(slot.x - minLeft),
-    y: roundPosition(slot.y - minBottom),
+    x: slot.x - minLeft,
+    y: slot.y - minBottom,
   }));
 }
 

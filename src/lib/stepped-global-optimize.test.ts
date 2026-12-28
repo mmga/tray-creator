@@ -7,6 +7,7 @@ import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { calculateSteppedEffectiveDimensions, steppedContouredStateForTest } from "@/test/contoured-state";
 import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
+import { normalizeSlotsToOrigin } from "@/lib/stepped-optimize-slot-geometry";
 import {
   generateSteppedOptimizationProposals,
 } from "@/lib/stepped-global-optimize";
@@ -80,6 +81,17 @@ function createParams() {
 }
 
 describe("stepped global optimize", () => {
+  it("平移到原点时不能因各槽分别舍入而缩短临界净距", () => {
+    const [slot] = createParams().slots;
+    const slots = [120, 150.402].map((x, i) => ({
+      ...slot, id: String(i), width: 25, height: 25, slotWidth: 25.401, x, y: 50,
+    }));
+    const normalized = normalizeSlotsToOrigin(slots, 5.001);
+    expect(normalized[0].x).toBeCloseTo(25.401 / 2, 8);
+    expect(normalized[1].x - normalized[0].x).toBeCloseTo(30.402, 8);
+    expect(buildCanvasCollisionState(normalized, 5.001).collisionErrorCount).toBe(0);
+  });
+
   it.each(["rectangular", "contoured"] as const)("%s 会搜索不遮挡下层的排布，轮换方案也保持开口", footprintStyle => {
     const params = { ...buildSteppedPerfFixture(20), footprintStyle };
     const before = structuredClone(params);
