@@ -142,15 +142,27 @@ export function getRequiredBaseHoleSupportingThickness(
   return 0;
 }
 
-function cavityInterval(instruction: MagneticBaseHoleCutInstruction) {
-  return { bottom: instruction.bottom, top: instruction.top };
-}
-
-function intervalsOverlap(
-  left: { bottom: number; top: number },
-  right: { bottom: number; top: number },
-) {
-  return left.bottom < right.top - 1e-6 && right.bottom < left.top - 1e-6;
+function* findCloseHolePairs(
+  holes: readonly BaseHoleCutInstruction[],
+  wall: number,
+): Generator<[number, number]> {
+  const byX = holes.map((_, i) => i).sort((a, b) => holes[a].x - holes[b].x);
+  const maxRadius = holes.reduce((max, hole) => Math.max(max, hole.diameter / 2), 0);
+  for (const [index, i] of byX.entries()) {
+    const left = holes[i];
+    for (let next = index + 1; next < byX.length; next++) {
+      const j = byX[next];
+      const right = holes[j];
+      const dx = right.x - left.x;
+      // 只在最宽的孔也不可能相交时停止，避免跳过后方的异径孔。
+      if (dx >= left.diameter / 2 + maxRadius + wall) break;
+      const minimum = (left.diameter + right.diameter) / 2 + wall;
+      const dy = right.y - left.y;
+      if (Math.abs(dy) >= minimum || dx >= minimum) continue;
+      if (left.bottom < right.top - 1e-6 && right.bottom < left.top - 1e-6 &&
+          Math.hypot(dx, dy) < minimum - 1e-6) yield [i, j];
+    }
+  }
 }
 
 /** 各模式提供实际安装面与材料查询，共享计划负责孔间距和底壁。 */
@@ -184,21 +196,13 @@ export function createProjectedMagnetPostHolePlan(
       raise("side-wall", `磁铁桩孔需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 侧壁`);
     }
   }
-  const byX = [...instructions].sort((left, right) => left.x - right.x);
-  const maxRadius = instructions.reduce((max, hole) => Math.max(max, hole.diameter / 2), 0);
-  for (const [index, left] of byX.entries()) {
-    for (let rightIndex = index + 1; rightIndex < byX.length; rightIndex++) {
-      const right = byX[rightIndex];
-      if (right.x - left.x >= left.diameter / 2 + maxRadius + MAGNET_POST_HOLE_MIN_SIDE_WALL) break;
-      if (targetById.get(left.slotId)?.partId !== targetById.get(right.slotId)?.partId ||
-          !intervalsOverlap(left, right)) continue;
-      const minimum = (left.diameter + right.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL;
-      if (Math.hypot(right.x - left.x, right.y - left.y) < minimum - 1e-6) {
-        violations.push({ kind: "magnet-post-hole-fit", code: "hole-spacing",
-          slotIds: [...new Set([left.slotId, right.slotId])], holeIds: [left.holeId, right.holeId],
-          message: `磁铁桩孔之间需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 隔墙` });
-      }
-    }
+  for (const [i, j] of findCloseHolePairs(instructions, MAGNET_POST_HOLE_MIN_SIDE_WALL)) {
+    const left = instructions[i];
+    const right = instructions[j];
+    if (targetById.get(left.slotId)?.partId !== targetById.get(right.slotId)?.partId) continue;
+    violations.push({ kind: "magnet-post-hole-fit", code: "hole-spacing",
+      slotIds: [...new Set([left.slotId, right.slotId])], holeIds: [left.holeId, right.holeId],
+      message: `磁铁桩孔之间需要至少 ${MAGNET_POST_HOLE_MIN_SIDE_WALL} mm 隔墙` });
   }
   return { structure: "magnet-post-hole", supportingThickness, instructions, resolvedMagneticPresets: [],
     violations, blocked: violations.length > 0 };
@@ -252,25 +256,22 @@ function validateMagneticInstructions(
     }
   }
 
-  for (let leftIndex = 0; leftIndex < instructions.length; leftIndex += 1) {
-    for (let rightIndex = leftIndex + 1; rightIndex < instructions.length; rightIndex += 1) {
-      const left = instructions[leftIndex];
-      const right = instructions[rightIndex];
-      if (!intervalsOverlap(cavityInterval(left), cavityInterval(right))) continue;
-      const requiredDistance =
-        left.diameter / 2 +
-        right.diameter / 2 +
-        MAGNETIC_BASE_HOLE_MIN_SIDE_WALL;
-      if (Math.hypot(left.x - right.x, left.y - right.y) < requiredDistance - 1e-6) {
-        violations.push({
-          kind: "magnetic-base-hole-fit",
-          slotIds: left.slotId === right.slotId ? [left.slotId] : [left.slotId, right.slotId],
-          message: left.slotId === right.slotId
-            ? `两片铁片之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙，请关闭双铁片或换用更小的铁片`
-            : `相邻磁吸孔之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙`,
-        });
-      }
-    }
+  // 磁吸孔沿用切割指令顺序展示问题，仅对实际冲突排序。
+  const conflicts: [number, number][] = [];
+  for (const [i, j] of findCloseHolePairs(instructions, MAGNETIC_BASE_HOLE_MIN_SIDE_WALL)) {
+    conflicts.push(i < j ? [i, j] : [j, i]);
+  }
+  conflicts.sort(([a, b], [c, d]) => a - c || b - d);
+  for (const [i, j] of conflicts) {
+    const left = instructions[i];
+    const right = instructions[j];
+    violations.push({
+      kind: "magnetic-base-hole-fit",
+      slotIds: left.slotId === right.slotId ? [left.slotId] : [left.slotId, right.slotId],
+      message: left.slotId === right.slotId
+        ? `两片铁片之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙，请关闭双铁片或换用更小的铁片`
+        : `相邻磁吸孔之间无法保留 ${MAGNETIC_BASE_HOLE_MIN_SIDE_WALL}mm 隔墙`,
+    });
   }
   return violations;
 }

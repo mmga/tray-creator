@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
+import { createOldWorldGridSlotSnapshot, DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
 import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
 import { calculateCanvasDragSnap } from "@/lib/canvas-snap-engine";
@@ -17,6 +19,19 @@ function measure(label: string, run: () => unknown) {
   }).sort((a, b) => a - b);
   console.info(`${label}，每次中位耗时 ${samples[3].toFixed(3)} ms`);
 }
+
+it("30×30 双铁片网格的底孔规划", () => {
+  const params = {
+    ...DEFAULT_TRAY_PARAMS,
+    ...createOldWorldGridSlotSnapshot(findOldWorldRectangularPreset("old-world-30x60")!),
+    rows: 30, columns: 30, dualMagneticBaseHoles: true,
+  };
+  const run = () => createGridBaseHoleConstructionPlan(params);
+  const plan = run();
+  expect(plan.instructions).toHaveLength(1800);
+  expect(plan.blocked).toBe(false);
+  measure("1800 个磁吸孔规划及校验", run);
+});
 
 it.each([
   ...STEPPED_PERF_FIXTURE_SIZES.map(count => ({ count, mixed: false })),

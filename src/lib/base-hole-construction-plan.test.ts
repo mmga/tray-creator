@@ -76,6 +76,21 @@ describe("Base-hole Construction Plan", () => {
     expect(plan.blocked).toBe(blocked);
   });
 
+  it("异径孔按原切割顺序报告所有冲突，保留双铁片提示并排除上下错层", () => {
+    const plan = createBaseHoleConstructionPlan(params(), [
+      slot({ id: "large", nominalWidth: 60, nominalHeight: 60, x: 33.399 }),
+      slot({ id: "twin", magneticHoleCenters: [{ x: 25, y: 20 }, { x: 0, y: 20 }] }),
+      slot({ id: "above", x: 25, floorHeight: 4.4 }),
+      slot({ id: "diagonal", x: 30, y: 45.8 }),
+      slot({ id: "right", x: 50 }),
+    ]);
+    expect(plan.violations.map(({ slotIds }) => slotIds)).toEqual([
+      ["large", "twin"], ["large", "twin"], ["large", "diagonal"], ["large", "right"],
+      ["twin"], ["twin", "right"],
+    ]);
+    expect(plan.violations[4].message).toContain("双铁片");
+  });
+
   it("为每个投影槽位生成不可变语义的磁吸孔切割指令", () => {
     const plan = createBaseHoleConstructionPlan(params(), [
       slot(),
