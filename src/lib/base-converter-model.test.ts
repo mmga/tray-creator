@@ -44,6 +44,25 @@ describe("base converter model", () => {
     expect(prepareBaseConverterMagnetHoleApplication(plain, request)).toMatchObject({ status: "invalid" });
   });
 
+  it("底盘预览按实际切孔顺序报告越界孔及六边贯穿孔冲突", () => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, floorThickness: 3 };
+    const pattern = { diameter: 4, depth: 1, holes: [
+      { id: "a", offsetX: 0, offsetY: 0 }, { id: "b", offsetX: 20, offsetY: 0 },
+    ] };
+    const request = { targetIds: ["conversion"], operation: "replace" as const, pattern };
+    expect(prepareBaseConverterMagnetHoleApplication(params, request)).toMatchObject({
+      status: "invalid", locations: [{ slotId: "conversion", holeNumber: 2 }],
+    });
+    const pushFit = {
+      ...params, generationKind: "push-fit" as const,
+      pushFitHexHole: { ...params.pushFitHexHole, offsetX: 0, offsetY: 0 },
+    };
+    expect(prepareBaseConverterMagnetHoleApplication(pushFit, { ...request, targetIds: ["push-fit"] })).toMatchObject({
+      status: "invalid", locations: [{ slotId: "push-fit", holeNumber: 1 }],
+      message: expect.stringContaining("六边贯穿孔"),
+    });
+  });
+
   it("转换凹槽支持偏心磁铁孔，空心顶板与六边贯穿孔按实际材料拒绝", () => {
     const layout = {
       schemaVersion: 1 as const,

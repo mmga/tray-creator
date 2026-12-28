@@ -77,6 +77,7 @@ export interface ProjectedMagnetPostHole extends MagnetPostHoleCutInstruction {
 
 export interface MagnetPostHoleTarget extends Pick<BaseHoleProjectedSlot, "id" | "x" | "y" | "rotation" | "floorHeight"> {
   readonly partId: string;
+  readonly openingError?: string;
   readonly containsOpening: (x: number, y: number, radius: number) => boolean;
   readonly containsMaterial: (x: number, y: number, radius: number, bottom: number, top: number) => boolean;
 }
@@ -189,7 +190,7 @@ export function createProjectedMagnetPostHolePlan(
       kind: "magnet-post-hole-fit", slotIds: [hole.slotId], holeIds: [hole.holeId], code, message,
     });
     if (!target.containsOpening(hole.x, hole.y, radius)) {
-      raise("opening", "磁铁桩孔孔口超出实际安装面");
+      raise("opening", target.openingError ?? "磁铁桩孔孔口超出实际安装面");
     } else if (!target.containsMaterial(hole.x, hole.y, radius, supportBottom, hole.bottom)) {
       raise("bottom-wall", `磁铁桩孔需要至少 ${MAGNET_POST_HOLE_BOTTOM_WALL} mm 底壁`);
     } else if (!target.containsMaterial(hole.x, hole.y, radius + MAGNET_POST_HOLE_MIN_SIDE_WALL, hole.bottom, hole.top)) {

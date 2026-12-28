@@ -109,6 +109,11 @@ export function getBaseConverterMagnetTarget(params: BaseConverterParams) {
 }
 
 export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
+  const { body, holes } = planBaseConverterModel(params);
+  return holes ? subtractBaseHoleConstructionPlan(body, holes) : body;
+}
+
+export function planBaseConverterModel(params: BaseConverterParams) {
   const validationError = validateBaseConverterParams(params);
   if (validationError) {
     throw new Error(validationError);
@@ -116,7 +121,7 @@ export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
   const normalized = normalizeBaseConverterParams(params);
   const body = createBaseConverterBodyWithoutMagnetHoles(normalized);
   const layout = normalized.magnetPostHolesEnabled ? normalized.magnetPostHoles : undefined;
-  if (!layout) return body;
+  if (!layout) return { body };
   const target = getBaseConverterMagnetTarget(normalized);
   const edges = geom2.toSides(target.profile).map(([[ax, ay], [bx, by]]) =>
     [{ x: ax, y: ay }, { x: bx, y: by }] as const);
@@ -129,16 +134,14 @@ export function createBaseConverterModel(params: BaseConverterParams): Geom3 {
     const material = Math.abs(measurements.measureVolume(intersect(body, probe)));
     return material >= expected - Math.max(1e-6, expected * 1e-5);
   };
-  const plan = createProjectedMagnetPostHolePlan(layout, "base-converter", [{
+  const holes = createProjectedMagnetPostHolePlan(layout, "base-converter", [{
     id: target.id, partId: target.id, x: 0, y: 0, floorHeight: target.floorHeight,
+    openingError: normalized.generationKind === "push-fit" ? "磁铁桩孔孔口超出顶面或与六边贯穿孔冲突" : undefined,
     containsMaterial,
     containsOpening: (x, y, radius) => circleFitsMaterialEdges(edges, x, y, radius) &&
       containsMaterial(x, y, radius, target.floorHeight - 0.05, target.floorHeight),
   }]);
-  if (normalized.generationKind === "push-fit" && plan.violations.some(({ code }) => code === "opening")) {
-    throw new Error("磁铁桩孔孔口超出顶面或与六边贯穿孔冲突");
-  }
-  return subtractBaseHoleConstructionPlan(body, plan);
+  return { body, holes };
 }
 
 function createBaseConverterBodyWithoutMagnetHoles(normalized: BaseConverterParams): Geom3 {
