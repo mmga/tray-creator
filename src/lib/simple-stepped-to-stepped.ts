@@ -28,6 +28,7 @@ export interface SimpleSteppedConversionReport {
   emptyRowCount: number;
   /** 转换后的槽位数 */
   slotCount: number;
+  recoveredRowCount: number;
 }
 
 export interface SimpleSteppedConversionResult {
@@ -44,7 +45,26 @@ export interface SimpleSteppedConversionResult {
 export function convertSimpleSteppedToStepped(
   simpleParams: SimpleSteppedLayoutParams,
 ): SimpleSteppedConversionResult {
-  const derived = deriveSimpleSteppedLayout(simpleParams);
+  const rows = new Set<string>();
+  for (const [index, row] of simpleParams.rows.entries()) {
+    if (typeof row?.id !== "string" || !row.id.trim() || rows.has(row.id)) {
+      throw new Error(`rows[${index}].id: 行标识缺失或重复`);
+    }
+    rows.add(row.id);
+  }
+  let recoveredRowCount = 0;
+  const assigned = simpleParams.slots.map((slot, index) => {
+    if (rows.has(slot?.rowId)) return slot;
+    // 老文件有时只保留行内清单。归属不明确时不能静默跳过凹槽。
+    const matches = simpleParams.rows.filter(row => Array.isArray(row.slotIds) && row.slotIds.includes(slot?.id));
+    if (!slot?.id || matches.length !== 1 ||
+        simpleParams.slots.some((other, i) => i !== index && other?.id === slot.id)) {
+      throw new Error(`slots[${index}].rowId: 无法确定槽位所属行，请检查行标识和行内槽位清单`);
+    }
+    recoveredRowCount += 1;
+    return { ...slot, rowId: matches[0].id };
+  });
+  const derived = deriveSimpleSteppedLayout({ ...simpleParams, slots: assigned });
   const activeRows = derived.activeRows;
 
   // 每个非空行 → 一个高度分组（按原顺序）
@@ -129,6 +149,7 @@ export function convertSimpleSteppedToStepped(
       groupCount: groups.length,
       emptyRowCount,
       slotCount: slots.length,
+      recoveredRowCount,
     },
   };
 }

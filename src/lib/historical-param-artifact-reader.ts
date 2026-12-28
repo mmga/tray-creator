@@ -14,6 +14,7 @@ import { containsMagnetHoleLayoutFields } from "@/lib/magnet-post-hole-layout";
 import {
   createImportNormalizationRecorder,
   recordBehaviorChange,
+  recordMigration,
   type ImportNormalizationRecorder,
   type ImportNormalizationReport,
 } from "@/lib/param-import-report";
@@ -260,13 +261,16 @@ function decodeParamArtifact(data: unknown): DecodedParamArtifact {
 function normalizeForMode<M extends AppMode>(
   mode: M,
   rawParams: Record<string, unknown>,
+  declaredMode: HistoricalMode | null,
   recorder: ImportNormalizationRecorder | undefined,
   migrateLegacyHoles: boolean,
 ): ParamsByMode[M] {
   try {
+    const converted = applySimpleSteppedConversionIfNeeded(rawParams, mode, recorder);
+    const params = applyHistoricalSteppedCapabilityDefault(converted, mode, declaredMode);
     return normalizeMagnetHoleCandidate(
       mode,
-      cloneParamValue<M>(rawParams),
+      cloneParamValue<M>(params),
       recorder,
       migrateLegacyHoles,
     );
@@ -308,6 +312,11 @@ function applySimpleSteppedConversionIfNeeded(
         : ""
     }`,
   });
+  if (conversion.report.recoveredRowCount) recordMigration(recorder, {
+    path: "slots[].rowId", label: "旧阶梯槽位所属行",
+    previousValue: "行引用失效", normalizedValue: "已按唯一的行内清单恢复",
+    reason: "保留原槽位及其行高", count: conversion.report.recoveredRowCount,
+  });
   return conversion.params as unknown as Record<string, unknown>;
 }
 
@@ -332,22 +341,7 @@ function createImportCandidateForMode<M extends AppMode>(
     });
   }
 
-  const afterConversion = applySimpleSteppedConversionIfNeeded(
-    rawParams,
-    targetMode,
-    recorder,
-  );
-
-  const params = normalizeForMode(
-    targetMode,
-    applyHistoricalSteppedCapabilityDefault(
-      afterConversion,
-      targetMode,
-      declaredMode,
-    ),
-    recorder,
-    migrateLegacyHoles,
-  );
+  const params = normalizeForMode(targetMode, rawParams, declaredMode, recorder, migrateLegacyHoles);
 
   return {
     fileName,
@@ -503,11 +497,8 @@ export function readDraftParamArtifact<M extends AppMode>(
 
   return normalizeForMode(
     expectedMode,
-    applyHistoricalSteppedCapabilityDefault(
-      applySimpleSteppedConversionIfNeeded(decoded.rawParams, expectedMode),
-      expectedMode,
-      decoded.declaredMode,
-    ),
+    decoded.rawParams,
+    decoded.declaredMode,
     undefined,
     decoded.version !== CURRENT_PARAM_ARTIFACT_VERSION,
   );

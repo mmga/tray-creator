@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { measurements } from "@jscad/modeling";
 import mixedRowsArtifact from "@/lib/fixtures/historical-simple-stepped-mixed-rows.json";
 import baseHolesArtifact from "@/lib/fixtures/historical-simple-stepped-base-holes.json";
-import { prepareParamFileObject } from "@/lib/historical-param-artifact-reader";
+import { ParamArtifactReadError, prepareParamFileObject, readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import { createSteppedCadTrayModel } from "@/lib/stepped-cad-construction";
 import { buildSteppedCadFeatureGraph } from "@/lib/stepped-cad-feature-graph";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
@@ -15,6 +15,31 @@ const historicalArtifacts = [
 ] as const;
 
 describe("历史 simple-stepped 模型等价性", () => {
+  it("行引用失效时仅按唯一的行内槽位清单恢复，保留各层和原件", () => {
+    const input = structuredClone(mixedRowsArtifact);
+    input.params.slots[4].rowId = "lost";
+    const before = structuredClone(input);
+    const restored = prepareParamFileObject(input);
+    expect(restored.status).toBe("ready");
+    if (restored.status !== "ready") return;
+    expect(restored.candidate.snapshot.params).toEqual(readDraftParamArtifact(mixedRowsArtifact, "stepped"));
+    expect(restored.candidate.report.adjustments).toContainEqual(
+      expect.objectContaining({ path: "slots[].rowId", count: 1 }),
+    );
+    expect(input).toEqual(before);
+  });
+
+  it.each(["无归属", "多行认领", "同名槽", "行标识重复"])("%s时导入和草稿读取均停止，避免漏槽或复制", issue => {
+    const input = structuredClone(mixedRowsArtifact);
+    input.params.slots[4].rowId = "lost";
+    if (issue === "无归属") input.params.rows[3].slotIds.pop();
+    if (issue === "多行认领") input.params.rows[0].slotIds.push("slot-e");
+    if (issue === "同名槽") input.params.slots[0].id = "slot-e";
+    if (issue === "行标识重复") input.params.rows[1].id = "row-low";
+    expect(() => prepareParamFileObject(input)).toThrow(ParamArtifactReadError);
+    expect(() => readDraftParamArtifact(input, "stepped")).toThrow(/rows\[1\].id|slots\[4\].rowId/);
+  });
+
   it.each(historicalArtifacts)("%s：转换后关键几何满足旧后端黄金值", (_, artifact, expectedDimensions, expectedVolume) => {
     const preparation = prepareParamFileObject(structuredClone(artifact), {
       selectedMode: "stepped",
