@@ -139,6 +139,14 @@ export function findEllipseSlotDefinitionByGeometry(geometry: {
   );
 }
 
+/** 旧文件可缺少快照，明确写入的无效尺寸不能被当前预设覆盖。 */
+export function readSlotDimension(value: number | undefined, field: string) {
+  if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+    throw new Error(`${field}: 需要有限正数`);
+  }
+  return value;
+}
+
 export function getLegacyCircleSlotDiameter(baseDiameter: number) {
   const definition = findCircleSlotDefinitionByBaseDiameter(baseDiameter);
   return definition?.slotDiameter ?? baseDiameter + DEFAULT_CIRCLE_SLOT_TOLERANCE;

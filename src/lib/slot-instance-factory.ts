@@ -9,6 +9,7 @@ import {
   createCircleSlotSnapshot,
   createGridSlotSnapshot,
   findEllipseSlotDefinitionByGeometry,
+  readSlotDimension,
 } from "@/lib/slot-definitions";
 
 export interface EllipseSlotInstanceConfig {
@@ -132,19 +133,16 @@ export function createSteppedSlotInstance({
   };
 }
 
-export function normalizeFreeSlotInstanceSnapshot(slot: FreeSlot): FreeSlot {
+export function normalizeFreeSlotInstanceSnapshot(slot: FreeSlot, path = "slot"): FreeSlot {
   const rotation = normalizeRotation(slot.rotation);
 
   if (slot.shape === "ellipse") {
-    const outerOffset =
-      typeof slot.outerOffset === "number" && Number.isFinite(slot.outerOffset)
-        ? slot.outerOffset
-        : DEFAULT_ELLIPSE_OUTER_OFFSET;
-    const profileExponent =
-      typeof slot.profileExponent === "number" &&
-      Number.isFinite(slot.profileExponent)
-        ? slot.profileExponent
-        : DEFAULT_ELLIPSE_PROFILE_EXPONENT;
+    const outerOffset = slot.outerOffset === undefined ? DEFAULT_ELLIPSE_OUTER_OFFSET : slot.outerOffset;
+    if (!Number.isFinite(outerOffset) || outerOffset < 0) {
+      throw new Error(`${path}.outerOffset: 需要有限非负数`);
+    }
+    const profileExponent = readSlotDimension(slot.profileExponent, `${path}.profileExponent`)
+      ?? DEFAULT_ELLIPSE_PROFILE_EXPONENT;
     const matchedDefinition = findEllipseSlotDefinitionByGeometry({
       width: slot.width,
       height: slot.height,
@@ -184,13 +182,7 @@ export function normalizeFreeSlotInstanceSnapshot(slot: FreeSlot): FreeSlot {
       : typeof slot.slotDefinitionId === "string"
         ? { slotDefinitionId: slot.slotDefinitionId }
         : {}),
-    slotWidth:
-      typeof slot.slotWidth === "number" && Number.isFinite(slot.slotWidth)
-        ? slot.slotWidth
-        : snapshot.slotWidth,
-    slotHeight:
-      typeof slot.slotHeight === "number" && Number.isFinite(slot.slotHeight)
-        ? slot.slotHeight
-        : snapshot.slotHeight,
+    slotWidth: readSlotDimension(slot.slotWidth, `${path}.slotWidth`) ?? snapshot.slotWidth,
+    slotHeight: readSlotDimension(slot.slotHeight, `${path}.slotHeight`) ?? snapshot.slotHeight,
   };
 }

@@ -39,6 +39,7 @@ function getNormalizedSlotSnapshot(next: TrayParams) {
   return {
     ...slotSnapshot,
     slotShape: "circle" as const,
+    slotDiameter: geometry.slotWidth,
     slotBaseWidth: undefined,
     slotBaseHeight: undefined,
     slotWidth: undefined,
@@ -106,10 +107,6 @@ export function normalizeGridParams(next: TrayParams): TrayParams {
     boundarySpacingIndependent,
     boundarySpacing,
     ...slotSnapshot,
-    slotDiameter:
-      slotSnapshot.slotShape === "rectangle"
-        ? undefined
-        : getFiniteOr(next.slotDiameter, slotSnapshot.slotDiameter ?? next.holeDiameter),
     halfCircleSlots,
     basePlateOnly,
     sideBevelWidth,

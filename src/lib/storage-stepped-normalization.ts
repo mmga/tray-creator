@@ -51,7 +51,7 @@ function normalizeSlot(
   if (width <= 0 || width > 200 || height <= 0 || height > 200) {
     throw new Error(`${path}: 槽位尺寸必须在 (0, 200] 范围内`);
   }
-  return normalizeFreeSlotInstanceSnapshot(raw as unknown as FreeSlot);
+  return normalizeFreeSlotInstanceSnapshot(raw as unknown as FreeSlot, path);
 }
 
 function normalizeTray(

@@ -4,6 +4,7 @@ import {
   SHARED_LAYOUT_LIMITS,
 } from "@/lib/config";
 import { createGridSlotSnapshotFromDefinition } from "@/lib/slot-instance-factory";
+import { readSlotDimension } from "@/lib/slot-definitions";
 import {
   BASE_HOLE_PARAM_DEFAULTS,
   resolveMagneticBaseHolePreset,
@@ -92,30 +93,21 @@ export function getGridSlotGeometry(params: TrayParams) {
   }
   if (isRectangularGridSlot(params)) {
     const preset = findOldWorldRectangularPreset(params.slotDefinitionId);
-    const baseWidth = params.slotBaseWidth === undefined ? preset?.width : params.slotBaseWidth;
-    const baseHeight = params.slotBaseHeight === undefined ? preset?.height : params.slotBaseHeight;
-    if (baseWidth === undefined || !Number.isFinite(baseWidth) || baseWidth <= 0) {
-      throw new Error("slotBaseWidth: 无法确定矩形底座宽度");
-    }
-    if (baseHeight === undefined || !Number.isFinite(baseHeight) || baseHeight <= 0) {
-      throw new Error("slotBaseHeight: 无法确定矩形底座深度");
-    }
+    const baseWidth = readSlotDimension(params.slotBaseWidth, "slotBaseWidth") ?? preset?.width;
+    const baseHeight = readSlotDimension(params.slotBaseHeight, "slotBaseHeight") ?? preset?.height;
+    if (baseWidth === undefined) throw new Error("slotBaseWidth: 无法确定矩形底座宽度");
+    if (baseHeight === undefined) throw new Error("slotBaseHeight: 无法确定矩形底座深度");
     return {
       shape: "rectangle" as const,
       baseWidth,
       baseHeight,
-      slotWidth: getFiniteOr(params.slotWidth, baseWidth + OLD_WORLD_SLOT_TOLERANCE),
-      slotHeight: getFiniteOr(params.slotHeight, baseHeight + OLD_WORLD_SLOT_TOLERANCE),
+      slotWidth: readSlotDimension(params.slotWidth, "slotWidth") ?? baseWidth + OLD_WORLD_SLOT_TOLERANCE,
+      slotHeight: readSlotDimension(params.slotHeight, "slotHeight") ?? baseHeight + OLD_WORLD_SLOT_TOLERANCE,
     };
   }
 
-  const defaultSnapshot = createGridSlotSnapshotFromDefinition(
-    params.holeDiameter,
-  );
-  const slotDiameter = getFiniteOr(
-    params.slotDiameter,
-    defaultSnapshot.slotDiameter,
-  );
+  const slotDiameter = readSlotDimension(params.slotDiameter, "slotDiameter")
+    ?? createGridSlotSnapshotFromDefinition(params.holeDiameter).slotDiameter;
   return {
     shape: "circle" as const,
     baseWidth: params.holeDiameter,

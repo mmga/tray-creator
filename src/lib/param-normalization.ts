@@ -741,11 +741,11 @@ function normalizeCustomSlotInstances(
   const obj = params as unknown as Record<string, unknown>;
   const slots = obj.slots as Record<string, unknown>[];
   let normalizedSnapshotCount = 0;
-  for (const slot of slots) {
+  for (const [index, slot] of slots.entries()) {
     const before = JSON.stringify(slot);
     Object.assign(
       slot,
-      normalizeFreeSlotInstanceSnapshot(slot as unknown as FreeSlot),
+      normalizeFreeSlotInstanceSnapshot(slot as unknown as FreeSlot, `slots[${index}]`),
     );
     if (slot.shape === "ellipse") {
       delete slot.slotWidth;
@@ -1127,7 +1127,7 @@ function normalizeSteppedSlotInstances(
     }
     Object.assign(
       slot,
-      normalizeFreeSlotInstanceSnapshot(slot as unknown as FreeSlot),
+      normalizeFreeSlotInstanceSnapshot(slot as unknown as FreeSlot, `slots[${index}]`),
     );
     if (slot.shape === "circle") {
       delete slot.outerOffset;

@@ -250,6 +250,15 @@ function importInto(
 }
 
 describe("Storage Stepped 布局导入", () => {
+  it("槽位快照无效时返回冲突并阻止整批替换", () => {
+    const input = structuredClone(CUSTOM_PARAMS);
+    Object.assign(input.params.slots[1], { slotWidth: -1 });
+    const report = importInto(input);
+    expect(report.status).toBe("blocked");
+    expect(report.slots).toEqual([]);
+    expect(report.conflicts[0].message).toContain("slots[1].slotWidth");
+  });
+
   it("自定义托盘槽位整体平移后保留相对位置，槽径不缩放", () => {
     const report = importInto(CUSTOM_PARAMS);
     expect(report.status).toBe("ready");

@@ -184,11 +184,13 @@ export function prepareStorageSteppedLayoutImport(
       });
       return;
     }
-    const normalized = normalizeFreeSlotInstanceSnapshot({
-      ...(slot as unknown as FreeSlot),
-      id: target.idFactory.createId(),
-    });
-    rawSlots.push(normalized);
+    const path = `slots[${index}]`;
+    const id = target.idFactory.createId();
+    try {
+      rawSlots.push(normalizeFreeSlotInstanceSnapshot({ ...(slot as unknown as FreeSlot), id }, path));
+    } catch (error) {
+      conflicts.push({ path, message: error instanceof Error ? error.message : "槽位快照无效" });
+    }
   });
 
   if (conflicts.length > 0) {

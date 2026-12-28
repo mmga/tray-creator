@@ -860,6 +860,38 @@ it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修
   expect(readLayout()).toEqual(result);
 });
 
+describe("损坏的槽位快照", () => {
+  it.each([
+    ["circle", "slotWidth", -1], ["circle", "slotHeight", "25.2"],
+    ["ellipse", "profileExponent", 0], ["ellipse", "outerOffset", -0.1],
+  ])("自定义、阶梯与各阶收纳在读取 %s 的 %s 时指出位置", (shape, key, value) => {
+    const slot = { id: "a", shape, x: 30, y: 40, width: 25, height: 25, rotation: 0, [key]: value };
+    const params = createDefaultStorageSteppedParams();
+    const trays = [{ ...params.trays[0], slots: [slot] }, ...params.trays.slice(1)];
+    const path = `slots[0].${key}`;
+    const read = (mode: "stepped" | "custom" | "storage-stepped", params: unknown) =>
+      readDraftParamArtifact({ version: 2, mode, params }, mode);
+    expect(() => read("custom", { ...CUSTOM_LAYOUT_DEFAULTS, slots: [slot] })).toThrow(path);
+    expect(() => read("stepped", { ...STEPPED_LAYOUT_DEFAULTS,
+      slots: [{ ...slot, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id }] })).toThrow(path);
+    expect(() => read("storage-stepped", { ...params, trays })).toThrow("trays[0]." + path);
+  });
+
+  it("旧简易阶梯和网格拒绝已记录但无效的槽径，未记录时沿用原公差", () => {
+    const input = structuredClone(historicalStepped);
+    input.params.slots[0].effectiveDiameter = 0;
+    expect(() => readDraftParamArtifact(input, "stepped")).toThrow("effectiveDiameter");
+    const grid = (patch: object) => readDraftParamArtifact({
+      version: 2, mode: "grid", params: { ...DEFAULT_TRAY_PARAMS, holeDiameter: 25, ...patch },
+    }, "grid");
+    expect(() => grid({ slotDiameter: Infinity })).toThrow("slotDiameter");
+    expect(() => grid({ slotShape: "rectangle", slotDefinitionId: "old-world-25x50", slotWidth: null }))
+      .toThrow("slotWidth");
+    expect(grid({ slotDiameter: undefined }).slotDiameter).toBe(25.6);
+    expect(grid({ slotDiameter: 25.2 }).slotDiameter).toBe(25.2);
+  });
+});
+
 describe("文件和草稿的槽位标识", () => {
   const pair = [30, 80].map(x => ({
     id: "old", x, y: 30, width: 32, height: 32, shape: "circle" as const, rotation: 0,
