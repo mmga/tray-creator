@@ -50,11 +50,13 @@ import type { ParameterIssueLink, ParameterSectionEntry } from "@/types/paramete
 import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
 import { useToast } from "@/hooks/useToast";
+import type { useTrayModel } from "@/hooks/useTrayModel";
 
 interface ParameterPanelProps {
   magnetPostHoleTool?: ReactNode;
   params: TrayParams;
   updateParam: <K extends keyof TrayParams>(key: K, value: TrayParams[K]) => void;
+  continuous?: ReturnType<typeof useTrayModel>["continuous"];
   history: Pick<UseEditableParamsReturn<TrayParams>, "canUndo" | "undo" | "canRedo" | "redo">;
   actions: ReactNode;
   isGenerating: boolean;
@@ -71,6 +73,7 @@ interface ParameterPanelProps {
 export default function ParameterPanel({
   params,
   updateParam,
+  continuous,
   history,
   actions,
   isGenerating,
@@ -220,6 +223,20 @@ export default function ParameterPanel({
         }
       : null;
 
+  function sliderProps(key: keyof typeof PARAM_CONFIG) {
+    const config = PARAM_CONFIG[key];
+    return {
+      label: config.label,
+      config,
+      unit: config.unit,
+      onChange: (value: number) => updateParam(key, value),
+      onContinuousChangeStart: continuous?.begin,
+      onContinuousChange: continuous ? (value: number) => continuous.preview(key, value) : undefined,
+      onContinuousChangeCommit: continuous?.commit,
+      onContinuousChangeCancel: continuous?.cancel,
+    };
+  }
+
   const handleStructureModeChange = (
     mode: "full" | "half-circle" | "base-plate-only",
   ) => {
@@ -313,20 +330,8 @@ export default function ParameterPanel({
               </Select>
             </div>
 
-            <ParamSlider
-              label={PARAM_CONFIG.columns.label}
-              value={params.columns}
-              config={PARAM_CONFIG.columns}
-              onChange={(v) => updateParam("columns", v)}
-              unit={PARAM_CONFIG.columns.unit}
-            />
-            <ParamSlider
-              label={PARAM_CONFIG.rows.label}
-              value={params.rows}
-              config={PARAM_CONFIG.rows}
-              onChange={(v) => updateParam("rows", v)}
-              unit={PARAM_CONFIG.rows.unit}
-            />
+            <ParamSlider {...sliderProps("columns")} value={params.columns} />
+            <ParamSlider {...sliderProps("rows")} value={params.rows} />
             <div className="flex items-center justify-between p-3 rounded bg-[#1c1a16] border border-[#2e2a24]">
               <Label htmlFor="grid-spacing-independent" className="text-sm cursor-pointer text-[#f0d8b8]">
                 X / Y 间距独立调整
@@ -340,39 +345,15 @@ export default function ParameterPanel({
             </div>
             {params.spacingIndependent ? (
               <>
-                <ParamSlider
-                  label={spacingXLabel}
-                  value={params.spacingX}
-                  config={PARAM_CONFIG.spacingX}
-                  onChange={(v) => updateParam("spacingX", v)}
-                  unit={PARAM_CONFIG.spacingX.unit}
-                />
-                <ParamSlider
-                  label={spacingYLabel}
-                  value={params.spacingY}
-                  config={PARAM_CONFIG.spacingY}
-                  onChange={(v) => updateParam("spacingY", v)}
-                  unit={PARAM_CONFIG.spacingY.unit}
-                />
+                <ParamSlider {...sliderProps("spacingX")} label={spacingXLabel} value={params.spacingX} />
+                <ParamSlider {...sliderProps("spacingY")} label={spacingYLabel} value={params.spacingY} />
               </>
             ) : (
-              <ParamSlider
-                label={spacingLabel}
-                value={params.spacing}
-                config={PARAM_CONFIG.spacing}
-                onChange={(v) => updateParam("spacing", v)}
-                unit={PARAM_CONFIG.spacing.unit}
-              />
+              <ParamSlider {...sliderProps("spacing")} label={spacingLabel} value={params.spacing} />
             )}
             {usesZeroSpacingTolerance && (
               <div className="space-y-1.5">
-                <ParamSlider
-                  label={PARAM_CONFIG.zeroSpacingTolerance.label}
-                  value={params.zeroSpacingTolerance ?? 1}
-                  config={PARAM_CONFIG.zeroSpacingTolerance}
-                  onChange={(v) => updateParam("zeroSpacingTolerance", v)}
-                  unit={PARAM_CONFIG.zeroSpacingTolerance.unit}
-                />
+                <ParamSlider {...sliderProps("zeroSpacingTolerance")} value={params.zeroSpacingTolerance ?? 1} />
                 <p className="text-[10px] leading-relaxed text-muted-foreground/70">
                   仅增加在零间距连续槽阵列的整体外轮廓，不会按行列数累计。
                 </p>
@@ -392,13 +373,7 @@ export default function ParameterPanel({
                   />
                 </div>
                 {params.boundarySpacingIndependent && (
-                  <ParamSlider
-                    label={PARAM_CONFIG.boundarySpacing.label}
-                    value={params.boundarySpacing}
-                    config={PARAM_CONFIG.boundarySpacing}
-                    onChange={(v) => updateParam("boundarySpacing", v)}
-                    unit={PARAM_CONFIG.boundarySpacing.unit}
-                  />
+                  <ParamSlider {...sliderProps("boundarySpacing")} value={params.boundarySpacing} />
                 )}
               </>
             ) : null}
@@ -448,36 +423,12 @@ export default function ParameterPanel({
           sectionId="manufacturing" summary={manufacturingSummary}>
           <div className="space-y-4">
 
-            <ParamSlider
-              label={PARAM_CONFIG.baseThickness.label}
-              value={params.baseThickness}
-              config={PARAM_CONFIG.baseThickness}
-              onChange={(v) => updateParam("baseThickness", v)}
-              unit={PARAM_CONFIG.baseThickness.unit}
-            />
-            <ParamSlider
-              label={PARAM_CONFIG.holeDepth.label}
-              value={params.holeDepth}
-              config={PARAM_CONFIG.holeDepth}
-              onChange={(v) => updateParam("holeDepth", v)}
-              unit={PARAM_CONFIG.holeDepth.unit}
-            />
+            <ParamSlider {...sliderProps("baseThickness")} value={params.baseThickness} />
+            <ParamSlider {...sliderProps("holeDepth")} value={params.holeDepth} />
             {!box.enabled ? (
               <>
-                <ParamSlider
-                  label={PARAM_CONFIG.cornerRadius.label}
-                  value={params.cornerRadius}
-                  config={PARAM_CONFIG.cornerRadius}
-                  onChange={(v) => updateParam("cornerRadius", v)}
-                  unit={PARAM_CONFIG.cornerRadius.unit}
-                />
-                <ParamSlider
-                  label={PARAM_CONFIG.sideBevelWidth.label}
-                  value={params.sideBevelWidth}
-                  config={PARAM_CONFIG.sideBevelWidth}
-                  onChange={(v) => updateParam("sideBevelWidth", v)}
-                  unit={PARAM_CONFIG.sideBevelWidth.unit}
-                />
+                <ParamSlider {...sliderProps("cornerRadius")} value={params.cornerRadius} />
+                <ParamSlider {...sliderProps("sideBevelWidth")} value={params.sideBevelWidth} />
               </>
             ) : (
               <div className="text-[10px] text-muted-foreground">
@@ -519,6 +470,10 @@ export default function ParameterPanel({
         resolvedBaseHoleSizes={baseHolePlan.resolvedMagneticPresets}
         fitViolations={baseHoleFitViolations}
         updateParam={updateParam}
+        previewParam={continuous?.preview}
+        onBeginContinuousEdit={continuous?.begin}
+        onCommitContinuousEdit={continuous?.commit}
+        onCancelContinuousEdit={continuous?.cancel}
         collapsible
         defaultOpen={false}
         sectionId="base-holes"

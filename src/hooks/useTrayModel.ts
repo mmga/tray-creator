@@ -35,6 +35,13 @@ import {
 
 interface UseTrayModelReturn {
   params: TrayParams;
+  working: { params: TrayParams; baseHolePlan: BaseHoleConstructionPlan } | null;
+  continuous: {
+    begin: () => boolean;
+    preview: UseTrayModelReturn["updateParam"];
+    commit: () => void;
+    cancel: () => void;
+  };
   updateParam: <K extends keyof TrayParams>(
     key: K,
     value: TrayParams[K],
@@ -62,14 +69,19 @@ interface UseTrayModelReturn {
   handleExportSTL: () => void;
 }
 
-function getGridBaseHolePlan(params: TrayParams) {
-  return params.baseHoleStructure === "magnet-post-hole" && params.magnetPostHoles
+function getGridBaseHolePlan(params: TrayParams, boxValid = true) {
+  return boxValid && params.baseHoleStructure === "magnet-post-hole" && params.magnetPostHoles
     ? planGridTrayConstruction(params).baseHoles : createGridBaseHoleConstructionPlan(params);
 }
 
 export function useTrayModel(): UseTrayModelReturn {
   const {
     params,
+    workingParams,
+    beginContinuousEdit,
+    previewContinuousEdit,
+    commitContinuousEdit,
+    cancelContinuousEdit,
     setParams,
     applyChange,
     getParams,
@@ -89,6 +101,7 @@ export function useTrayModel(): UseTrayModelReturn {
     handleExportSTL,
   } = useEditableParams<TrayParams, ModeParamSnapshot<"grid">, undefined>({
     initialState: () => resetGridParamsState(),
+    areEqual: (left, right) => left === right || JSON.stringify(left) === JSON.stringify(right),
     captureSnapshot: (params) => captureModeParamSnapshot("grid", params),
     captureExportContext: () => undefined,
     fingerprintSnapshot: createModelGeometryFingerprint,
@@ -115,9 +128,13 @@ export function useTrayModel(): UseTrayModelReturn {
 
   const boxValidation = useMemo(() => validateGridBox(params), [params]);
   const baseHolePlan = useMemo(
-    () => boxValidation.valid ? getGridBaseHolePlan(params) : createGridBaseHoleConstructionPlan(params),
+    () => getGridBaseHolePlan(params, boxValidation.valid),
     [params, boxValidation.valid],
   );
+  const working = useMemo(() => workingParams && workingParams !== params ? {
+    params: workingParams,
+    baseHolePlan: getGridBaseHolePlan(workingParams, validateGridBox(workingParams).valid),
+  } : null, [workingParams, params]);
   const baseHoleFitViolations = baseHolePlan.violations;
   const baseHoleFitBlockingReason = getBaseHoleFitBlockingReason(
     baseHoleFitViolations,
@@ -125,6 +142,14 @@ export function useTrayModel(): UseTrayModelReturn {
   const blockingReason = boxValidation.valid
     ? baseHoleFitBlockingReason
     : (boxValidation.blockingReasons[0]?.message ?? "堆叠盒体参数无效");
+
+  const continuous = useMemo<UseTrayModelReturn["continuous"]>(() => ({
+    begin: () => beginContinuousEdit().status === "previewing",
+    // 临时缩小行列会裁剪独立孔位，每次预览都从拖动前的参数推导。
+    preview: (key, value) => previewContinuousEdit(() => updateGridParam(getParams(), key, value)),
+    commit: commitContinuousEdit,
+    cancel: cancelContinuousEdit,
+  }), [beginContinuousEdit, previewContinuousEdit, getParams, commitContinuousEdit, cancelContinuousEdit]);
 
   const updateParam = useCallback(
     <K extends keyof TrayParams>(key: K, value: TrayParams[K]) => {
@@ -159,6 +184,8 @@ export function useTrayModel(): UseTrayModelReturn {
 
   return {
     params,
+    working,
+    continuous,
     updateParam,
     replaceParams,
     resetParams,

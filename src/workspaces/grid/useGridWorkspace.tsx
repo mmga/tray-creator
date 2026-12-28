@@ -154,10 +154,12 @@ export function useGridWorkspace({
     ],
   );
 
+  const { params: viewParams, baseHolePlan: viewPlan } = model.working ?? model;
   const panel = useMemo(
     () => (
       <ParameterPanel
-        params={model.params}
+        params={viewParams}
+        continuous={model.continuous}
         updateParam={model.updateParam}
         history={{ undo: model.undo, canUndo: model.canUndo, redo: model.redo, canRedo: model.canRedo }}
         actions={actions}
@@ -170,8 +172,8 @@ export function useGridWorkspace({
         volume={model.volume}
         bodyVolume={model.bodyVolume}
         lidVolume={model.lidVolume}
-        baseHoleFitViolations={model.baseHoleFitViolations}
-        baseHolePlan={model.baseHolePlan}
+        baseHoleFitViolations={viewPlan?.violations ?? model.baseHoleFitViolations}
+        baseHolePlan={viewPlan}
         sessionEpoch={model.magnetHoleSession?.epoch}
       />
     ),
@@ -191,8 +193,10 @@ export function useGridWorkspace({
       model.volume,
       model.bodyVolume,
       model.lidVolume,
+      viewParams,
+      viewPlan,
       model.baseHoleFitViolations,
-      model.baseHolePlan,
+      model.continuous,
     ],
   );
 

@@ -100,6 +100,75 @@ describe("useTrayModel", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("预览缩行后再扩大仍保留末行零孔，只有松手的最终行数进入历史", () => {
+    const { result } = renderHook(() => useTrayModel());
+    const pattern = { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] };
+    act(() => result.current.replaceParams({
+      ...result.current.params,
+      rows: 5, columns: 1, baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: {
+        schemaVersion: 1, defaultPattern: pattern,
+        overridesByTargetId: { "grid-4-0": { ...pattern, holes: [] } },
+      },
+    }));
+    const before = result.current.params;
+    const { continuous, magnetHoleSession } = result.current;
+    act(() => {
+      expect(continuous.begin()).toBe(true);
+      continuous.preview("rows", 2);
+    });
+    expect(result.current.working?.baseHolePlan.instructions).toHaveLength(2);
+    expect(result.current.working?.params.magnetPostHoles?.overridesByTargetId).toEqual({});
+    expect(result.current.params).toBe(before);
+    expect(result.current.baseHolePlan.instructions).toHaveLength(4);
+    act(() => continuous.preview("rows", 5));
+    expect(result.current.working?.params).toEqual(before);
+    act(() => continuous.preview("rows", 7));
+    expect(result.current.working?.baseHolePlan.instructions).toHaveLength(6);
+    expect(result.current.magnetHoleSession).toEqual(magnetHoleSession);
+    act(() => { continuous.commit(); });
+    expect(result.current.working).toBeNull();
+    expect(result.current.params.rows).toBe(7);
+    expect(result.current.params.magnetPostHoles).toEqual(before.magnetPostHoles);
+    act(() => result.current.undo());
+    expect(result.current.params).toEqual(before);
+    expect(result.current.canUndo).toBe(false);
+    act(() => {
+      continuous.begin();
+      continuous.preview("rows", 2);
+      continuous.commit();
+    });
+    expect(result.current.params.magnetPostHoles?.overridesByTargetId).toEqual({});
+    act(() => result.current.undo());
+    expect(result.current.params).toEqual(before);
+  });
+
+  it("拖回原值、取消和替换会话都不会提交中途参数", () => {
+    const { result } = renderHook(() => useTrayModel());
+    const { params, continuous, magnetHoleSession } = result.current;
+    act(() => {
+      continuous.begin();
+      continuous.preview("columns", 15);
+      continuous.preview("columns", params.columns);
+      continuous.commit();
+      continuous.begin();
+      continuous.preview("rows", 8);
+      continuous.cancel();
+    });
+    expect(result.current.params).toBe(params);
+    expect(result.current.magnetHoleSession).toEqual(magnetHoleSession);
+    expect(result.current.canUndo).toBe(false);
+    act(() => {
+      continuous.begin();
+      continuous.preview("rows", 8);
+      result.current.replaceParams({ ...params, rows: 3 });
+      continuous.commit();
+    });
+    expect(result.current.params.rows).toBe(3);
+    expect(result.current.working).toBeNull();
+    expect(result.current.canUndo).toBe(false);
+  });
+
   it("选择预设是一次编辑，保留更早的行数历史，导入替换才清空", () => {
     const { result } = renderHook(() => useTrayModel());
     const epoch = result.current.magnetHoleSession.epoch;
