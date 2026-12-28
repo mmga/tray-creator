@@ -15,7 +15,7 @@ import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
 import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles";
 import { RENDER_CONFIG } from "./config";
-import { planStackableBoxBody } from "./stackable-box-construction";
+import { planStackableBoxEnvelope } from "./stackable-box-construction";
 import { planFlatMagnetPostHoles } from "./flat-magnet-hole-plan";
 import { createMagnetHoleKey } from "./magnet-post-hole-layout";
 import type { ProjectedMagnetPostHole } from "./base-hole-construction-plan";
@@ -60,10 +60,8 @@ export function planGridTrayConstruction(params: TrayParams) {
     const positionY = box.enabled
       ? -contentDepth / 2 + slot.slotHeight / 2
       : -depth / 2 + bevel + boundarySpacingY + slot.slotHeight / 2;
-    const length = holeDepth + 0.02;
-    const bottom = layout ? baseThickness
-      : baseThickness + holeDepth / 2 + (halfAxis ? 0.01 : 0) - length / 2;
-    const placement = { bottom, length, rotation: 0, outerOffset: 0 };
+    // 切削余量只留在槽口，避免削薄磁吸腔顶壁。
+    const placement = { bottom: baseThickness, length: holeDepth + 0.02, rotation: 0, outerOffset: 0 };
     if (removeIslands) {
       grooves.push({ ...placement, shape: "rectangle", cx: 0, cy: 0,
         width: (columns - 1) * pitchX, height: (rows - 1) * pitchY });
@@ -83,7 +81,7 @@ export function planGridTrayConstruction(params: TrayParams) {
     violations: [{ kind: "magnet-post-hole-fit" as const, slotIds: [], message: "磁吸底板不能应用磁铁桩孔" }],
   } : layout ? planFlatMagnetPostHoles({
     layout, owner: "grid", openings,
-    profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
+    profiles: box.enabled ? planStackableBoxEnvelope(box).envelope
       : halfAxis ? planTrayBodyProfiles(...planHalfTraySections(
         width, depth, baseThickness, holeDepth, params.cornerRadius, params.sideBevelWidth, halfAxis,
       ).base) : planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth),
@@ -174,7 +172,7 @@ export function planCustomTrayConstruction(
     } : layout ? planFlatMagnetPostHoles({
       layout, owner: "custom",
       openings: grooves.map((groove, index) => ({ id: params.slots[index].id, groove })),
-      profiles: box.enabled ? planStackableBoxBody({ ...box, trayTopZ: height }).envelope
+      profiles: box.enabled ? planStackableBoxEnvelope(box).envelope
         : planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth),
       contoured: contouredState.status === "ready" ? contouredState.value : undefined,
     }) : createCustomBaseHoleConstructionPlan(params, { contouredState }),

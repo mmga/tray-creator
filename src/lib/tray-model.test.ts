@@ -46,6 +46,14 @@ function getSerializedStlByteLength(model: ReturnType<typeof createTrayModel>) {
 }
 
 describe("tray model", () => {
+  it("网格凹槽只向上留切削余量，磁吸腔上方保留 0.6 mm 顶壁", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1 };
+    const model = createTrayModel(params);
+    const roof = intersect(model, cuboid({ center: [0, 0, 2.7], size: [1, 1, 1] }));
+    expect(measureBoundingBox(roof)[1][2]).toBeCloseTo(params.baseThickness, 5);
+    expect(measureVolume(roof)).toBeCloseTo(0.6, 5);
+  });
+
   it("removes every zero-spacing grid island above an intact base", () => {
     const params = {
       ...DEFAULT_TRAY_PARAMS,

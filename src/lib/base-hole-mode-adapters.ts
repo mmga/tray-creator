@@ -17,8 +17,10 @@ import { getSteppedGroupMinBottomHeight } from "@/lib/stepped-base-hole";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { BaseHoleProjectedSlot } from "@/lib/base-hole-construction-plan";
 import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
-import type { TrayParams } from "@/types/tray";
-import { resolveStackableBoxParams, STACKABLE_BOX_SPECS } from "@/lib/stackable-box";
+import type { StackableBoxParams, TrayParams } from "@/types/tray";
+import { resolveStackableBoxParams } from "@/lib/stackable-box";
+import { planStackableBoxEnvelope } from "./stackable-box-construction";
+import { profileMaterial } from "./flat-magnet-hole-plan";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
 
 export interface CustomBaseHoleAdapterOptions {
@@ -130,6 +132,11 @@ function polygonBounds(
   return { minX, maxX, minY, maxY };
 }
 
+function boxHoleCheck(box: StackableBoxParams): BaseHoleProjectedSlot["containsExpandedHole"] {
+  const contains = profileMaterial(planStackableBoxEnvelope(box).envelope);
+  return (radius, { x, y, bottom, top }) => contains(x, y, radius, bottom, top);
+}
+
 export const gridBaseHoleAdapter = {
   project(params: TrayParams): BaseHoleProjectedSlot[] {
     const slot = getGridCutGeometry(params);
@@ -158,6 +165,11 @@ export const gridBaseHoleAdapter = {
         : params.baseThickness + params.holeDepth,
       crossSectionHeight: params.baseThickness - BASE_HOLE_CONFIG.topWall,
     });
+    const box = resolveStackableBoxParams(params.stackableBox);
+    const containsExpandedHole: BaseHoleProjectedSlot["containsExpandedHole"] = box.enabled
+      ? boxHoleCheck(box)
+      : (radius, center) => circleFits(center.x, center.y, radius,
+        (x, y) => isPointInRoundedRect(x, y, crossSection.bounds, crossSection.radius));
     const slots: BaseHoleProjectedSlot[] = [];
     for (let row = 0; row < params.rows; row += 1) {
       for (let column = 0; column < params.columns; column += 1) {
@@ -176,17 +188,7 @@ export const gridBaseHoleAdapter = {
             ? [{ x: x - dx, y: y - dy }, { x: x + dx, y: y + dy }]
             : undefined,
           floorHeight: params.baseThickness,
-          containsExpandedHole: (radius, center) => circleFits(
-            center.x,
-            center.y,
-            radius,
-            (pointX, pointY) => isPointInRoundedRect(
-              pointX,
-              pointY,
-              crossSection.bounds,
-              crossSection.radius,
-            ),
-          ),
+          containsExpandedHole,
         });
       }
     }
@@ -225,12 +227,7 @@ export const customBaseHoleAdapter = {
     }
 
     if (box.enabled) {
-      const boxBounds = {
-        minX: 0,
-        maxX: box.outerWidth,
-        minY: 0,
-        maxY: box.outerDepth,
-      };
+      const containsExpandedHole = boxHoleCheck(box);
       return params.slots.map((slot) => {
         const profile = getFreeSlotProfileGeometry(slot);
         return {
@@ -244,17 +241,7 @@ export const customBaseHoleAdapter = {
           x: slot.x - box.outerWidth / 2,
           y: slot.y - box.outerDepth / 2,
           floorHeight: params.baseThickness,
-          containsExpandedHole: (radius: number) => circleFits(
-            slot.x,
-            slot.y,
-            radius,
-            (pointX, pointY) => isPointInRoundedRect(
-              pointX,
-              pointY,
-              boxBounds,
-              STACKABLE_BOX_SPECS.outerCornerRadius,
-            ),
-          ),
+          containsExpandedHole,
         };
       });
     }

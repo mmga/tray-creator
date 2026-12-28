@@ -27,7 +27,8 @@ describe("STEP 导出能力与托盘构造语义", () => {
     const source = prepareGridTrayCutSource({ ...params, slotDiameter: 40 });
     const [min, max] = measurements.measureBoundingBox(source.grooves[0]);
     expect(max[0] - min[0]).toBeCloseTo(40, 8);
-    expect(min[2]).toBeCloseTo(0.99, 8);
+    expect(min[2]).toBeCloseTo(params.baseThickness, 8);
+    expect(max[2]).toBeGreaterThan(params.baseThickness + params.holeDepth);
     expect(prepareGridTrayCutSource({ ...params, slotDiameter: 10 }).baseHoles.blocked).toBe(true);
   });
 

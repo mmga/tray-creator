@@ -449,7 +449,7 @@ export function validateBoxBaseGeometry(
 }
 
 /** 盒底导向段最低点的内缩量。 */
-export function calculateBottomGuideInset(params: StackableBoxParams): number {
+export function calculateBottomGuideInset(params: Pick<StackableBoxParams, "xyFitClearance">): number {
   return STACKABLE_BOX_SPECS.guideChamferHeight + params.xyFitClearance;
 }
 

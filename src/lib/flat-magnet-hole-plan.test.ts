@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { DEFAULT_TRAY_PARAMS } from "./grid-config";
-import { planGridTrayConstruction } from "./flat-tray-construction";
+import { planCustomTrayConstruction, planGridTrayConstruction } from "./flat-tray-construction";
+import { CUSTOM_LAYOUT_DEFAULTS } from "./custom-config";
+import { STACKABLE_BOX_DEFAULTS } from "./stackable-box";
+import { validateCustomBox } from "./custom-layout-math";
 import { createTrayModel } from "./tray-model";
 
 const base = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, spacing: 0,
@@ -28,4 +31,13 @@ it("旧磁吸底板路径保持可用，新磁铁桩孔布局不能用于该结�
   expect(() => planGridTrayConstruction({ ...base, basePlateOnly: true, baseHoleStructure: "magnetic-base-hole" }))
     .not.toThrow();
   expect(() => createTrayModel({ ...withHole(0), basePlateOnly: true })).toThrow("磁吸底板");
+});
+
+it("带桩孔的矮盒仍可计算编辑计划，由盒体校验阻止生成", () => {
+  const params = { ...CUSTOM_LAYOUT_DEFAULTS, baseHoleStructure: "magnet-post-hole" as const,
+    magnetPostHoles: withHole(0).magnetPostHoles,
+    stackableBox: { ...STACKABLE_BOX_DEFAULTS, enabled: true, outerHeight: 10 },
+    slots: [{ id: "a", x: 50, y: 50, shape: "circle" as const, width: 32, height: 32, rotation: 0 }] };
+  expect(validateCustomBox(params).valid).toBe(false);
+  expect(planCustomTrayConstruction(params, { status: "inactive" }).baseHoles.instructions).toHaveLength(1);
 });

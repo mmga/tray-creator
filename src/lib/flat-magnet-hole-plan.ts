@@ -35,7 +35,7 @@ function profileRing({ width, depth, radius }: TrayBodyProfile): Ring {
   }))[0].map(([x, y]) => ({ x, y }));
 }
 
-function profileMaterial(profiles: readonly TrayBodyProfile[]): MagnetPostHoleTarget["containsMaterial"] {
+export function profileMaterial(profiles: readonly TrayBodyProfile[]): MagnetPostHoleTarget["containsMaterial"] {
   const rings = profiles.map(profileRing);
   const cache = new Map<number, Ring>();
   const sectionAt = (z: number) => {

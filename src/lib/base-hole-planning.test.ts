@@ -8,12 +8,34 @@ import {
 import { getRequiredBaseHoleSupportingThickness } from "@/lib/base-hole-construction-plan";
 import { resolveMagneticBaseHolePreset } from "@/lib/base-hole-config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
+import { validateGridBox } from "@/lib/grid-layout-math";
+import { STACKABLE_BOX_DEFAULTS } from "@/lib/stackable-box";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { customContouredStateForTest } from "@/test/contoured-state";
 import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
 
 describe("Base-hole Construction Plan Interface", () => {
+  it("堆叠盒按实际盒底校验磁吸孔，不受休眠的托盘边距影响", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, spacing: 0,
+      holeDiameter: 25, slotDiameter: 25.4, smallBaseHoleSize: "25" as const };
+    expect(createGridBaseHoleConstructionPlan(params).blocked).toBe(true);
+    const box = { ...params, stackableBox: { ...STACKABLE_BOX_DEFAULTS, enabled: true } };
+    expect(validateGridBox(box).valid).toBe(true);
+    expect(createGridBaseHoleConstructionPlan(box).blocked).toBe(false);
+  });
+
+  it.each([[32.8, false], [32.7, true]])("盒底斜面按磁吸腔最低截面检查侧壁，盒宽 %s mm", (outerWidth, blocked) => {
+    const stackableBox = { ...STACKABLE_BOX_DEFAULTS, enabled: true, outerWidth, minimumWallClearance: 0 };
+    const grid = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, holeDiameter: 20, slotDiameter: 20.4, stackableBox };
+    expect(validateGridBox(grid).valid).toBe(true);
+    expect(createGridBaseHoleConstructionPlan(grid).blocked).toBe(blocked);
+    const custom = { ...CUSTOM_LAYOUT_DEFAULTS, stackableBox, baseThickness: 3,
+      baseHoleStructure: "magnetic-base-hole" as const,
+      slots: [{ id: "a", x: outerWidth / 2, y: 50, shape: "circle" as const, width: 20, height: 20, rotation: 0 }] };
+    expect(createCustomBaseHoleConstructionPlan(custom).blocked).toBe(blocked);
+  });
+
   it("长方形双铁片按名义长边等分，零间距与仅底板模式均保留孔距", () => {
     const params = { ...DEFAULT_TRAY_PARAMS, rows: 2, columns: 1, spacing: 0,
       slotShape: "rectangle" as const, slotBaseWidth: 30, slotBaseHeight: 60 };

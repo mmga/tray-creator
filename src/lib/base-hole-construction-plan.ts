@@ -32,7 +32,7 @@ export interface BaseHoleProjectedSlot {
   readonly floorHeight: number;
   readonly rotation?: number;
   readonly magneticHoleCenters?: readonly { x: number; y: number }[];
-  readonly containsExpandedHole: (radius: number, center: { x: number; y: number }) => boolean;
+  readonly containsExpandedHole: (radius: number, hole: MagneticBaseHoleCutInstruction) => boolean;
 }
 
 export interface BaseHoleFitViolation {

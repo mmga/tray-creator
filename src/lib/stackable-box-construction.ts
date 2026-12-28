@@ -1,4 +1,4 @@
-import { calculateBottomSeatSlopeHeight, calculateTopSeatSupportHeight, STACKABLE_BOX_SPECS } from "./stackable-box";
+import { calculateBottomGuideInset, calculateBottomSeatSlopeHeight, calculateTopSeatSupportHeight, STACKABLE_BOX_SPECS } from "./stackable-box";
 import type { TrayBodyProfile } from "./tray-body-profiles";
 
 export interface StackableBoxLidInput {
@@ -23,6 +23,14 @@ function boxProfile(input: Pick<StackableBoxBodyInput, "outerWidth" | "outerDept
   return { width, depth, radius, z };
 }
 
+/** 编辑孔位只需外轮廓，盒高未满足承重座要求时仍能检查盒底。 */
+export function planStackableBoxEnvelope(input: Omit<StackableBoxBodyInput, "trayTopZ">) {
+  const bottomInset = calculateBottomGuideInset(input);
+  const bottomSlope = calculateBottomSeatSlopeHeight(input);
+  const envelope = [boxProfile(input, 0, bottomInset), boxProfile(input, bottomSlope), boxProfile(input, input.outerHeight)];
+  return { envelope, bottomInset, bottomSlope };
+}
+
 export function planStackableBoxBody(input: StackableBoxBodyInput) {
   const { outerWidth, outerDepth, outerHeight, trayTopZ, xyFitClearance } = input;
   if (![outerWidth, outerDepth, outerHeight].every(Number.isFinite)) {
@@ -32,7 +40,7 @@ export function planStackableBoxBody(input: StackableBoxBodyInput) {
     throw new Error("盒底厚度必须是大于 0 的有限数值");
   }
   const { bodyWallThickness: wall, topRimWidth: rim, guideChamferHeight: guide } = STACKABLE_BOX_SPECS;
-  const bottomSlope = calculateBottomSeatSlopeHeight(input);
+  const { envelope, bottomInset, bottomSlope } = planStackableBoxEnvelope(input);
   const support = calculateTopSeatSupportHeight(input);
   const topSeat = outerHeight - guide;
   const transition = topSeat - support;
@@ -40,8 +48,6 @@ export function planStackableBoxBody(input: StackableBoxBodyInput) {
   if (transition < wallStart) {
     throw new Error(`盒体外高 ${outerHeight} mm 不足以容纳上下互补斜面和承重座（至少需要 ${(wallStart + support + guide).toFixed(1)} mm）`);
   }
-  const bottomInset = guide + xyFitClearance;
-  const envelope = [boxProfile(input, 0, bottomInset), boxProfile(input, bottomSlope), boxProfile(input, outerHeight)];
   const lowerCavity = trayTopZ < bottomSlope
     ? [boxProfile(input, trayTopZ, bottomInset * (1 - trayTopZ / bottomSlope) + wall), boxProfile(input, bottomSlope, wall)]
     : [boxProfile(input, trayTopZ, wall)];
