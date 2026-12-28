@@ -160,7 +160,6 @@ export function useGridWorkspace({
         params={model.params}
         updateParam={model.updateParam}
         history={{ undo: model.undo, canUndo: model.canUndo, redo: model.redo, canRedo: model.canRedo }}
-        replaceParams={model.replaceParams}
         actions={actions}
         magnetPostHoleTool={internalMagnetHoleTools ?
           <MagnetPostHoleWorkspaceTool snapshot={{ mode: "grid", params: model.params }}
@@ -184,7 +183,6 @@ export function useGridWorkspace({
       model.isGenerating,
       model.isPreviewStale,
       model.params,
-      model.replaceParams,
       model.updateParam,
       model.undo,
       model.canUndo,

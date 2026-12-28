@@ -100,6 +100,32 @@ describe("useTrayModel", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("选择预设是一次编辑，保留更早的行数历史，导入替换才清空", () => {
+    const { result } = renderHook(() => useTrayModel());
+    const epoch = result.current.magnetHoleSession.epoch;
+    act(() => result.current.updateParam("rows", 1));
+    act(() => result.current.updateParam("halfCircleSlots", true));
+    act(() => result.current.updateParam("slotDefinitionId", "old-world-30x60"));
+    expect(result.current.params).toMatchObject({
+      slotShape: "rectangle", slotBaseWidth: 30, slotBaseHeight: 60,
+      slotWidth: 30.4, slotHeight: 60.4, halfCircleSlots: false, baseHoleSize: "25",
+    });
+    expect(result.current.magnetHoleSession.epoch).toBe(epoch);
+    act(() => result.current.undo());
+    expect(result.current.params).toMatchObject({ rows: 1, halfCircleSlots: true });
+    act(() => result.current.undo());
+    expect(result.current.params.rows).toBe(1);
+    act(() => result.current.redo());
+    act(() => result.current.redo());
+    expect(result.current.params.slotShape).toBe("rectangle");
+    act(() => result.current.updateParam("slotDefinitionId", "circle-100"));
+    expect(result.current.params).toMatchObject({ slotShape: "circle", holeDiameter: 100 });
+    act(() => result.current.undo());
+    act(() => result.current.replaceParams(DEFAULT_TRAY_PARAMS));
+    expect(result.current.canUndo || result.current.canRedo).toBe(false);
+    expect(result.current.magnetHoleSession.epoch).not.toBe(epoch);
+  });
+
   it("updates params, replaces params, and resets defaults while marking previews stale", () => {
     const { result } = renderHook(() => useTrayModel());
 

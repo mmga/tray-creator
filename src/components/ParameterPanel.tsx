@@ -6,7 +6,6 @@ import {
   getGridSlotGeometry,
   isRectangularGridSlot,
 } from "@/lib/grid-config";
-import { selectGridSlotDefinition } from "@/lib/grid-model-state";
 import { PARAM_CONFIG } from "@/lib/grid-config";
 import {
   getGridBoundarySpacingAxes,
@@ -56,7 +55,6 @@ interface ParameterPanelProps {
   magnetPostHoleTool?: ReactNode;
   params: TrayParams;
   updateParam: <K extends keyof TrayParams>(key: K, value: TrayParams[K]) => void;
-  replaceParams: (next: TrayParams) => void;
   history: Pick<UseEditableParamsReturn<TrayParams>, "canUndo" | "undo" | "canRedo" | "redo">;
   actions: ReactNode;
   isGenerating: boolean;
@@ -73,7 +71,6 @@ interface ParameterPanelProps {
 export default function ParameterPanel({
   params,
   updateParam,
-  replaceParams,
   history,
   actions,
   isGenerating,
@@ -223,10 +220,6 @@ export default function ParameterPanel({
         }
       : null;
 
-  const handlePresetChange = (value: string) => {
-    replaceParams(selectGridSlotDefinition(params, value));
-  };
-
   const handleStructureModeChange = (
     mode: "full" | "half-circle" | "base-plate-only",
   ) => {
@@ -288,7 +281,7 @@ export default function ParameterPanel({
               <Label htmlFor="grid-base-preset" className="text-sm text-muted-foreground">底座规格</Label>
               <Select
                 value={selectedPresetValue ?? ""}
-                onValueChange={handlePresetChange}
+                onValueChange={(id) => updateParam("slotDefinitionId", id)}
               >
                 <SelectTrigger id="grid-base-preset" className="bg-[#1c1a16] border-[#2e2a24] text-foreground hover:border-primary/40 cursor-pointer transition-all duration-200">
                   <SelectValue placeholder={isRectangularSlot

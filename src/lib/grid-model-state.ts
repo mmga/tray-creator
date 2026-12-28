@@ -159,6 +159,9 @@ export function updateGridParam<K extends keyof TrayParams>(
   value: TrayParams[K],
 ): TrayParams {
   if ((key === "rows" || key === "columns") && !isGridCount(value)) return params;
+  if (key === "slotDefinitionId") {
+    return typeof value === "string" ? selectGridSlotDefinition(params, value) : params;
+  }
 
   if (key === "baseHoleStructure") {
     const nextStructure = value as TrayParams["baseHoleStructure"];

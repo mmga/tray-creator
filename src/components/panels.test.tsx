@@ -232,18 +232,16 @@ const panelActionsStub = <div data-testid="panel-actions-stub" />;
 function ParameterPanel(
   props: Omit<
     React.ComponentProps<typeof ParameterPanelImplementation>,
-    "actions" | "isPreviewStale" | "replaceParams" | "history"
+    "actions" | "isPreviewStale" | "history"
   > & {
     actions?: React.ReactNode;
     isPreviewStale?: boolean;
-    replaceParams?: React.ComponentProps<typeof ParameterPanelImplementation>["replaceParams"];
     history?: React.ComponentProps<typeof ParameterPanelImplementation>["history"];
   },
 ) {
   const {
     actions = panelActionsStub,
     isPreviewStale = false,
-    replaceParams = vi.fn(),
     ...rest
   } = props;
   return (
@@ -252,7 +250,6 @@ function ParameterPanel(
       {...rest}
       actions={actions}
       isPreviewStale={isPreviewStale}
-      replaceParams={replaceParams}
     />
   );
 }
@@ -381,13 +378,11 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
 
   it("wires preset changes and boundary spacing controls", () => {
     const updateParam = vi.fn();
-    const replaceParams = vi.fn();
 
     render(
       <ParameterPanel
         params={{ ...DEFAULT_TRAY_PARAMS, boundarySpacingIndependent: true }}
         updateParam={updateParam}
-        replaceParams={replaceParams}
         isGenerating={false}
         volume={0}
       />,
@@ -407,20 +402,10 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       }),
     );
 
-    expect(replaceParams).toHaveBeenCalledWith(
-      expect.objectContaining({
-        holeDiameter: HUNDRED_MM_PRESET.diameter,
-        slotDefinitionId: "circle-100",
-        slotShape: "circle",
-      }),
-    );
+    expect(updateParam).toHaveBeenNthCalledWith(1, "slotDefinitionId", "circle-100");
+    expect(updateParam).toHaveBeenNthCalledWith(2, "boundarySpacingIndependent", false);
     expect(updateParam).toHaveBeenNthCalledWith(
-      1,
-      "boundarySpacingIndependent",
-      false,
-    );
-    expect(updateParam).toHaveBeenNthCalledWith(
-      2,
+      3,
       "boundarySpacing",
       DEFAULT_TRAY_PARAMS.boundarySpacing + PARAM_CONFIG.boundarySpacing.step,
     );
@@ -532,14 +517,13 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(updateParam).toHaveBeenNthCalledWith(3, "spacingY", 7.6);
   });
 
-  it("selects Old World rectangular presets and hides the circular half-slot mode", () => {
-    const replaceParams = vi.fn();
+  it("旧世界矩形预设通过网格参数编辑入口提交", () => {
+    const updateParam = vi.fn();
 
     render(
       <ParameterPanel
         params={{ ...DEFAULT_TRAY_PARAMS, rows: 1, halfCircleSlots: true }}
-        updateParam={vi.fn()}
-        replaceParams={replaceParams}
+        updateParam={updateParam}
         isGenerating={false}
         volume={0}
       />,
@@ -550,18 +534,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: "30×60mm" }));
 
-    expect(replaceParams).toHaveBeenCalledWith(
-      expect.objectContaining({
-        slotShape: "rectangle",
-        slotDefinitionId: "old-world-30x60",
-        slotBaseWidth: 30,
-        slotBaseHeight: 60,
-        slotWidth: 30.4,
-        slotHeight: 60.4,
-        halfCircleSlots: false,
-        baseHoleSize: "25",
-      }),
-    );
+    expect(updateParam).toHaveBeenCalledWith("slotDefinitionId", "old-world-30x60");
   });
 
   it("shows only full-slot and base-plate structures for Old World rectangles", () => {
@@ -580,7 +553,6 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
           halfCircleSlots: false,
         }}
         updateParam={updateParam}
-        replaceParams={vi.fn()}
         isGenerating={false}
         volume={0}
       />,
@@ -613,7 +585,6 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       <ParameterPanel
         params={rectangularParams}
         updateParam={updateParam}
-        replaceParams={vi.fn()}
         isGenerating={false}
         volume={0}
       />,
@@ -629,7 +600,6 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       <ParameterPanel
         params={{ ...rectangularParams, spacing: 1, spacingX: 1, spacingY: 1 }}
         updateParam={updateParam}
-        replaceParams={vi.fn()}
         isGenerating={false}
         volume={0}
       />,
@@ -650,7 +620,6 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
           },
         }}
         updateParam={vi.fn()}
-        replaceParams={vi.fn()}
         isGenerating={false}
         volume={0}
       />,
