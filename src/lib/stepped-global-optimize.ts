@@ -139,7 +139,13 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
     for (const width of candidateWidths) consider(byHeight, width);
     if (!hasClearLayout()) {
       const edge = params.boundarySpacingIndependent ? params.boundarySpacing ?? params.spacing : params.spacing;
-      consider(byHeight, Math.max(maxSlotWidth, maxWidth - edge * 2 + params.spacing), true);
+      const width = maxWidth - edge * 2 + params.spacing;
+      consider(byHeight, Math.max(maxSlotWidth, width), true);
+      // 固定板排满一行可能贴边，单列又可能超长。只在常规搜索失效时少放一个大槽。
+      if (fixed && width >= 2 * maxSlotWidth && !hasClearLayout()) {
+        consider(ordered, width - maxSlotWidth);
+        consider(byHeight, width - maxSlotWidth, true);
+      }
     }
   }
 

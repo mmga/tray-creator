@@ -308,6 +308,16 @@ describe("stepped global optimize", () => {
       .toThrow(/底板孔位不适配.*侧壁/);
   });
 
+  it.each([6, 8])("三列贴边且单列太长时继续搜索两列，保留 %s 个磁吸腔", (count) => {
+    const params = {
+      ...fixed(count, 86.8, 120, 4), boundarySpacingIndependent: true, boundarySpacing: 0,
+      baseHoleStructure: "magnetic-base-hole" as const, smallBaseHoleSize: "25" as const,
+    };
+    const [proposal] = generateSteppedOptimizationProposals(params);
+    expect(new Set(proposal.params.slots.map(slot => slot.x)).size).toBe(2);
+    expect(buildSteppedCadFeatureGraph(proposal.params).baseHoles).toHaveLength(count);
+  });
+
   it("新桩孔排布不能推荐已被孔位计划拒绝的候选", () => {
     const params = {
       ...fixed(2, 120, 110), baseHoleStructure: "magnet-post-hole" as const,
