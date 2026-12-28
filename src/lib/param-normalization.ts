@@ -47,11 +47,7 @@ import {
 import {
   CUSTOM_BOTTOM_HOLLOWING_LIMITS,
 } from "@/lib/custom-config";
-import {
-  getBottomHollowingConfig,
-  initializeBottomHollowingSlots,
-} from "@/lib/custom-bottom-hollowing";
-import { randomIdFactory } from "@/lib/id-factory";
+import { getBottomHollowingConfig } from "@/lib/custom-bottom-hollowing";
 import type { BaseHoleStructure, StackableBoxParams } from "@/types/tray";
 import {
   applyFlatTrayBaseHoleSupportingThickness,
@@ -424,7 +420,7 @@ export function normalizeMagnetHoleCandidate<M extends AppMode>(
       const raw = source as CustomLayoutParams;
       const next = candidate as CustomLayoutParams;
       attach(raw, next, "magnetPostHoles");
-      if (next.bottomHollowing && (raw.bottomHollowing?.magnetPostHoles !== undefined || (migrateLegacyHoles && raw.bottomHollowing?.enabled))) {
+      if (migrateLegacyHoles && raw.bottomHollowing && next.bottomHollowing && !next.bottomHollowing.magnetPostHoles) {
         const layout = migrateImportedHollowingMagnetHoles(raw.bottomHollowing, next.bottomHollowing);
         if (layout) next.bottomHollowing.magnetPostHoles = layout;
       }
@@ -897,7 +893,9 @@ function normalizeBottomHollowingParams(
   }
   const source = raw as Record<string, unknown>;
   const defaults = createDefaultBottomHollowingParams();
+  const layout = resolveImportedMagnetHoleLayout(source.magnetPostHoles, "bottomHollowing.magnetPostHoles");
   const next: CustomBottomHollowingParams = {
+    ...(layout && { magnetPostHoles: layout }),
     enabled: source["enabled"] === true,
     rimWidth: normalizeHollowingLength(source["rimWidth"], "rimWidth", "承托圈宽度", CUSTOM_BOTTOM_HOLLOWING_LIMITS.rimWidth, defaults.rimWidth, recorder),
     ribWidth: normalizeHollowingLength(source["ribWidth"], "ribWidth", "连接筋宽度", CUSTOM_BOTTOM_HOLLOWING_LIMITS.ribWidth, defaults.ribWidth, recorder),
@@ -911,27 +909,26 @@ function normalizeBottomHollowingParams(
     ),
   };
 
-  const params = obj as unknown as CustomLayoutParams;
-  let prepared: CustomLayoutParams = { ...params, bottomHollowing: next };
-  if (next.enabled) {
-    prepared = initializeBottomHollowingSlots(prepared, randomIdFactory);
-    const initialized = prepared.bottomHollowing!;
-    const initializedSlotIds = Object.keys(initialized.magnetsBySlotId).filter(
-      (slotId) => !Object.hasOwn(next.magnetsBySlotId, slotId));
-    if (initializedSlotIds.length > 0) {
+  if (next.enabled && !layout) {
+    const missing = slotIds.filter(id => !Object.hasOwn(next.magnetsBySlotId, id));
+    if (missing.length > 0) {
+      const used = new Set(Object.values(next.magnetsBySlotId).flatMap(holes => holes.map(h => h.id)));
+      for (const slotId of missing) {
+        const id = availableMagnetId(used, slotId, 0);
+        used.add(id);
+        next.magnetsBySlotId[slotId] = [{ id, offsetX: 0, offsetY: 0 }];
+      }
       recordMigration(recorder, {
         path: "bottomHollowing.magnetsBySlotId",
         label: "磁铁槽编排",
         previousValue: undefined,
-        normalizedValue: `已为 ${initializedSlotIds.length} 个槽位初始化居中磁铁槽`,
+        normalizedValue: `已为 ${missing.length} 个槽位初始化居中磁铁槽`,
         reason: "开启底部镂空但槽位缺少磁铁编排，按居中初始化",
-        count: initializedSlotIds.length,
+        count: missing.length,
       });
     }
-    obj.bottomHollowing = initialized;
-  } else {
-    obj.bottomHollowing = next;
   }
+  obj.bottomHollowing = next;
 }
 
 function normalizeHollowingLength(
@@ -968,6 +965,11 @@ function normalizeHollowingLength(
     });
   }
   return normalized;
+}
+
+function availableMagnetId(used: ReadonlySet<string>, slotId: string, suffix: number) {
+  while (used.has(`${slotId}:magnet-${suffix}`)) suffix += 1;
+  return `${slotId}:magnet-${suffix}`;
 }
 
 function normalizeMagnetPlacements(
@@ -1010,9 +1012,7 @@ function normalizeMagnetPlacements(
       // 缺失或重复 ID 做确定性修复：同一候选重复归一化不再换 ID。
       let id = rawId && !usedMagnetIds.has(rawId) ? rawId : undefined;
       if (!id) {
-        let suffix = index;
-        while (usedMagnetIds.has(`${slotId}:magnet-${suffix}`)) suffix += 1;
-        id = `${slotId}:magnet-${suffix}`;
+        id = availableMagnetId(usedMagnetIds, slotId, index);
         repairedIdCount += 1;
       }
       usedMagnetIds.add(id);

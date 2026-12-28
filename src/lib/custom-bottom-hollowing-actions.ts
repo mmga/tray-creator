@@ -43,7 +43,7 @@ export function initializeBottomHollowingForSlot(
 ): CustomLayoutParams {
   if (!isBottomHollowingEnabled(params)) return params;
   const config = getBottomHollowingConfig(params);
-  if (hasExplicitMagnetPlacements(config, slotId)) return params;
+  if (config.magnetPostHoles || hasExplicitMagnetPlacements(config, slotId)) return params;
   const next = cloneBottomHollowingConfig(config);
   next.magnetsBySlotId[slotId] = [{ id: idFactory.createId(), offsetX: 0, offsetY: 0 }];
   return withBottomHollowing(params, next);
@@ -132,7 +132,7 @@ export function copyBottomHollowingForSlot(
   targetSlotId: string,
   idFactory: IdFactory,
 ): CustomLayoutParams {
-  if (!isBottomHollowingEnabled(params)) return params;
+  if (!isBottomHollowingEnabled(params) || params.bottomHollowing?.magnetPostHoles) return params;
   return copyBottomHollowingSlotMagnets(
     params,
     sourceSlotId,
@@ -150,7 +150,7 @@ export function copyMirroredBottomHollowingForSlot(
   mirror: { mode: "mirror-x" | "mirror-y"; axisValue: number },
   idFactory: IdFactory,
 ): CustomLayoutParams {
-  if (!isBottomHollowingEnabled(params)) return params;
+  if (!isBottomHollowingEnabled(params) || params.bottomHollowing?.magnetPostHoles) return params;
   const source = params.slots.find((slot) => slot.id === sourceSlotId);
   if (!source) return params;
   const placements = mirrorMagnetPlacements({
@@ -179,7 +179,7 @@ export function mirrorBottomHollowingForSlot(
   source: Pick<FreeSlot, "id" | "x" | "y" | "rotation">,
   mirror: { mode: "mirror-x" | "mirror-y"; axisValue: number },
 ): CustomLayoutParams {
-  if (!isBottomHollowingEnabled(params)) return params;
+  if (!isBottomHollowingEnabled(params) || params.bottomHollowing?.magnetPostHoles) return params;
   const target = params.slots.find((slot) => slot.id === source.id);
   if (!target) return params;
   const config = getBottomHollowingConfig(params);

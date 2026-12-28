@@ -890,6 +890,7 @@ export function initializeBottomHollowingSlots(
   params: CustomLayoutParams,
   idFactory: IdFactory,
 ): CustomLayoutParams {
+  if (params.bottomHollowing?.magnetPostHoles) return params;
   const config = cloneBottomHollowingConfig(getBottomHollowingConfig(params));
   let changed = false;
   for (const slot of params.slots) {
@@ -906,6 +907,13 @@ export function setBottomHollowingEnabled(
   idFactory: IdFactory,
 ): CustomLayoutParams {
   const config = cloneBottomHollowingConfig(getBottomHollowingConfig(params));
+  // 已保存的镂空孔位（包括明确的零孔）优先，只有首次开启才复制普通布局。
+  if (enabled && !config.enabled && !config.magnetPostHoles && params.magnetPostHoles &&
+      !Object.keys(config.magnetsBySlotId).length &&
+      config.magnetDiameter === CUSTOM_BOTTOM_HOLLOWING_DEFAULTS.magnetDiameter &&
+      config.magnetDepth === CUSTOM_BOTTOM_HOLLOWING_DEFAULTS.magnetDepth) {
+    config.magnetPostHoles = structuredClone(params.magnetPostHoles);
+  }
   config.enabled = enabled;
   const next = withBottomHollowing(params, config);
   return enabled ? initializeBottomHollowingSlots(next, idFactory) : next;
