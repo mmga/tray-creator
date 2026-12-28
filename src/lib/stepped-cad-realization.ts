@@ -95,7 +95,7 @@ function trayCuts(
     for (const hole of features.magnetPostHoles) {
       cuts.push({
         fromHeight: hole.topHeight - hole.depth, toHeight: hole.topHeight,
-        footprint: circle({ center: [hole.cx, hole.cy], radius: hole.diameter / 2, segments: INTERFACE_FOOTPRINT_SEGMENTS }),
+        footprint: circle({ center: [hole.cx, hole.cy], radius: hole.diameter / 2, segments: RENDER_CONFIG.cylinderSegments }),
       });
     }
   }

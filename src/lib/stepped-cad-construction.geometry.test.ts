@@ -504,6 +504,8 @@ describe("CAD Stepped Construction geometry", () => {
     );
     expect(graph.groups.every((group) => group.columnHeight >= 7)).toBe(true);
     expect(measureVolume(postModel)).toBeLessThan(measureVolume(plainModel));
+    const floors = sumHorizontalFaceAreaNear(postModel, 1);
+    expect(floors / (2 * Math.PI * 3 ** 2)).toBeCloseTo(1, 2);
   });
 
   it("底板孔位问题可供排布判定，直接生成整件或分件仍严格拦截", () => {
@@ -544,10 +546,12 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
     const parts = createSteppedCadSplitParts(params);
     expect(parts).toHaveLength(base.groups.length);
-    const firstPart = parts[0].geometry as unknown as { polygons: { vertices: number[][] }[] };
+    const firstPart = parts[0].geometry;
     for (const hole of graph.magnetPostHoles) {
       expect(countCavityWallFacesNear(firstPart, { x: hole.cx, y: hole.cy }, hole.diameter / 2,
         hole.topHeight - hole.depth, hole.topHeight)).toBeGreaterThan(0);
+      const floor = sumHorizontalFaceAreaNear(firstPart, hole.topHeight - hole.depth);
+      expect(floor / (Math.PI * (hole.diameter / 2) ** 2)).toBeCloseTo(1, 2);
     }
   });
 
