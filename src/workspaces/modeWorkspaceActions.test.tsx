@@ -412,6 +412,33 @@ describe("Mode Workspace Draft Action Area", () => {
     expect(clearDraftBindingMock).toHaveBeenCalledTimes(2);
   });
 
+  it("槽口被挡时可直接定位低槽，仍可自行导出原设计", () => {
+    const group = STEPPED_LAYOUT_DEFAULTS.groups[0];
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular", baseHoleStructure: "none",
+      groups: [{ ...group, bottomHeight: 10 }, { ...group, id: "high", bottomHeight: 20 }],
+      slots: [100, 60, 140].map((x, i) => ({
+        id: "slot-" + i, x, y: 100, width: 25, height: 25, shape: "circle", rotation: 0,
+        groupId: i ? "high" : group.id,
+      })),
+    };
+    const setSelectedSlotIds = vi.fn();
+    const handleExportSTL = vi.fn();
+    const { result } = renderHook(() => useSteppedWorkspace({
+      model: { params, handleExportSTL } as never,
+      interactionState: { activeSteppedGroupId: group.id, selectedSlotIds: [], setSelectedSlotIds } as never,
+      onRequestParamImport: vi.fn(),
+      onRequestReset: requestResetMock,
+      onRequestDraftLoad: requestDraftLoadMock,
+    }));
+    renderWorkspacePanel(result.current.panel);
+    expect(screen.getByRole("status")).toHaveTextContent("完全遮挡 1 个");
+    fireEvent.click(screen.getByRole("button", { name: "选中被挡槽" }));
+    expect(setSelectedSlotIds).toHaveBeenCalledWith(["slot-0"]);
+    fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
+    expect(handleExportSTL).toHaveBeenCalledOnce();
+  });
+
   it("统一阶梯模式保留分件导出条件", () => {
     const onRequestParamImport = vi.fn(async () => ({ status: "success" as const }));
     const model = {

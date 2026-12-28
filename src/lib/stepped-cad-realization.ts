@@ -9,7 +9,7 @@ import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
 import { BASE_HOLE_CONFIG, RENDER_CONFIG } from "@/lib/config";
 import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
-import { steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
+import { positionSlotProfile, steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
 import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { buildLayerMesh, type CadLayer } from "@/lib/stepped-cad-layer-mesh";
 import type {
@@ -34,9 +34,7 @@ const { intersect } = booleans;
 const { extrudeLinear } = extrusions;
 const { measureBoundingBox, measureVolume } = measurements;
 const { circle, ellipse } = primitives;
-const { rotateZ, translate } = transforms;
-
-const DEG_TO_RAD = Math.PI / 180;
+const { translate } = transforms;
 const FEATURE_EPSILON = 0.02;
 const INTERFACE_FOOTPRINT_SEGMENTS = 24;
 const LOCATOR_PIN_RADIUS = 3;
@@ -75,7 +73,7 @@ export function realizeSteppedCadWhole(
 function slotLayer(slot: SteppedCadSlotHoleFeature, fromHeight: number, toHeight: number): CadLayer {
   return {
     fromHeight, toHeight,
-    footprint: translate([slot.cx, slot.cy], rotateZ(slot.rotation * DEG_TO_RAD, slot.profile)),
+    footprint: positionSlotProfile(slot),
   };
 }
 

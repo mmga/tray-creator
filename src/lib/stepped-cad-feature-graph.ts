@@ -24,7 +24,8 @@ import {
   createBaseHoleConstructionPlan, createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
 import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
-import { unionGeom2Parts } from "@/lib/footprint-boolean";
+import { footprintPaths, unionGeom2Parts } from "@/lib/footprint-boolean";
+import { areaPaths, difference, FillRule, intersect, type Paths64 } from "clipper2-ts";
 
 const { geom2 } = geometries;
 const { circle } = primitives;
@@ -610,16 +611,8 @@ export function createSteppedBaseHoleConstructionPlan(
   })));
 }
 
-export function buildSteppedCadFeatureGraph(
-  params: SteppedLayoutParams,
-  contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints> = {
-    status: "inactive",
-  },
-): SteppedCadFeatureGraph {
-  const footprint = constructSteppedCadFootprintPlan(params, contouredState);
-  const { slots, ...footprintPlan } = footprint;
-
-  const slotHoles: SteppedCadSlotHoleFeature[] = slots.map((slot) => {
+function buildSlotHoles(slots: NormalizedSlotData[], params: SteppedLayoutParams): SteppedCadSlotHoleFeature[] {
+  return slots.map((slot) => {
     const clampedDepth = Math.min(params.holeDepth, slot.columnHeight);
     return {
       id: slot.slot.id,
@@ -645,6 +638,56 @@ export function buildSteppedCadFeatureGraph(
       ),
     };
   });
+}
+
+export function positionSlotProfile(slot: SteppedCadSlotHoleFeature) {
+  return translate([slot.cx, slot.cy], transforms.rotateZ(slot.rotation * (Math.PI / 180), slot.profile));
+}
+
+export function findCoveredSteppedSlots(
+  params: SteppedLayoutParams,
+  state: ContouredFootprintState<ConstructedSteppedContouredFootprints> = { status: "inactive" },
+) {
+  const covered: { id: string; fullyCovered: boolean }[] = [];
+  if (params.slots.length < 2 || params.groups.length < 2 ||
+      (resolveSteppedFootprintStyle(params) === "contoured" && state.status !== "ready")) return covered;
+
+  const { slots, layers } = constructSteppedCadFootprintPlan(params, state);
+  if (layers.length < 2) return covered;
+  const openings = buildSlotHoles(slots, params).map(slot => ({
+    ...slot, paths: footprintPaths(positionSlotProfile(slot)),
+  }));
+  const tolerance = 0.0001 * RENDER_CONFIG.steppedGridScale ** 2;
+  let above: Paths64 = [];
+  for (let i = layers.length - 1; i > 0; i--) {
+    const z = layers[i].fromHeight;
+    const section = footprintPaths(layers[i].footprint);
+    // 每个高度带的下端材料最多。若有贯通槽，还要保留更高处挡住通道的材料。
+    const through = openings.filter(h => h.topHeight > z && h.topHeight - h.depth <= z + 1e-8);
+    above = through.length
+      ? [...above, ...difference(section, through.flatMap(h => h.paths), FillRule.NonZero)]
+      : section;
+    for (const hole of openings) {
+      if (hole.topHeight !== z) continue;
+      const blocked = areaPaths(intersect(hole.paths, above, FillRule.NonZero));
+      if (blocked > tolerance) {
+        covered.push({ id: hole.id, fullyCovered: Math.abs(areaPaths(hole.paths)) - blocked <= tolerance });
+      }
+    }
+  }
+  return covered;
+}
+
+export function buildSteppedCadFeatureGraph(
+  params: SteppedLayoutParams,
+  contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints> = {
+    status: "inactive",
+  },
+): SteppedCadFeatureGraph {
+  const footprint = constructSteppedCadFootprintPlan(params, contouredState);
+  const { slots, ...footprintPlan } = footprint;
+
+  const slotHoles = buildSlotHoles(slots, params);
 
   const layout = params.baseHoleStructure === "magnet-post-hole" ? params.magnetPostHoles : undefined;
   const containsMaterial = layout && steppedLayerMaterial(footprintPlan.layers);

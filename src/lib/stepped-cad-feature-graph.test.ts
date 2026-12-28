@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildSteppedCadFeatureGraph } from "@/test/contoured-state";
-import { buildSteppedCadFootprintPlan } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, steppedContouredStateForTest } from "@/test/contoured-state";
+import { buildSteppedCadFootprintPlan, findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { geometries, measurements } from "@jscad/modeling";
 import { RENDER_CONFIG } from "@/lib/config";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
@@ -66,6 +66,47 @@ function createParams(): SteppedLayoutParams {
     baseHoleSize: "25",
   };
 }
+
+describe("阶梯槽口的垂直通道", () => {
+  function bridged(): SteppedLayoutParams {
+    const params = createParams();
+    const [low, high] = params.slots;
+    return {
+      ...params, footprintStyle: "rectangular",
+      slots: [{ ...low, x: 100 }, high, { ...high, id: "left", x: 60 }],
+    };
+  }
+
+  it("槽间距充足时仍能识别完全遮挡、部分遮挡和畅通", () => {
+    const params = bridged();
+    expect(findCoveredSteppedSlots(params)).toEqual([{ id: "slot-low", fullyCovered: true }]);
+    params.footprintStyle = "contoured";
+    expect(findCoveredSteppedSlots(params)).toEqual([]);
+    expect(findCoveredSteppedSlots(params, steppedContouredStateForTest(params)))
+      .toEqual([{ id: "slot-low", fullyCovered: false }]);
+    params.smoothingRadius = 0;
+    expect(findCoveredSteppedSlots(params, steppedContouredStateForTest(params))).toEqual([]);
+  });
+
+  it("旋转椭圆按实际开口判断，同高度组互不遮挡", () => {
+    const params = bridged();
+    params.slots[0] = { ...params.slots[0], shape: "ellipse", width: 40, height: 20 };
+    expect(findCoveredSteppedSlots(params)).toEqual([{ id: "slot-low", fullyCovered: true }]);
+    params.slots[0].rotation = 90;
+    expect(findCoveredSteppedSlots(params)).toEqual([{ id: "slot-low", fullyCovered: false }]);
+    params.groups[1].bottomHeight = 10;
+    expect(findCoveredSteppedSlots(params)).toEqual([]);
+  });
+
+  it("上层通到低层的同心槽保留开口，未切穿时仍阻挡", () => {
+    const params = bridged();
+    params.slots[1].x = 100;
+    params.groups[1].bottomHeight = 13;
+    expect(findCoveredSteppedSlots(params)).toEqual([]);
+    params.groups[1].bottomHeight = 13.01;
+    expect(findCoveredSteppedSlots(params)).toEqual([{ id: "slot-low", fullyCovered: true }]);
+  });
+});
 
 describe("stepped cad feature graph", () => {
   it("exposes footprint planning without CAD hole features", () => {

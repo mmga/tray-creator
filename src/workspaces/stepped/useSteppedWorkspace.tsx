@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { PanelActionSection } from "@/components/PanelActionSection";
+import { Button } from "@/components/ui/button";
+import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import type { ModeInteractionState } from "@/hooks/useModeInteractionState";
 import { useWorkspaceDraftSupport } from "@/workspaces/shared";
 import type { ModeWorkspace } from "@/workspaces/types";
@@ -42,6 +44,7 @@ export function useSteppedWorkspace({
 }: UseSteppedWorkspaceOptions): ModeWorkspace<"stepped"> {
   const {
     selectedSlotIds,
+    setSelectedSlotIds,
     previewGroupId,
     setPreviewGroupId,
     activeSteppedGroupId,
@@ -49,6 +52,10 @@ export function useSteppedWorkspace({
     resetInteractionState,
   } = interactionState;
   const persistedParams = model.persistedParams ?? model.params;
+  const covered = useMemo(
+    () => findCoveredSteppedSlots(persistedParams, model.contouredFootprintState),
+    [persistedParams, model.contouredFootprintState],
+  );
   useEffect(() => {
     if (
       activeSteppedGroupId === null ||
@@ -120,9 +127,22 @@ export function useSteppedWorkspace({
           }
         },
       };
-      return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", plan: model.baseHolePlan }} />;
+      const full = covered.filter(slot => slot.fullyCovered).length;
+      return <>
+        {covered.length > 0 && (
+          <div role="status" className="mb-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+            <div>上层完全遮挡 {full} 个槽口，部分遮挡 {covered.length - full} 个</div>
+            <div className="flex items-center justify-between gap-1">
+              请检查上层分组或槽位
+              <Button type="button" size="xs" variant="link" className="text-inherit underline"
+                onClick={() => setSelectedSlotIds(covered.map(slot => slot.id))}>选中被挡槽</Button>
+            </div>
+          </div>
+        )}
+        <PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", plan: model.baseHolePlan }} />
+      </>;
     },
-    [draftActions, model, onRequestParamImport, onRequestReset, persistedParams],
+    [covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, setSelectedSlotIds],
   );
 
   const panel = useMemo(
