@@ -532,7 +532,9 @@ export function useSteppedLayoutController({
       const proposals = await trayWorkerService.optimizeStepped(params, optimizationVariantRef.current++);
       if (isStale(requestId)) return;
       if (!proposals.length && params.slots.length) {
-        toast("info", "未找到满足固定底板尺寸、圆角和边距的排布，请调整尺寸或间距");
+        toast("info", params.footprintStyle === "rectangular" && params.groups.some(group => group.legacyRectangularFootprint)
+          ? "本轮未找到保留历史行带的新排布，原设计保持不变"
+          : "未找到满足固定底板尺寸、圆角和边距的排布，请调整尺寸或间距");
       }
       setOptimizationProposals(proposals);
     } catch (error) {

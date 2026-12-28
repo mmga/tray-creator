@@ -70,6 +70,8 @@
 
 旧 `stepped-cad` 和 `simple-stepped` 文件均从现行自定义阶梯入口读取。导入转换规则见 [参数文件与草稿](parameters-and-drafts.md)。收纳展示台使用独立模式和接口，见 [收纳展示台规格](storage-stepped.md)。
 
+旧简易阶梯可能保留每行的矩形承托范围。固定底板上各组都有历史行带时，自动排布按每行原有的左右次序收紧槽距，保留行带中心和所属分组。混合新旧分组也会检查实际承托范围。没有可用的新排布时保留原稿。
+
 ## 实现入口
 
 - [精确编辑设计](canvas-editing-design.md)、[布局画布](../src/components/LayoutCanvas.tsx)、[变换面板](../src/components/canvas/TransformPanel.tsx)、[对齐面板](../src/components/canvas/AlignPanel.tsx)、[镜像面板](../src/components/canvas/MirrorPanel.tsx)。

@@ -5,7 +5,7 @@
  * 对称性 → 高度带材料成本 → 面积）集中到一处，便于审查和单独测试。
  */
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
-import { buildSteppedCadFeatureGraph, coveredSlotOpenings } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, coveredSlotOpenings, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
 import { measurements } from "@jscad/modeling";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
@@ -66,6 +66,12 @@ export function calculateHeightBandFootprintCost(
   const graph = buildSteppedCadFeatureGraph(candidateParams, candidateState);
   const blockingReason = getBaseHoleFitBlockingReason(graph.baseHolePlan.violations);
   if (blockingReason) return { ...empty, blockingReason };
+  if (params.footprintStyle === "rectangular" && params.groups.some(group => group.legacyRectangularFootprint)) {
+    const issues = inspectRectangularSteppedSlots(candidateParams, graph);
+    if (issues?.blockingReason || issues?.clipped.length) {
+      return { ...empty, blockingReason: "排布超出历史行带的承托范围，请调整对应分组的槽位" };
+    }
+  }
   const heightByGroupId = new Map(
     graph.groups.map((group) => [group.groupId, group.columnHeight] as const),
   );

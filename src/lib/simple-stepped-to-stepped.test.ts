@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { convertSimpleSteppedToStepped } from "@/lib/simple-stepped-to-stepped";
 import { SIMPLE_STEPPED_LAYOUT_DEFAULTS } from "@/lib/simple-stepped-config";
 import type { SimpleSteppedLayoutParams } from "@/types/custom-tray";
+import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
+import { inspectRectangularSteppedSlots, findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 
 function makeRow(id: string, name: string) {
   return { id, name, slotIds: [] as string[] };
@@ -45,6 +47,36 @@ function createSimpleParams(): SimpleSteppedLayoutParams {
 }
 
 describe("simple-stepped to stepped converter", () => {
+  it("全局优化只收紧历史行带里的间距，保留上下层几何、位置和原稿", () => {
+    const input = createSimpleParams();
+    input.slots[1].x = 40;
+    input.trayDepth = 180;
+    const { params } = convertSimpleSteppedToStepped(input);
+    const before = structuredClone(params);
+    const [proposal] = generateSteppedOptimizationProposals(params);
+    expect(params).toEqual(before);
+    expect(proposal.params.groups).toEqual(before.groups);
+    expect(proposal.params.slots.find(slot => slot.id === "s3")?.y).toBeCloseTo(55.4);
+    const xs = proposal.params.slots.filter(slot => slot.groupId === "row-1").map(slot => slot.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(30.6);
+    expect(inspectRectangularSteppedSlots(proposal.params)).toMatchObject({ blockingReason: null, clipped: [] });
+    expect(findCoveredSteppedSlots(proposal.params)).toEqual([]);
+    expect(generateSteppedOptimizationProposals(proposal.params)).toEqual([]);
+  });
+
+  it("保留的行带太近时不会建议使槽间距不足的方案", () => {
+    const input = createSimpleParams();
+    input.outerMarginIndependent = true;
+    input.outerMargin = 0;
+    input.rowGap = 0;
+    input.slots[1].x = 40;
+    input.slots[2].x = 40;
+    input.slots.push(makeSlot("s4", "row-2", 0, 0));
+    input.rows[1].slotIds.push("s4");
+    const { params } = convertSimpleSteppedToStepped(input);
+    expect(generateSteppedOptimizationProposals(params)).toEqual([]);
+  });
+
   it("非空行按原顺序转换为高度组，行高随步进递增", () => {
     const { params, report } = convertSimpleSteppedToStepped(createSimpleParams());
 

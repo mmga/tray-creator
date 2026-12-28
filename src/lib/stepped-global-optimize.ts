@@ -9,6 +9,7 @@
  */
 import { MAX_BUILD_SIZE } from "@/lib/config";
 import { getSelectionBounds } from "@/lib/canvas-slot-geometry";
+import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTION_MM } from "@/lib/canvas-collision-model";
 import { calculateFixedCustomTrayUsableArea, isCustomSlotWithinFixedTrayUsableArea } from "@/lib/custom-layout-math";
 import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
@@ -65,6 +66,33 @@ export interface SteppedOptimizationProposal {
   metrics: SteppedOptimizationMetrics;
 }
 
+// 历史行带是模型几何快照，移动凹槽不会移动承托它的矩形。
+function compactStoredBands(params: SteppedLayoutParams, heights: ReadonlyMap<string, number>) {
+  const active = params.groups.filter(group => heights.has(group.id));
+  if (!active.every(group => group.legacyRectangularFootprint)) return null;
+  const placed: SteppedSlot[] = [];
+  const edge = params.boundarySpacingIndependent ? params.boundarySpacing ?? params.spacing : params.spacing;
+  for (const group of active) {
+    const band = group.legacyRectangularFootprint!;
+    const row = params.slots.filter(slot => slot.groupId === group.id).sort((a, b) => a.x - b.x);
+    const spans = row.map(slot => getSlotGeometry(slot, params.spacing));
+    const halfWidth = spans.reduce((sum, span) => sum + span.effectiveHalfW, 0);
+    if (2 * halfWidth - params.spacing + 2 * edge > band.width + 1e-6 ||
+        spans.some(span => 2 * (span.halfH + edge) > band.depth + 1e-6)) return [];
+    let x = band.centerX - halfWidth;
+    row.forEach((slot, i) => {
+      const half = spans[i].effectiveHalfW;
+      placed.push({ ...slot, x: x + half, y: band.centerY });
+      x += 2 * half;
+    });
+  }
+  const collisions = buildCanvasCollisionState(placed, params.spacing, undefined, {
+    maxSpacing: params.spacing + HEIGHT_GROUP_PROTECTION_MM,
+    getPairSpacing: (a, b, gap) => getHeightGroupSpacing(gap, heights.get(a.groupId), heights.get(b.groupId)),
+  });
+  return collisions.collisionErrorCount || !calculateDisplacement(params.slots, placed) ? [] : placed;
+}
+
 function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[] {
   const ordered = sortSlotsByEffectiveSize(params.slots, params.spacing);
   const baseWidth = getTargetShelfWidth(params.slots, params.spacing);
@@ -96,7 +124,16 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
     boundarySpacing: params.boundarySpacing ?? params.spacing,
     boundarySpacingIndependent: params.boundarySpacingIndependent ?? false,
   }) : null;
-  if (area) candidateWidths.push(area.width + params.spacing, maxSlotWidth);
+  if (area) {
+    const bandSlots = compactStoredBands(params, heights);
+    if (bandSlots) {
+      if (!bandSlots.length || !bandSlots.every(slot => isCustomSlotWithinFixedTrayUsableArea(slot, area))) return [];
+      const metrics = evaluateCompactCandidate(params, bandSlots, 0, heights.size, slotAreas);
+      if (metrics.blockingReason) throw new Error(metrics.blockingReason);
+      return [{ slots: bandSlots, key: serializeSlots(bandSlots), metrics }];
+    }
+    candidateWidths.push(area.width + params.spacing, maxSlotWidth);
+  }
 
   function consider(slots: SteppedSlot[], width: number, separateLevels = false) {
     const packed = packSlotsIntoShelves(slots, params.spacing, width, heights, separateLevels);
@@ -219,7 +256,9 @@ function finalizeProposal(
     label: "紧凑对称",
     description: covered
       ? `仍有 ${covered} 个槽口被上层遮挡，请检查分组或调整位置。`
-      : "在全部凹槽间自由排列，保留分组，优先保证槽口畅通。",
+      : usesFixedRectangularFootprint && params.groups.some(group => group.legacyRectangularFootprint)
+        ? "保留历史行带和分组，按实际承托范围排列凹槽。"
+        : "在全部凹槽间自由排列，保留分组，优先保证槽口畅通。",
     params: nextParams,
     metrics,
   };
