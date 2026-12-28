@@ -25,7 +25,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Layout, SlidersHorizontal, Wrench } from "lucide-react";
+import { Layout, Redo2, SlidersHorizontal, Undo2, Wrench } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { UseEditableParamsReturn } from "@/hooks/useEditableParams";
 import { BaseHoleConfig } from "@/components/BaseHoleConfig";
 import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -55,6 +57,7 @@ interface ParameterPanelProps {
   params: TrayParams;
   updateParam: <K extends keyof TrayParams>(key: K, value: TrayParams[K]) => void;
   replaceParams: (next: TrayParams) => void;
+  history: Pick<UseEditableParamsReturn<TrayParams>, "canUndo" | "undo" | "canRedo" | "redo">;
   actions: ReactNode;
   isGenerating: boolean;
   isPreviewStale: boolean;
@@ -71,6 +74,7 @@ export default function ParameterPanel({
   params,
   updateParam,
   replaceParams,
+  history,
   actions,
   isGenerating,
   isPreviewStale,
@@ -247,7 +251,15 @@ export default function ParameterPanel({
 
   return (
     <PanelShell
-      summary={<TrayResultSummary result={result} />}
+      summary={<div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1"><TrayResultSummary result={result} /></div>
+        <div className="flex gap-1" role="group" aria-label="网格编辑历史">
+          <Button type="button" variant="outline" size="icon" aria-label="撤销上一步"
+            title="撤销上一步" disabled={!history.canUndo} onClick={history.undo}><Undo2 aria-hidden /></Button>
+          <Button type="button" variant="outline" size="icon" aria-label="重做下一步"
+            title="重做下一步" disabled={!history.canRedo} onClick={history.redo}><Redo2 aria-hidden /></Button>
+        </div>
+      </div>}
       actions={actions}
       sidebar={{ mode: "grid", sections, issue, sessionKey: sessionEpoch }}
     >

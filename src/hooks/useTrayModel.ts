@@ -52,6 +52,8 @@ interface UseTrayModelReturn {
   applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   canUndo: boolean;
   undo: () => void;
+  canRedo: boolean;
+  redo: () => void;
   baseHolePlan: BaseHoleConstructionPlan;
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHoleFitBlockingReason: string | null;
@@ -73,6 +75,8 @@ export function useTrayModel(): UseTrayModelReturn {
     getParams,
     canUndo,
     undo,
+    canRedo,
+    redo,
     threeGeometry,
     volume,
     bodyVolume,
@@ -169,6 +173,8 @@ export function useTrayModel(): UseTrayModelReturn {
     applyMagnetPostHoles,
     canUndo,
     undo,
+    canRedo,
+    redo,
     baseHolePlan,
     baseHoleFitViolations,
     baseHoleFitBlockingReason,

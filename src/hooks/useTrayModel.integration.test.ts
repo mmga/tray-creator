@@ -72,9 +72,14 @@ describe("useTrayModel", () => {
     expect(Object.keys(result.current.params.magnetPostHoles?.overridesByTargetId ?? {}))
       .toEqual(request.targetIds);
     expect(result.current.applyMagnetPostHoles(session, request)).toContain("重新打开");
+    const applied = result.current.params;
     act(() => result.current.undo());
     expect(result.current.params).toEqual(before);
     expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(true);
+    act(() => result.current.redo());
+    expect(result.current.params).toEqual(applied);
+    expect(result.current.canRedo).toBe(false);
   });
 
   it("零孔追加保留网格参数、编辑版本和撤销记录", () => {

@@ -159,6 +159,7 @@ export function useGridWorkspace({
       <ParameterPanel
         params={model.params}
         updateParam={model.updateParam}
+        history={{ undo: model.undo, canUndo: model.canUndo, redo: model.redo, canRedo: model.canRedo }}
         replaceParams={model.replaceParams}
         actions={actions}
         magnetPostHoleTool={internalMagnetHoleTools ?
@@ -185,6 +186,10 @@ export function useGridWorkspace({
       model.params,
       model.replaceParams,
       model.updateParam,
+      model.undo,
+      model.canUndo,
+      model.redo,
+      model.canRedo,
       model.volume,
       model.bodyVolume,
       model.lidVolume,

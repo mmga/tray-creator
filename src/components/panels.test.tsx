@@ -232,11 +232,12 @@ const panelActionsStub = <div data-testid="panel-actions-stub" />;
 function ParameterPanel(
   props: Omit<
     React.ComponentProps<typeof ParameterPanelImplementation>,
-    "actions" | "isPreviewStale" | "replaceParams"
+    "actions" | "isPreviewStale" | "replaceParams" | "history"
   > & {
     actions?: React.ReactNode;
     isPreviewStale?: boolean;
     replaceParams?: React.ComponentProps<typeof ParameterPanelImplementation>["replaceParams"];
+    history?: React.ComponentProps<typeof ParameterPanelImplementation>["history"];
   },
 ) {
   const {
@@ -247,6 +248,7 @@ function ParameterPanel(
   } = props;
   return (
     <ParameterPanelImplementation
+      history={{ canUndo: false, undo: vi.fn(), canRedo: false, redo: vi.fn() }}
       {...rest}
       actions={actions}
       isPreviewStale={isPreviewStale}
@@ -362,6 +364,21 @@ function createOptimizationProposals(): SteppedOptimizationProposal[] {
 }
 
 describe("ParameterPanel", { timeout: 15000 }, () => {
+  it("网格摘要旁的撤销和重做使用当前会话的可用状态", () => {
+    const history = { canUndo: true, undo: vi.fn(), canRedo: false, redo: vi.fn() };
+    const props = { params: DEFAULT_TRAY_PARAMS, updateParam: vi.fn(), isGenerating: false, volume: 0 };
+    const { rerender } = render(<ParameterPanel {...props} history={history} />);
+    const undo = screen.getByRole("button", { name: "撤销上一步" });
+    const redo = screen.getByRole("button", { name: "重做下一步" });
+    expect(redo).toBeDisabled();
+    fireEvent.click(undo);
+    expect(history.undo).toHaveBeenCalledOnce();
+    rerender(<ParameterPanel {...props} history={{ ...history, canUndo: false, canRedo: true }} />);
+    expect(undo).toBeDisabled();
+    fireEvent.click(redo);
+    expect(history.redo).toHaveBeenCalledOnce();
+  });
+
   it("wires preset changes and boundary spacing controls", () => {
     const updateParam = vi.fn();
     const replaceParams = vi.fn();
