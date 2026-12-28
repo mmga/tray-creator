@@ -169,6 +169,10 @@ export function normalizeFreeSlotInstanceSnapshot(slot: FreeSlot, path = "slot")
   }
 
   const snapshot = createCircleSlotSnapshot(slot.width);
+  const width = readSlotDimension(slot.slotWidth, `${path}.slotWidth`);
+  const height = readSlotDimension(slot.slotHeight, `${path}.slotHeight`);
+  // 旧建模器以宽度为圆槽直径，仅缺宽时才采用另一轴的快照。
+  const diameter = width ?? height ?? snapshot.slotWidth;
   return {
     id: slot.id,
     x: slot.x,
@@ -182,7 +186,7 @@ export function normalizeFreeSlotInstanceSnapshot(slot: FreeSlot, path = "slot")
       : typeof slot.slotDefinitionId === "string"
         ? { slotDefinitionId: slot.slotDefinitionId }
         : {}),
-    slotWidth: readSlotDimension(slot.slotWidth, `${path}.slotWidth`) ?? snapshot.slotWidth,
-    slotHeight: readSlotDimension(slot.slotHeight, `${path}.slotHeight`) ?? snapshot.slotHeight,
+    slotWidth: diameter,
+    slotHeight: diameter,
   };
 }

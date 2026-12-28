@@ -5,6 +5,7 @@ import {
   createSteppedSlotInstance,
   normalizeFreeSlotInstanceSnapshot,
 } from "@/lib/slot-instance-factory";
+import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 
 describe("slot instance factory", () => {
   it("creates grid snapshots from shared slot definitions", () => {
@@ -97,6 +98,20 @@ describe("slot instance factory", () => {
       slotHeight: 25.6,
     });
 
+  });
+
+  it.each([
+    [{ slotWidth: 25.2 }, 25.2],
+    [{ slotHeight: 25.2 }, 25.2],
+    [{ slotWidth: 25.2, slotHeight: 25.6 }, 25.2],
+    [{}, 25.6],
+  ] as const)("旧圆槽 %j 按同一快照恢复两轴直径和建模尺寸", (snapshot, diameter) => {
+    const slot = { id: "old", x: 20, y: 20, shape: "circle" as const, width: 25, height: 25,
+      rotation: 0, ...snapshot };
+    const normalized = normalizeFreeSlotInstanceSnapshot(slot);
+    expect(normalized).toMatchObject({ slotWidth: diameter, slotHeight: diameter });
+    expect(getFreeSlotProfileGeometry(slot)).toMatchObject({ width: diameter, height: diameter });
+    expect(normalizeFreeSlotInstanceSnapshot(normalized)).toEqual(normalized);
   });
 
   it("normalizes legacy slot snapshots conservatively", () => {

@@ -183,10 +183,10 @@ export function getFreeSlotProfileGeometry(
   >,
 ) {
   if (slot.shape === "circle") {
-    const diameter =
-      typeof slot.slotWidth === "number" && Number.isFinite(slot.slotWidth)
-        ? slot.slotWidth
-        : getLegacyCircleSlotDiameter(slot.width);
+    const stored = slot.slotWidth ?? slot.slotHeight;
+    const diameter = typeof stored === "number" && Number.isFinite(stored)
+      ? stored
+      : getLegacyCircleSlotDiameter(slot.width);
     return {
       width: diameter,
       height: diameter,
