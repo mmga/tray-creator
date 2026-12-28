@@ -80,10 +80,6 @@ beforeEach(() => {
     writable: true,
     value: vi.fn(),
   });
-
-  if (typeof crypto.randomUUID === "function") {
-    vi.spyOn(crypto, "randomUUID").mockImplementation(() => "test-uuid");
-  }
 });
 
 afterEach(() => {
