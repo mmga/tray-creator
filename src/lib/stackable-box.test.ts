@@ -164,6 +164,14 @@ describe("stackable-box rounded rectangle containment", () => {
     expect(isPointWithinRoundedRectangle(10, 10, rounded)).toBe(true);
   });
 
+  it("圆心到圆角矩形边界的净距同时受直边和圆弧限制", () => {
+    const rounded = { ...area, cornerRadius: 5 };
+    expect(isPointWithinRoundedRectangle(3.2, 2.6, rounded, 2)).toBe(true);
+    expect(isPointWithinRoundedRectangle(3.2, 2.599, rounded, 2)).toBe(false);
+    expect(isPointWithinRoundedRectangle(6, 6, rounded, 6)).toBe(true);
+    expect(isPointWithinRoundedRectangle(5.999, 6, rounded, 6)).toBe(false);
+  });
+
   it("checks every polygon point", () => {
     expect(
       isPolygonWithinRoundedRectangle(

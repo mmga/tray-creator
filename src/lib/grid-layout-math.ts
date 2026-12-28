@@ -3,7 +3,6 @@ import {
   getZeroSpacingTolerance,
 } from "@/lib/grid-config";
 import type { TrayParams } from "@/types/tray";
-import { RENDER_CONFIG } from "@/lib/config";
 import {
   calculateBoxRequiredOuterSize,
   calculateBoxUsableArea,
@@ -94,14 +93,12 @@ export function isGridSlotWithinBox(
   const area = calculateBoxUsableArea(box);
   const slot = getGridCutGeometry(params);
   const { pitchX, pitchY } = getGridSlotPitchAxes(params);
-  const { contentWidth, contentDepth } = getGridBoxContentSize(params);
-  const centerX = box.outerWidth / 2;
-  const centerY = box.outerDepth / 2;
-  const cx = -contentWidth / 2 + slot.slotWidth / 2 + column * pitchX;
-  const cy = -contentDepth / 2 + slot.slotHeight / 2 + row * pitchY;
-  return sampleGridSlotPoints(slot, cx + centerX, cy + centerY).every((point) =>
-    isPointWithinRoundedRectangle(point.x, point.y, area),
-  );
+  // 折到右上象限后，矩形只需检查距盒心最远的角，圆槽直接检查圆心净距。
+  const x = box.outerWidth / 2 + Math.abs(column - (params.columns - 1) / 2) * pitchX;
+  const y = box.outerDepth / 2 + Math.abs(row - (params.rows - 1) / 2) * pitchY;
+  return slot.shape === "rectangle"
+    ? isPointWithinRoundedRectangle(x + slot.slotWidth / 2, y + slot.slotHeight / 2, area)
+    : isPointWithinRoundedRectangle(x, y, area, slot.slotWidth / 2);
 }
 
 /** 盒体开启时，"扩展盒体至刚好容纳"所需的最小外部长宽。 */
@@ -109,35 +106,6 @@ export function calculateGridBoxRequiredOuterSize(params: TrayParams) {
   const box = resolveStackableBoxParams(params.stackableBox);
   const { contentWidth, contentDepth } = getGridBoxContentSize(params);
   return calculateBoxRequiredOuterSize(contentWidth, contentDepth, box);
-}
-
-/** 网格槽位轮廓采样点（圆形圆周 / 矩形四角）。 */
-function sampleGridSlotPoints(
-  slot: ReturnType<typeof getGridSlotGeometry>,
-  cx: number,
-  cy: number,
-) {
-  if (slot.shape === "rectangle") {
-    const hw = slot.slotWidth / 2;
-    const hh = slot.slotHeight / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh },
-    ];
-  }
-  const radius = slot.slotWidth / 2;
-  const points: { x: number; y: number }[] = [];
-  const segments = RENDER_CONFIG.cylinderSegments;
-  for (let i = 0; i < segments; i++) {
-    const angle = (i / segments) * Math.PI * 2;
-    points.push({
-      x: cx + radius * Math.cos(angle),
-      y: cy + radius * Math.sin(angle),
-    });
-  }
-  return points;
 }
 
 /** 盒体开启时的权威网格校验：基础几何 + 槽位安全边界。 */
@@ -161,17 +129,9 @@ export function validateGridBox(params: TrayParams): BoxValidationResult {
     });
   }
 
-  let blocked = false;
-  for (let row = 0; row < params.rows && !blocked; row++) {
-    for (let col = 0; col < params.columns && !blocked; col++) {
-      if (!isGridSlotWithinBox(params, row, col)) {
-        blocked = true;
-      }
-    }
-  }
-
   let overflow;
-  if (blocked) {
+  // 居中的等距同形阵列关于两轴对称，角槽决定整个阵列是否越界。
+  if (!isGridSlotWithinBox(params, 0, 0)) {
     const required = calculateGridBoxRequiredOuterSize(params);
     overflow = {
       currentWidth: box.outerWidth,

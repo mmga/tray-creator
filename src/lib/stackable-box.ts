@@ -284,21 +284,23 @@ export interface RoundedRectangleArea {
   cornerRadius: number;
 }
 
+/** 圆完全落入区域，等价于圆心到边界的净距至少为半径。 */
 export function isPointWithinRoundedRectangle(
   x: number,
   y: number,
   area: RoundedRectangleArea,
+  inset = 0,
 ): boolean {
   if (
-    x < area.x - BOX_EPSILON ||
-    x > area.x + area.width + BOX_EPSILON ||
-    y < area.y - BOX_EPSILON ||
-    y > area.y + area.depth + BOX_EPSILON
+    x < area.x + inset - BOX_EPSILON ||
+    x > area.x + area.width - inset + BOX_EPSILON ||
+    y < area.y + inset - BOX_EPSILON ||
+    y > area.y + area.depth - inset + BOX_EPSILON
   ) {
     return false;
   }
 
-  if (area.cornerRadius <= 0) {
+  if (area.cornerRadius <= inset) {
     return true;
   }
 
@@ -310,7 +312,7 @@ export function isPointWithinRoundedRectangle(
     Math.max(y, area.y + area.cornerRadius),
     area.y + area.depth - area.cornerRadius,
   );
-  return Math.hypot(x - centerX, y - centerY) <= area.cornerRadius + BOX_EPSILON;
+  return Math.hypot(x - centerX, y - centerY) <= area.cornerRadius - inset + BOX_EPSILON;
 }
 
 export function isPolygonWithinRoundedRectangle(

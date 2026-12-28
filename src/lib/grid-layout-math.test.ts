@@ -35,6 +35,20 @@ describe("grid box layout math", () => {
     expect(isGridSlotWithinBox(narrow, 1, 2)).toBe(false);
   });
 
+  it("矩形网格按零间距轴的整体容差判断两侧溢出，保留中间列的有效状态", () => {
+    const params = {
+      ...boxParams(), slotShape: "rectangle" as const, slotBaseWidth: 30, slotBaseHeight: 60,
+      spacingIndependent: true, spacingX: 0, spacingY: 1.25, zeroSpacingTolerance: 1,
+    };
+    const box = { ...params.stackableBox, ...calculateGridBoxRequiredOuterSize(params) };
+    expect(validateGridBox({ ...params, stackableBox: box }).valid).toBe(true);
+    const narrow = { ...params, stackableBox: { ...box, outerWidth: box.outerWidth - 0.001 } };
+    expect(validateGridBox(narrow).valid).toBe(false);
+    for (const row of [0, 1]) {
+      expect([0, 1, 2].map((col) => isGridSlotWithinBox(narrow, row, col))).toEqual([false, true, false]);
+    }
+  });
+
   it("computes content size from final slot extents and pitch", () => {
     const params = boxParams();
     const { contentWidth, contentDepth } = getGridBoxContentSize(params);

@@ -225,15 +225,7 @@ export function isCustomSlotWithinFixedTrayUsableArea(
 ): boolean {
   const profile = getFreeSlotProfileGeometry(slot);
   if (slot.shape === "circle") {
-    // 圆槽完全位于可用区，等价于圆心落在向内偏移一个半径的圆角矩形内。
-    const r = profile.width / 2;
-    return isPointWithinRoundedRectangle(slot.x, slot.y, {
-      x: area.x + r,
-      y: area.y + r,
-      width: area.width - 2 * r,
-      depth: area.depth - 2 * r,
-      cornerRadius: Math.max(0, area.cornerRadius - r),
-    });
+    return isPointWithinRoundedRectangle(slot.x, slot.y, area, profile.width / 2);
   }
   const radians = (slot.rotation * Math.PI) / 180;
   const cos = Math.cos(radians);
