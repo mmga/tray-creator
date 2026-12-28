@@ -12,23 +12,15 @@ import {
   getGridSlotPitchAxes,
 } from "@/lib/grid-layout-math";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
-import { buildSteppedOutlinePreview } from "@/lib/stepped-outline-preview";
-import { getSteppedGroupMinBottomHeight } from "@/lib/stepped-base-hole";
-import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { BaseHoleProjectedSlot } from "@/lib/base-hole-construction-plan";
-import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
+import type { CustomLayoutParams } from "@/types/custom-tray";
 import type { StackableBoxParams, TrayParams } from "@/types/tray";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { planStackableBoxEnvelope } from "./stackable-box-construction";
 import { profileMaterial } from "./flat-magnet-hole-plan";
-import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
 
 export interface CustomBaseHoleAdapterOptions {
   readonly contouredState?: ContouredFootprintState<ConstructedContouredFootprint>;
-}
-
-export interface SteppedBaseHoleAdapterOptions {
-  readonly contouredState?: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
 }
 
 function isPointInRoundedRect(
@@ -47,25 +39,6 @@ function isPointInRoundedRect(
   const cx = Math.min(Math.max(x, bounds.minX + safeRadius), bounds.maxX - safeRadius);
   const cy = Math.min(Math.max(y, bounds.minY + safeRadius), bounds.maxY - safeRadius);
   return Math.hypot(x - cx, y - cy) <= safeRadius + 1e-6;
-}
-
-function isPointInPolygon(
-  x: number,
-  y: number,
-  points: readonly { x: number; y: number }[],
-) {
-  let inside = false;
-  for (let index = 0, previous = points.length - 1; index < points.length; previous = index++) {
-    const a = points[index];
-    const b = points[previous];
-    if (
-      (a.y > y) !== (b.y > y) &&
-      x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x
-    ) {
-      inside = !inside;
-    }
-  }
-  return inside;
 }
 
 function circleFits(
@@ -113,23 +86,6 @@ function getBeveledRoundedRectCrossSection(input: {
     },
     radius: Math.max(effectiveRadius - inset, 0),
   };
-}
-
-function polygonBounds(
-  points: readonly { x: number; y: number }[],
-): { minX: number; maxX: number; minY: number; maxY: number } | null {
-  if (points.length < 3) return null;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const point of points) {
-    minX = Math.min(minX, point.x);
-    maxX = Math.max(maxX, point.x);
-    minY = Math.min(minY, point.y);
-    maxY = Math.max(maxY, point.y);
-  }
-  return { minX, maxX, minY, maxY };
 }
 
 function boxHoleCheck(box: StackableBoxParams): BaseHoleProjectedSlot["containsExpandedHole"] {
@@ -288,78 +244,6 @@ export const customBaseHoleAdapter = {
             crossSection.radius,
           ),
         ),
-      };
-    });
-  },
-};
-
-export const steppedBaseHoleAdapter = {
-  project(
-    params: SteppedLayoutParams,
-    options: SteppedBaseHoleAdapterOptions = {},
-  ): BaseHoleProjectedSlot[] {
-    const contouredState = options.contouredState ?? { status: "inactive" };
-    const groupById = new Map(params.groups.map((group) => [group.id, group]));
-    const isRectangular = params.footprintStyle === "rectangular";
-    const outlines = isRectangular
-      ? (buildSteppedOutlinePreview(params, contouredState) ?? [])
-      : [];
-    const contouredGroupById = new Map(
-      !isRectangular && contouredState.status === "ready"
-        ? contouredState.value.groups.map((group) => [group.groupId, group.footprint])
-        : [],
-    );
-    const allHeights = params.groups.map((group) => Math.max(group.bottomHeight, 3));
-    const lowestHeight = allHeights.length > 0 ? Math.min(...allHeights) : 0;
-    const effective = calculateSteppedEffectiveDimensions(params, contouredState);
-    const sourceCenterX = isRectangular && params.traySizingMode === "fixed"
-      ? params.trayWidth / 2
-      : (effective.minX + effective.maxX) / 2;
-    const sourceCenterY = isRectangular && params.traySizingMode === "fixed"
-      ? params.trayDepth / 2
-      : (effective.minY + effective.maxY) / 2;
-
-    return params.slots.map((slot) => {
-      const profile = getFreeSlotProfileGeometry(slot);
-      const groupOutlines = outlines.filter((outline) => outline.groupId === slot.groupId);
-      const group = groupById.get(slot.groupId);
-      const groupHeight = Math.max(
-        group?.bottomHeight ?? 3,
-        group ? getSteppedGroupMinBottomHeight(params, group.id) : 3,
-        3,
-      );
-      const floorHeight = Math.max(
-        groupHeight - Math.min(params.holeDepth, groupHeight),
-        0,
-      );
-      const layerRadius = isRectangular && groupHeight <= lowestHeight + 1e-6
-        ? (params.cornerRadius ?? 0)
-        : 0;
-      return {
-        id: slot.id,
-        shape: slot.shape,
-        nominalWidth: slot.width,
-        nominalHeight: slot.height,
-        finalWidth: profile.width,
-        finalHeight: profile.height,
-        rotation: slot.rotation,
-        x: slot.x - sourceCenterX,
-        y: slot.y - sourceCenterY,
-        floorHeight,
-        containsExpandedHole: isRectangular
-          ? (radius: number) => circleFits(
-              slot.x - sourceCenterX,
-              slot.y - sourceCenterY,
-              radius,
-              (pointX, pointY) => groupOutlines.some((outline) => {
-                const bounds = polygonBounds(outline.points);
-                return bounds
-                  ? isPointInRoundedRect(pointX, pointY, bounds, layerRadius)
-                  : isPointInPolygon(pointX, pointY, outline.points);
-              }),
-            )
-          : (radius: number) => contouredGroupById.get(slot.groupId)
-              ?.containsExpandedCircle(slot.x, slot.y, radius) ?? false,
       };
     });
   },

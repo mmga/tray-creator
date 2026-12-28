@@ -1,26 +1,18 @@
 import {
   createBaseHoleConstructionPlan,
+  getRequiredBaseHoleSupportingThickness,
   type BaseHoleConstructionPlan,
 } from "@/lib/base-hole-construction-plan";
 import {
   customBaseHoleAdapter,
   gridBaseHoleAdapter,
-  steppedBaseHoleAdapter,
   type CustomBaseHoleAdapterOptions,
-  type SteppedBaseHoleAdapterOptions,
 } from "@/lib/base-hole-mode-adapters";
-import type {
-  CustomLayoutParams,
-  SteppedLayoutParams,
-} from "@/types/custom-tray";
+import type { CustomLayoutParams } from "@/types/custom-tray";
 import type { TrayParams } from "@/types/tray";
-import {
-  resolveMagnetPostHoleDepth,
-  resolveMagnetPostHoleDiameter,
-  resolveSteppedBaseHoleStructure,
-} from "@/lib/stepped-base-hole";
-import { getRequiredBaseHoleSupportingThickness } from "@/lib/base-hole-construction-plan";
 import { isBottomHollowingEnabled } from "@/lib/custom-bottom-hollowing";
+
+export { createSteppedBaseHoleConstructionPlan } from "@/lib/stepped-cad-feature-graph";
 
 export function createGridBaseHoleConstructionPlan(
   params: TrayParams,
@@ -51,27 +43,6 @@ export function createCustomBaseHoleConstructionPlan(
   return createBaseHoleConstructionPlan(
     params,
     customBaseHoleAdapter.project(params, options),
-  );
-}
-
-export function createSteppedBaseHoleConstructionPlan(
-  params: SteppedLayoutParams,
-  options: SteppedBaseHoleAdapterOptions = {},
-): BaseHoleConstructionPlan {
-  const resolvedBaseHoleParams = {
-    baseHoleStructure: resolveSteppedBaseHoleStructure(params),
-    magnetPostHoleDiameter: resolveMagnetPostHoleDiameter(params),
-    magnetPostHoleDepth: resolveMagnetPostHoleDepth(params),
-    baseHoleSize: params.baseHoleSize,
-    smallBaseHoleSize: params.smallBaseHoleSize,
-  };
-  if (resolvedBaseHoleParams.baseHoleStructure === "none") {
-    return createBaseHoleConstructionPlan(resolvedBaseHoleParams, []);
-  }
-  const resolvedParams = { ...params, ...resolvedBaseHoleParams };
-  return createBaseHoleConstructionPlan(
-    resolvedParams,
-    steppedBaseHoleAdapter.project(resolvedParams, options),
   );
 }
 

@@ -7,7 +7,6 @@ import {
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import { RENDER_CONFIG } from "@/lib/config";
-import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import { roundLayoutDimensionToTenth } from "@/lib/custom-layout-math";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
@@ -17,9 +16,14 @@ import { getConnectivityRadius } from "@/lib/stepped-connectivity";
 import type { ContouredFootprintBounds } from "@/lib/contoured-footprint";
 import {
   getSteppedGroupMinBottomHeight,
+  resolveMagnetPostHoleDepth,
+  resolveMagnetPostHoleDiameter,
+  resolveSteppedBaseHoleStructure,
 } from "@/lib/stepped-base-hole";
 import type { BaseHolePresetKey } from "@/types/tray";
-import { createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
+import {
+  createBaseHoleConstructionPlan, createProjectedMagnetPostHolePlan, type BaseHoleConstructionPlan,
+} from "@/lib/base-hole-construction-plan";
 import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
 
 const { union } = booleans;
@@ -573,16 +577,71 @@ export function buildSteppedCadFootprintPlan(
   };
 }
 
+function toEdges(shape: Geom2) {
+  return geom2.toSides(shape).map(([[ax, ay], [bx, by]]) =>
+    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
+}
+
+/** 孔腔经过的每个高度带都要有足够材料，二维预览的分组标签不能代表实体。 */
+function steppedLayerMaterial(layers: readonly SteppedCadLayerFeature[]) {
+  const sections = layers.map(({ fromHeight, toHeight, footprint }) => ({
+    fromHeight, toHeight, edges: toEdges(footprint),
+  }));
+  return (x: number, y: number, radius: number, bottom: number, top: number) => {
+    let covered = bottom;
+    for (const layer of sections) {
+      if (layer.toHeight <= bottom + 1e-6 || layer.fromHeight >= top - 1e-6) continue;
+      if (layer.fromHeight > covered + 1e-6 || !circleFitsMaterialEdges(layer.edges, x, y, radius)) return false;
+      covered = Math.max(covered, layer.toHeight);
+    }
+    return covered >= top - 1e-6;
+  };
+}
+
+export function createSteppedBaseHoleConstructionPlan(
+  params: SteppedLayoutParams,
+  options: {
+    contouredState?: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
+    footprint?: ConstructedSteppedCadFootprintPlan;
+  } = {},
+): BaseHoleConstructionPlan {
+  const resolvedBaseHoleParams = {
+    baseHoleStructure: resolveSteppedBaseHoleStructure(params),
+    magnetPostHoleDiameter: resolveMagnetPostHoleDiameter(params),
+    magnetPostHoleDepth: resolveMagnetPostHoleDepth(params),
+    baseHoleSize: params.baseHoleSize,
+    smallBaseHoleSize: params.smallBaseHoleSize,
+  };
+  if (resolvedBaseHoleParams.baseHoleStructure === "none") {
+    return createBaseHoleConstructionPlan(resolvedBaseHoleParams, []);
+  }
+  const rectangular = params.footprintStyle === "rectangular"
+    ? options.footprint ?? constructSteppedCadFootprintPlan(params)
+    : undefined;
+  const contoured = options.contouredState?.status === "ready" ? options.contouredState.value : undefined;
+  const slots = rectangular?.slots ?? options.footprint?.slots ??
+    buildNormalizedSlotData(params, contoured?.bounds).slots;
+  const material = rectangular && steppedLayerMaterial(rectangular.layers);
+  const byGroup = new Map(contoured?.groups.map((group) => [group.groupId, group.footprint]));
+  return createBaseHoleConstructionPlan(resolvedBaseHoleParams, slots.map(({ slot, profile, cx, cy, columnHeight }) => ({
+    id: slot.id, shape: slot.shape, rotation: slot.rotation,
+    nominalWidth: slot.width, nominalHeight: slot.height,
+    finalWidth: profile.width, finalHeight: profile.height,
+    x: cx, y: cy, floorHeight: Math.max(columnHeight - params.holeDepth, 0),
+    containsExpandedHole: (radius, hole) => material
+      ? material(cx, cy, radius, hole.bottom, hole.top)
+      : byGroup.get(slot.groupId)?.containsExpandedCircle(slot.x, slot.y, radius) ?? false,
+  })));
+}
+
 export function buildSteppedCadFeatureGraph(
   params: SteppedLayoutParams,
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints> = {
     status: "inactive",
   },
 ): SteppedCadFeatureGraph {
-  const {
-    slots,
-    ...footprintPlan
-  } = constructSteppedCadFootprintPlan(params, contouredState);
+  const footprint = constructSteppedCadFootprintPlan(params, contouredState);
+  const { slots, ...footprintPlan } = footprint;
 
   const slotHoles: SteppedCadSlotHoleFeature[] = slots.map((slot) => {
     const clampedDepth = Math.min(params.holeDepth, slot.columnHeight);
@@ -612,10 +671,8 @@ export function buildSteppedCadFeatureGraph(
   });
 
   const layout = params.baseHoleStructure === "magnet-post-hole" ? params.magnetPostHoles : undefined;
-  const toEdges = (shape: Geom2) => geom2.toSides(shape).map(([[ax, ay], [bx, by]]) =>
-    [{ x: ax, y: ay }, { x: bx, y: by }] as const);
-  const layers = layout ? footprintPlan.layers.map((layer) => ({ ...layer, edges: toEdges(layer.footprint) })) : [];
-  const baseHolePlan = layout ? createProjectedMagnetPostHolePlan(layout, "stepped", slotHoles.map((slot) => {
+  const containsMaterial = layout && steppedLayerMaterial(footprintPlan.layers);
+  const baseHolePlan = layout && containsMaterial ? createProjectedMagnetPostHolePlan(layout, "stepped", slotHoles.map((slot) => {
     const edges = toEdges(slot.profile);
     const angle = slot.rotation * Math.PI / 180;
     const sin = Math.sin(angle);
@@ -625,17 +682,9 @@ export function buildSteppedCadFeatureGraph(
       floorHeight: slot.topHeight - slot.depth, partId: "stepped",
       containsOpening: (x, y, radius) => circleFitsMaterialEdges(edges,
         (x - slot.cx) * cos + (y - slot.cy) * sin, -(x - slot.cx) * sin + (y - slot.cy) * cos, radius),
-      containsMaterial: (x, y, radius, bottom, top) => {
-        let covered = bottom;
-        for (const layer of layers) {
-          if (layer.toHeight <= bottom + 1e-6 || layer.fromHeight >= top - 1e-6) continue;
-          if (layer.fromHeight > covered + 1e-6 || !circleFitsMaterialEdges(layer.edges, x, y, radius)) return false;
-          covered = Math.max(covered, layer.toHeight);
-        }
-        return covered >= top - 1e-6;
-      },
+      containsMaterial,
     };
-  })) : createSteppedBaseHoleConstructionPlan(params, { contouredState });
+  })) : createSteppedBaseHoleConstructionPlan(params, { contouredState, footprint });
   if (baseHolePlan.blocked && !layout) {
     throw new Error(
       baseHolePlan.violations[0]?.message ?? "底板孔位不适配",

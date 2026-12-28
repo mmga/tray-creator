@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { measureBoundingBox, measureVolume } from "@jscad/modeling/src/measurements";
 import { BASE_HOLE_CONFIG } from "@/lib/config";
+import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import {
   buildSteppedCadFeatureGraph,
   createSteppedCadSplitParts,
@@ -220,6 +221,34 @@ describe("CAD Stepped Construction geometry", () => {
     });
 
     expect(measureVolume(magnetModel)).toBeLessThan(measureVolume(plainModel));
+  });
+
+  it.each([10, 3])("同高矩形组共用底层，输入高度 %s 时每个组都切出磁吸腔", (height) => {
+    const base = createParams();
+    const params: SteppedLayoutParams = {
+      ...base, footprintStyle: "rectangular", baseHoleStructure: "magnetic-base-hole",
+      groups: base.groups.map((group) => ({ ...group, bottomHeight: height })),
+    };
+    const plan = createSteppedBaseHoleConstructionPlan(params);
+    expect(plan.violations).toEqual([]);
+    const graph = buildSteppedCadFeatureGraph(params);
+    expect(graph.layers).toHaveLength(1);
+    expect(graph.baseHoles).toHaveLength(2);
+    const model = createSteppedCadTrayModel(params);
+    for (const hole of graph.baseHoles) expectPartHasBaseHoleCavity(model, hole);
+  });
+
+  it("高组磁吸腔位于连续底层时使用底层材料，跨入窄上层时仍阻断", () => {
+    const base = createParams();
+    const plan = (height: number) => createSteppedBaseHoleConstructionPlan({
+      ...base, footprintStyle: "rectangular", traySizingMode: "fixed",
+      baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "25",
+      boundarySpacingIndependent: true, boundarySpacing: 0,
+      groups: [base.groups[0], { ...base.groups[1], bottomHeight: height }],
+    });
+    // 槽深 3 mm，腔顶低于槽底 0.6 mm，底层顶面为 10 mm。
+    expect(plan(13.6).blocked).toBe(false);
+    expect(plan(13.601).violations.map(({ slotIds }) => slotIds)).toEqual([["slot-high"]]);
   });
 
   it("builds one split part per isolated split unit", () => {
