@@ -25,7 +25,10 @@ import {
 } from "@/lib/base-hole-construction-plan";
 import { circleFitsMaterialEdges } from "@/lib/flat-magnet-hole-plan";
 import { footprintPaths, unionGeom2Parts } from "@/lib/footprint-boolean";
-import { areaPaths, difference, FillRule, intersect, type Paths64 } from "clipper2-ts";
+import {
+  areaPaths, booleanOpWithPolyTree, ClipType, difference, FillRule, intersect, PolyTree64,
+  type Paths64, type PolyPath64,
+} from "clipper2-ts";
 
 const { geom2 } = geometries;
 const { circle } = primitives;
@@ -635,21 +638,58 @@ export function positionSlotProfile(slot: SteppedCadSlotHoleFeature) {
   return translate([slot.cx, slot.cy], transforms.rotateZ(slot.rotation * (Math.PI / 180), slot.profile));
 }
 
+type SteppedSlotSections = Pick<SteppedCadFeatureGraph, "layers" | "groups" | "slotHoles">;
+
+// 第一层以上是各分组包络的并集。逐个连通区域检查接触，允许相邻分组共同伸出底板。
+function floatingUpperSlots(
+  { layers, groups, slotHoles }: SteppedSlotSections,
+  sections: Map<number, Paths64>,
+  openings: Paths64[],
+) {
+  if (layers.length < 2) return [];
+  const z = layers[0].toHeight;
+  const lowCuts = slotHoles.flatMap((hole, i) => hole.topHeight === z ? openings[i] : []);
+  const through = slotHoles.flatMap((hole, i) =>
+    hole.topHeight > z && hole.topHeight - hole.depth <= z + 1e-8 ? openings[i] : []);
+  const support = difference(sections.get(z)!, lowCuts, FillRule.NonZero);
+  const upper = new PolyTree64();
+  booleanOpWithPolyTree(ClipType.Difference, sections.get(layers[1].toHeight)!, through, upper, FillRule.NonZero);
+
+  const detached = new Set<string>();
+  function visit(node: PolyPath64) {
+    const children = Array.from({ length: node.count }, (_, i) => node.child(i));
+    if (node.poly && !node.isHole) {
+      const material = [node.poly, ...children.map(child => child.poly!)];
+      if (!intersect(material, support, FillRule.NonZero).length) {
+        for (const group of groups) {
+          if (group.columnHeight > z && intersect(material, footprintPaths(group.footprint), FillRule.NonZero).length) {
+            detached.add(group.groupId);
+          }
+        }
+      }
+    }
+    children.forEach(visit);
+  }
+  visit(upper);
+  return slotHoles.filter(hole => detached.has(hole.groupId)).map(hole => hole.id);
+}
+
 /** 槽必须切到自身开口高度的材料。只检查底板外框会误伤高层伸出部分，也会漏掉圆角。 */
 export function inspectRectangularSteppedSlots(
   params: SteppedLayoutParams,
-  graph?: Pick<SteppedCadFeatureGraph, "layers" | "slotHoles">,
+  graph?: SteppedSlotSections,
 ) {
   if (params.footprintStyle !== "rectangular" || !params.slots.length) return null;
   if (!graph) {
-    const { slots, layers } = constructSteppedCadFootprintPlan(params);
-    graph = { layers, slotHoles: buildSlotHoles(slots, params) };
+    const { slots, layers, groups } = constructSteppedCadFootprintPlan(params);
+    graph = { layers, groups, slotHoles: buildSlotHoles(slots, params) };
   }
   const sections = new Map(graph.layers.map(layer => [layer.toHeight, footprintPaths(layer.footprint)]));
   const missing: string[] = [];
   const clipped: string[] = [];
-  for (const hole of graph.slotHoles) {
-    const paths = footprintPaths(positionSlotProfile(hole));
+  const openings = graph.slotHoles.map(hole => footprintPaths(positionSlotProfile(hole)));
+  for (const [index, hole] of graph.slotHoles.entries()) {
+    const paths = openings[index];
     const section = sections.get(hole.topHeight);
     if (!section) missing.push(hole.id);
     else if (difference(paths, section, FillRule.NonZero).length) {
@@ -657,10 +697,11 @@ export function inspectRectangularSteppedSlots(
       else missing.push(hole.id);
     }
   }
-  return {
-    missing, clipped,
-    blockingReason: missing.length ? `${missing.length} 个凹槽没有切入所属层，请调整槽位或底板尺寸` : null,
-  };
+  const floating = floatingUpperSlots(graph, sections, openings);
+  const blockingReason = missing.length
+    ? `${missing.length} 个凹槽没有切入所属层，请调整槽位或底板尺寸`
+    : floating.length ? "上层悬空，与底板没有接触面，请调整槽位或底板尺寸" : null;
+  return { missing, clipped, floating, blockingReason };
 }
 
 export function findCoveredSteppedSlots(

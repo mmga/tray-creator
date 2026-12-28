@@ -180,6 +180,32 @@ describe("CAD Stepped Construction geometry", () => {
     expect(() => createSteppedCadSplitParts(params)).toThrow("没有切入所属层");
   });
 
+  it.each([
+    ["完全分离", [55, 70], [227, 70], 4],
+    ["侧面相切", [55, 70], [197.8, 70], 4],
+    ["落在圆角外", [55, 70], [194, 124], 30],
+    ["下层槽口切掉全部接触面", [171.5, 104], [196, 126], 0],
+  ] as const)("矩形阶梯拦截悬空上层，%s", (_, low, high, radius) => {
+    const params = createParams();
+    Object.assign(params, { footprintStyle: "rectangular", traySizingMode: "fixed", trayWidth: 180, trayDepth: 110, cornerRadius: radius });
+    Object.assign(params.slots[0], { x: low[0], y: low[1] });
+    Object.assign(params.slots[1], { x: high[0], y: high[1] });
+    expect(() => createSteppedCadTrayModel(params)).toThrow("上层悬空");
+    expect(() => createSteppedCadSplitParts(params)).toThrow("上层悬空");
+  });
+
+  it("上层可以经相连分组支撑，分开后只定位没有接触面的那一组", () => {
+    const params = createParams();
+    Object.assign(params, { footprintStyle: "rectangular", traySizingMode: "fixed", trayWidth: 180 });
+    params.slots[1].x = 170;
+    params.groups.push({ ...params.groups[1], id: "top", bottomHeight: 30 });
+    params.slots.push({ ...params.slots[1], id: "top-slot", groupId: "top", x: 205 });
+    expect(inspectRectangularSteppedSlots(params)?.floating).toEqual([]);
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+    params.slots[2].x = 227;
+    expect(inspectRectangularSteppedSlots(params)?.floating).toEqual(["top-slot"]);
+  });
+
   it("部分切边时仍然保留槽形并允许导出，休眠的固定尺寸不限制自动包络", () => {
     const params = createParams();
     params.footprintStyle = "rectangular";

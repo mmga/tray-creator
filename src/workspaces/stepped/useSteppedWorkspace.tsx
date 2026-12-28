@@ -138,6 +138,10 @@ export function useSteppedWorkspace({
               onClick={() => onLocateSlots([...issues.missing, ...issues.clipped])}>选中越界槽</Button>
           </div>
         )}
+        {issues && issues.floating.length > 0 && (
+          <Button type="button" size="xs" variant="link" className="underline"
+            onClick={() => onLocateSlots(issues.floating)}>选中悬空槽</Button>
+        )}
         {covered.length > 0 && (
           <div role="status" className="mb-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
             <div>上层完全遮挡 {full} 个槽口，部分遮挡 {covered.length - full} 个</div>
