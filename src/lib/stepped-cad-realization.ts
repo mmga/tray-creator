@@ -877,7 +877,7 @@ export function realizeSteppedCadSplitParts(request: {
     const geometry = realizeCadEntity(plan);
     return geometry ? [{ plan, part: { ...plan.metadata, geometry } }] : [];
   });
-  if (request.params.magnetPostHoles && request.params.baseHoleStructure === "magnet-post-hole") {
+  if (resolveSteppedBaseHoleStructure(request.params) === "magnet-post-hole") {
     const overlaps = (left: Geom3, right: Geom3) => {
       const [aMin, aMax] = measureBoundingBox(left);
       const [bMin, bMax] = measureBoundingBox(right);

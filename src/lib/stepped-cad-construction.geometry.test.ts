@@ -422,6 +422,25 @@ describe("CAD Stepped Construction geometry", () => {
     }
   });
 
+  it.each([
+    { rise: 3.8, locators: false, blocked: true },
+    { rise: 4, locators: false, blocked: false },
+    { rise: 5.6, locators: true, blocked: true },
+    { rise: 5.8, locators: true, blocked: false },
+  ])("旧版中心桩孔的补强按高度差 $rise 和定位孔 $locators 检查装配干涉", ({
+    rise, locators, blocked,
+  }) => {
+    const base = createParams();
+    const params: SteppedLayoutParams = {
+      ...base, groups: base.groups.map((group, i) => ({ ...group, bottomHeight: 10 + i * rise })),
+      footprintStyle: "contoured", baseHoleStructure: "magnet-post-hole",
+      enableSplitRecess: true, enableSplitLocators: locators, splitGrooveType: "profile",
+    };
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+    if (blocked) expect(() => createSteppedCadSplitParts(params)).toThrow(/磁铁孔补强.*装配干涉/);
+    else expect(createSteppedCadSplitParts(params)).toHaveLength(2);
+  });
+
   it("cuts magnet post holes from every owning CAD split part", () => {
     const params: SteppedLayoutParams = {
       ...createParams(),
