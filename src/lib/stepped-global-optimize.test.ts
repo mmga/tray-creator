@@ -106,11 +106,23 @@ describe("stepped global optimize", () => {
     expect(proposal.description).toContain("2 个槽口被上层遮挡");
   });
 
-  it("多个高度的矩形密排在原有宽度都不通时也能换行保留槽口", () => {
-    const params = { ...buildSteppedPerfFixture(50), footprintStyle: "rectangular" as const };
-    const [proposal] = generateSteppedOptimizationProposals(params);
-    expect(findCoveredSteppedSlots(proposal.params)).toEqual([]);
-  });
+  it.each(["rectangular", "contoured"] as const)(
+    "%s 的 50 个槽错行排布能保留开口和间距，并放入打印范围",
+    { timeout: 15_000 },
+    footprintStyle => {
+      const params = { ...buildSteppedPerfFixture(50), footprintStyle };
+      const [proposal] = generateSteppedOptimizationProposals(params);
+      expect(proposal.metrics.isOversized).toBe(false);
+      expect(proposal.params.slots).toHaveLength(50);
+      expect(findCoveredSteppedSlots(proposal.params, steppedContouredStateForTest(proposal.params))).toEqual([]);
+      const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
+      const canvas = buildCanvasCollisionState(proposal.params.slots, params.spacing, undefined, {
+        maxSpacing: params.spacing + HEIGHT_GROUP_PROTECTION_MM,
+        getPairSpacing: (a, b) => getHeightGroupSpacing(params.spacing, heights.get(a.groupId), heights.get(b.groupId)),
+      });
+      expect(canvas.collisionErrorCount).toBe(0);
+    },
+  );
 
   it("同一轮排布中单槽包围盒不会随候选数量和高度层数重复构造", () => {
     const params = createParams();

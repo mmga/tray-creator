@@ -9,6 +9,7 @@ import { getHeightGroupSpacing } from "@/lib/canvas-collision-model";
 import {
   getSlotGeometry,
   roundPosition,
+  roundUpPosition,
   type SlotGeometry,
 } from "@/lib/stepped-optimize-slot-geometry";
 
@@ -147,36 +148,40 @@ export function packSlotsIntoShelves(
   const packed: SteppedSlot[] = [];
   const extra = (a: RowSlotEntry, b: RowSlotEntry) =>
     getHeightGroupSpacing(0, heights.get(a.slot.groupId), heights.get(b.slot.groupId));
-  let cursorY = 0;
-  let symmetryPenalty = 0;
-
-  rows.map(arrangeRowSymmetrically).forEach((row, index, layouts) => {
-    const previous = layouts[index - 1];
-    if (previous) {
-      // 相邻两行共用行距，只有跨高度的槽对需要额外保护。
-      let gap = 0;
-      for (const a of previous.entries) {
-        for (const b of row.entries) {
-          gap = Math.max(gap, extra(a, b) + (a.effectiveHeight + b.effectiveHeight - previous.height - row.height) / 2);
-        }
-      }
-      cursorY += gap;
-    }
+  const layouts = rows.map(arrangeRowSymmetrically).map(row => {
     const gaps = row.entries.map((entry, i) => i === 0 ? 0 : extra(row.entries[i - 1], entry));
     let cursorX = (targetWidth - row.width - gaps.reduce((sum, gap) => sum + gap, 0)) / 2;
-    const rowCenterY = cursorY + row.height / 2;
-
-    row.entries.forEach((entry, i) => {
-      cursorX += gaps[i];
-      packed.push({
-        ...entry.slot,
-        x: roundPosition(cursorX + entry.effectiveWidth / 2),
-        y: roundPosition(rowCenterY),
-      });
-      cursorX += entry.effectiveWidth;
+    const centers = row.entries.map((entry, i) => {
+      cursorX += gaps[i] + entry.effectiveWidth;
+      return roundPosition(cursorX - entry.effectiveWidth / 2);
     });
-
-    cursorY += row.height;
+    return { ...row, centers };
+  });
+  let centerY = 0;
+  let symmetryPenalty = 0;
+  layouts.forEach((row, index) => {
+    const previous = layouts[index - 1];
+    if (previous) {
+      // 按高度换行的备选中，只有等高圆槽可以利用错位缩短行距。
+      const stagger = separateLevels && !extra(previous.entries[0], row.entries[0]) &&
+        [...previous.entries, ...row.entries].every(entry => entry.slot.shape === "circle");
+      // 两行中心不能落入对方的行内，确保隔行的槽也有足够间距。
+      let distance = Math.max(previous.height, row.height) / 2;
+      previous.entries.forEach((a, i) => {
+        row.entries.forEach((b, j) => {
+          const gap = (a.effectiveHeight + b.effectiveHeight) / 2 + extra(a, b);
+          const dx = stagger ? previous.centers[i] - row.centers[j] : 0;
+          const dy = dx ? Math.sqrt(Math.max(0, gap ** 2 - dx ** 2)) : gap;
+          distance = Math.max(distance, dy);
+        });
+      });
+      centerY += roundUpPosition(distance);
+    } else {
+      centerY = row.height / 2;
+    }
+    row.entries.forEach((entry, i) => {
+      packed.push({ ...entry.slot, x: row.centers[i], y: roundPosition(centerY) });
+    });
     symmetryPenalty += row.symmetryPenalty;
   });
 

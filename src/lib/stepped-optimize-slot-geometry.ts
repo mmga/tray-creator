@@ -15,16 +15,23 @@ export interface SlotGeometry {
   effectiveHalfH: number;
 }
 
-/** 计算槽位的轴对齐半宽/半高（含 spacing margin） */
+// 槽中心保留三位小数，最小间隔向上取整，避免坐标舍入后吃掉间距。
+export function roundUpPosition(value: number): number {
+  return Math.ceil(value * 1000 - 1e-8) / 1000;
+}
+
+/** 计算槽位的轴对齐半宽和半高，含间距。 */
 export function getSlotGeometry(slot: SteppedSlot, spacing: number): SlotGeometry {
   // 零外扩的旧槽在建模时使用标准椭圆，排布同时包住画布上的超椭圆。
   const profile = slot.outerOffset === 0 && (slot.profileExponent ?? 2) < 2
     ? { ...slot, profileExponent: 2 } : slot;
   const halfW = getSlotHalfSpan(profile, "x");
   const halfH = getSlotHalfSpan(profile, "y");
-  // 槽中心保留三位小数，半宽向上取整，避免相邻坐标舍入后吃掉间距。
-  const padded = (half: number) => Math.ceil((half + spacing / 2) * 1000 - 1e-8) / 1000;
-  return { halfW, halfH, effectiveHalfW: padded(halfW), effectiveHalfH: padded(halfH) };
+  return {
+    halfW, halfH,
+    effectiveHalfW: roundUpPosition(halfW + spacing / 2),
+    effectiveHalfH: roundUpPosition(halfH + spacing / 2),
+  };
 }
 
 /** 按 SEARCH_STEP 量化坐标 */
