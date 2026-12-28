@@ -39,19 +39,21 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   const issue = sidebar?.issue ?? null;
   const { state } = adapter;
   const step = useStepExport(stepSnapshot, "whole", state.generate.state === "blocked" ? state.generate.reason : null);
-  const blockedMessages = [
-    state.generate.state === "blocked" ? `锻造：${state.generate.reason}` : null,
-    state.exportWhole.state === "blocked" ? `完整导出：${state.exportWhole.reason}` : null,
-    adapter.kind === "stepped" && adapter.state.exportSplit.state === "blocked"
-      ? `分件导出：${adapter.state.exportSplit.reason}`
-      : null,
-    adapter.kind === "storage-stepped" && adapter.state.exportAll.state === "blocked"
-      ? `全部零件导出：${adapter.state.exportAll.reason}`
-      : null,
-    adapter.kind === "storage-stepped" && adapter.state.exportTray.state === "blocked"
-      ? `当前托盘导出：${adapter.state.exportTray.reason}`
-      : null,
-  ].filter((message): message is string => message !== null);
+  const blocked = new Map<string, string[]>();
+  function describeAction(label: string, action: Availability) {
+    if (action.state === "blocked") {
+      blocked.set(action.reason, [...(blocked.get(action.reason) ?? []), label]);
+    }
+  }
+  describeAction("锻造", state.generate);
+  describeAction("完整导出", state.exportWhole);
+  if (adapter.kind === "stepped") describeAction("分件导出", adapter.state.exportSplit);
+  if (adapter.kind === "storage-stepped") {
+    describeAction("主体导出", adapter.state.exportBody);
+    describeAction("全部零件导出", adapter.state.exportAll);
+    describeAction("当前托盘导出", adapter.state.exportTray);
+  }
+  const blockedMessages = Array.from(blocked, ([reason, labels]) => `${labels.join("、")}：${reason}`);
 
   const reportResult = (result: DraftActionResult) => {
     if (result.status === "error") toast("error", result.message);
@@ -80,7 +82,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
 
   return (
     <div className="relative flex flex-col gap-2">
-      {state.stale ? <div className="rounded-sm border border-[#5a4a2a] bg-[#2a2518]/95 px-3 py-1.5 text-[11px] text-[#d7b95d]">当前预览已过期，请重新锻造。</div> : null}
+      {state.stale ? <div className="rounded-sm border border-[#5a4a2a] bg-[#2a2518]/95 px-3 py-1.5 text-[11px] text-[#d7b95d]">当前预览已过期{state.generate.state === "available" ? "，请重新锻造。" : "。"}</div> : null}
       {step.phase ? <div className="flex items-center justify-between gap-2 text-xs"><span role="status">STEP · {step.phase}</span><Button size="sm" variant="ghost" onClick={step.cancel}>取消 STEP 导出</Button></div> : null}
       {issue ? (
         <div

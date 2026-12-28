@@ -64,6 +64,24 @@ describe("PanelActionSection", () => {
     );
   });
 
+  it("相同阻断原因只读一次，不同原因分别标明操作，不能锻造时不催促重试", () => {
+    const blocked = { state: "blocked", reason: "请先调整槽位" } as const;
+    const adapter: SteppedDraftActionAreaAdapter = {
+      kind: "stepped",
+      state: {
+        currentDraftId: null, hasUnsavedChanges: false, stale: true,
+        generate: blocked, exportWhole: blocked,
+        exportSplit: { state: "blocked", reason: "请启用分件" },
+        preview: { kind: "manual" },
+      },
+      perform: vi.fn(async () => success),
+    };
+    render(<PanelActionSection adapter={adapter} />);
+    expect(screen.getByRole("status").textContent)
+      .toBe("暂不可操作：锻造、完整导出：请先调整槽位；分件导出：请启用分件");
+    expect(screen.getByText("当前预览已过期。")).toBeInTheDocument();
+  });
+
   it("打开磁孔清单后保留这次统计，重新打开读取最新计划，空清单不提供下载", async () => {
     const adapter: ManualDraftActionAreaAdapter = {
       kind: "manual",
@@ -115,8 +133,7 @@ describe("PanelActionSection", () => {
     expect(screen.getByRole("button", { name: "开始锻造" })).toHaveAttribute("title", reason);
     expect(screen.getByRole("button", { name: "导出" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "导出" })).toHaveAttribute("title", reason);
-    expect(screen.getByRole("status")).toHaveTextContent(`锻造：${reason}`);
-    expect(screen.getByRole("status")).toHaveTextContent(`完整导出：${reason}`);
+    expect(screen.getByRole("status").textContent).toBe(`暂不可操作：锻造、完整导出：${reason}`);
     fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
     const menuItem = await screen.findByRole("menuitem", { name: "磁孔清单" });
     expect(menuItem).toHaveAttribute("data-disabled");
