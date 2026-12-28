@@ -167,7 +167,7 @@ vi.mock("@/components/ui/select", async () => {
     },
     SelectValue({ placeholder }: { placeholder?: string }) {
       const { value } = ReactModule.useContext(SelectContext);
-      return <span>{value ?? placeholder}</span>;
+      return <span>{value || placeholder}</span>;
     },
     SelectContent({ children }: { children: React.ReactNode }) {
       return <div>{children}</div>;
