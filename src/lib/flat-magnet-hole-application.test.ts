@@ -1,11 +1,67 @@
 import { expect, it } from "vitest";
 import { prepareFlatMagnetHoleApplication } from "./flat-magnet-hole-application";
 import { DEFAULT_TRAY_PARAMS } from "./grid-config";
+import { CUSTOM_LAYOUT_DEFAULTS } from "./custom-config";
+import { getBottomHollowingConfig } from "./custom-bottom-hollowing";
 
 const snapshot = { mode: "grid" as const, params: {
   ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 2, baseHoleStructure: "magnetic-base-hole" as const,
 } };
 const pattern = { diameter: 5, depth: 2, holes: [{ id: "offset", offsetX: 4, offsetY: 0 }] };
+
+it("清空保留各自规格和磁吸孔，恢复默认按实际非零孔确认启用，重复操作不提交", () => {
+  const zero = { ...pattern, diameter: 4, holes: [] };
+  const original = { ...snapshot, params: { ...snapshot.params, magnetPostHoles: {
+    schemaVersion: 1 as const,
+    defaultPattern: pattern,
+    overridesByTargetId: { "grid-0-0": { ...pattern, diameter: 4 } },
+  } } };
+  const clear = { operation: "clear" as const, targetIds: ["grid-0-0"] };
+  const cleared = prepareFlatMagnetHoleApplication(original, clear);
+  if (cleared.status !== "ready") throw new Error(cleared.status);
+  expect(cleared.candidate.params.baseHoleStructure).toBe("magnetic-base-hole");
+  expect(cleared.candidate.params.magnetPostHoles?.overridesByTargetId).toEqual({ "grid-0-0": zero });
+  expect(prepareFlatMagnetHoleApplication(cleared.candidate, clear)).toEqual(cleared);
+  const restore = { operation: "restore" as const, targetIds: clear.targetIds };
+  expect(prepareFlatMagnetHoleApplication(cleared.candidate, restore)).toEqual({
+    status: "confirm", otherHoleCount: 1, replacesMagneticBaseHoles: true,
+  });
+  const restored = prepareFlatMagnetHoleApplication(cleared.candidate, { ...restore, confirmActivation: true });
+  if (restored.status !== "ready") throw new Error(restored.status);
+  expect(restored.candidate.params.baseHoleStructure).toBe("magnet-post-hole");
+  expect(restored.candidate.params.magnetPostHoles).toEqual({
+    schemaVersion: 1, defaultPattern: pattern, overridesByTargetId: {},
+  });
+  const repeated = prepareFlatMagnetHoleApplication(restored.candidate, restore);
+  expect(repeated.status === "ready" && repeated.candidate).toBe(restored.candidate);
+  expect(prepareFlatMagnetHoleApplication(original, { ...restore, targetIds: ["missing"] }).status).toBe("invalid");
+  const emptyDefault = prepareFlatMagnetHoleApplication({ ...original, params: {
+    ...original.params, magnetPostHoles: { ...original.params.magnetPostHoles, defaultPattern: zero },
+  } }, restore);
+  expect(emptyDefault).toMatchObject({ status: "ready", candidate: { params: {
+    baseHoleStructure: "magnetic-base-hole", magnetPostHoles: { overridesByTargetId: {} },
+  } } });
+});
+
+it("镂空清空和恢复只作用于本结构，不激活普通底板", () => {
+  const ordinary = { schemaVersion: 1 as const, defaultPattern: pattern, overridesByTargetId: {} };
+  const hollowing = { ...ordinary, defaultPattern: { ...pattern, holes: [{ ...pattern.holes[0], offsetX: -2 }] } };
+  const params = {
+    ...CUSTOM_LAYOUT_DEFAULTS, baseThickness: 5, baseHoleStructure: "none" as const,
+    slots: [{ id: "a", x: 50, y: 50, shape: "circle" as const, width: 32, height: 32, rotation: 0 }],
+    magnetPostHoles: ordinary,
+    bottomHollowing: { ...getBottomHollowingConfig(CUSTOM_LAYOUT_DEFAULTS), enabled: true, magnetPostHoles: hollowing },
+  };
+  const request = { targetIds: ["a"], hollowing: true };
+  const cleared = prepareFlatMagnetHoleApplication({ mode: "custom", params }, { ...request, operation: "clear" });
+  if (cleared.status !== "ready" || cleared.candidate.mode !== "custom") throw new Error(JSON.stringify(cleared));
+  expect(cleared.candidate.params.bottomHollowing?.magnetPostHoles?.overridesByTargetId.a.holes).toEqual([]);
+  const restored = prepareFlatMagnetHoleApplication(cleared.candidate, { ...request, operation: "restore" });
+  if (restored.status !== "ready" || restored.candidate.mode !== "custom") throw new Error(JSON.stringify(restored));
+  expect(restored.candidate.params.bottomHollowing?.magnetPostHoles).toEqual(hollowing);
+  expect(restored.candidate.params.magnetPostHoles).toBe(ordinary);
+  expect(restored.candidate.params.baseHoleStructure).toBe("none");
+});
 
 it("首次应用必须确认所有者级激活，并报告未选中槽位的孔数", () => {
   const request = { operation: "replace" as const, pattern, targetIds: ["grid-0-0"] };

@@ -81,9 +81,11 @@ it("独立样式库保存后可在模型编辑器读取，保存与应用互不�
   fireEvent.change(screen.getByLabelText("样式库"), { target: { value: saved.items[0].id } });
   expect(apply).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "应用" }));
-  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ holes: [
-    expect.objectContaining({ offsetX: 4.25, offsetY: 0, depth: 1.5 }),
-  ] }), expect.objectContaining({ operation: "replace" }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({
+    operation: "replace", pattern: expect.objectContaining({ holes: [
+      expect.objectContaining({ offsetX: 4.25, offsetY: 0, depth: 1.5 }),
+    ] }),
+  }));
   expect(readMagnetHolePatternLibrary(storage)).toEqual(saved);
 });
 
@@ -104,7 +106,44 @@ it("混合孔位要求指定样式，激活整盘前要求显式确认", () => {
   expect(applyButton).toBeDisabled();
   fireEvent.click(screen.getByLabelText(/启用整盘磁铁桩孔/));
   fireEvent.click(applyButton);
-  expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["a", "b"], confirmActivation: true }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ pattern, targetIds: ["a", "b"], confirmActivation: true }));
+});
+
+it("混合选区能直接清空或恢复，预览和提交不带入未保存样式", () => {
+  const pattern = { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] };
+  const defaultPattern = { ...pattern, holes: [{ id: "d", offsetX: 2, offsetY: 0 }] };
+  const reference = { shape: "circle" as const, width: 40, height: 40 };
+  const apply = vi.fn();
+  const preview = vi.fn(() => ({ status: "ready" as const }));
+  render(<MagnetPostHoleEditor apply={apply} preview={preview} onClose={vi.fn()} targets={[
+    { id: "a", label: "槽位 1", reference, pattern, defaultPattern },
+    { id: "b", label: "槽位 2", reference, pattern: { ...pattern, holes: [] }, defaultPattern },
+  ]} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const radio = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+  const x = () => screen.getByLabelText("孔 1 X");
+  fireEvent.focus(x());
+  fireEvent.change(x(), { target: { value: "4.25" } });
+  fireEvent.blur(x());
+  click("替换");
+  radio("清空孔位");
+  expect(preview).toHaveBeenLastCalledWith({ operation: "clear", targetIds: ["a", "b"] });
+  expect(screen.queryByLabelText("孔 1 X")).toBeNull();
+  expect(screen.getByRole("button", { name: "添加孔" })).toBeDisabled();
+  radio("恢复默认");
+  expect(x()).toHaveValue(2);
+  expect(x()).toBeDisabled();
+  click("应用到 2 个槽位");
+  expect(apply).not.toHaveBeenCalled();
+  click("继续编辑");
+  radio("替换");
+  expect(x()).toHaveValue(4.25);
+  radio("恢复默认");
+  click("应用到 2 个槽位");
+  click("放弃并应用");
+  expect(apply).toHaveBeenCalledExactlyOnceWith({
+    operation: "restore", targetIds: ["a", "b"], confirmActivation: false,
+  });
 });
 
 it("切换预览、清空重选和混合确认都保留手动编辑，撤销只改编辑稿", () => {
@@ -200,7 +239,7 @@ it("目标面板按需展开，清除选择会拦截应用并更新按钮", () =
   fireEvent.click(screen.getByRole("checkbox", { name: "槽位 2" }));
   fireEvent.click(screen.getByRole("button", { name: "完成选择" }));
   fireEvent.click(screen.getByRole("button", { name: "应用到 1 个槽位" }));
-  expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["b"] }));
+  expect(apply).toHaveBeenCalledWith(expect.objectContaining({ pattern, targetIds: ["b"] }));
 });
 
 it("单底盘不显示批量目标和预览控件，校验错误直接出现在页脚", () => {

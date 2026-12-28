@@ -108,6 +108,10 @@ export function editMagnetHoleLayout(
   const selected = new Set(targetIds);
   if ([...selected].some((id) => !known.has(id))) throw new Error("孔位编辑目标已不存在");
   if (!selected.size || (edit.kind === "append" && !edit.pattern.holes.length)) return layout;
+  const overridesById = layout.overridesByTargetId;
+  if (edit.kind === "restore" && targetIds.every((id) => !Object.hasOwn(overridesById, id))) return layout;
+  if (edit.kind === "clear" && targetIds.every((id) =>
+    Object.hasOwn(overridesById, id) && !overridesById[id].holes.length)) return layout;
   const overrides = new Map(Object.entries(layout.overridesByTargetId));
   let defaultPattern = layout.defaultPattern;
   if (edit.kind === "replace" && edit.updateDefault) {

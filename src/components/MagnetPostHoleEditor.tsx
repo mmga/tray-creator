@@ -30,15 +30,16 @@ export interface MagnetPostHoleEditorProps {
   singlePart?: boolean;
   targetReference?: MagnetHoleReference;
   targets?: readonly { id: string; label: string; pattern: MagnetPatternSnapshot; reference: MagnetHoleReference;
-    row?: number; column?: number; groupId?: string }[];
+    defaultPattern?: MagnetPatternSnapshot; row?: number; column?: number; groupId?: string }[];
   preselectedTargetIds?: readonly string[];
   onClose: () => void;
-  apply?: (pattern: MagnetPatternSnapshot, selection: Omit<ApplyFlatMagnetHoleRequest, "pattern">) => string | undefined;
+  apply?: (request: ApplyFlatMagnetHoleRequest) => string | undefined;
   preview?: (request: ApplyFlatMagnetHoleRequest) => {
     status: "ready" | "invalid" | "confirm"; message?: string; otherHoleCount?: number; replacesMagneticBaseHoles?: boolean;
   };
 }
 
+const operationLabels = { replace: "替换", append: "追加", clear: "清空孔位", restore: "恢复默认" } as const;
 const emptyPattern: MagnetPatternSnapshot = { diameter: 5, depth: 2, holes: [] };
 const references = {
   circle: { shape: "circle", width: 40, height: 40 },
@@ -61,7 +62,7 @@ export default function MagnetPostHoleEditor({
   const [previewId, setPreviewId] = useState(firstTarget?.id ?? "");
   const [panel, setPanel] = useState<"targets" | "styles" | "application" | null>(null);
   const [mobileView, setMobileView] = useState<"canvas" | "parameters">("canvas");
-  const [operation, setOperation] = useState<"replace" | "append">("replace");
+  const [operation, setOperation] = useState<ApplyFlatMagnetHoleRequest["operation"]>("replace");
   const [updateDefault, setUpdateDefault] = useState(false);
   const [confirmActivation, setConfirmActivation] = useState(false);
   const [patternExplicit, setPatternExplicit] = useState(initialPattern !== undefined);
@@ -69,7 +70,7 @@ export default function MagnetPostHoleEditor({
   const [draft, setDraft] = useState(initial);
   const [savedDraft, setSavedDraft] = useState(initial);
   const [undoStack, setUndoStack] = useState<MagnetPatternSnapshot[]>([]);
-  const [confirmDiscard, setConfirmDiscard] = useState<"close" | MagnetPatternLibraryItem | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState<"close" | "apply" | MagnetPatternLibraryItem | null>(null);
   const [library, setLibrary] = useState(() => {
     try { return readMagnetHolePatternLibrary(window.localStorage); }
     catch { return null; }
@@ -90,14 +91,22 @@ export default function MagnetPostHoleEditor({
   const representative = selectedTargets[0]?.pattern;
   const mixed = representative !== undefined && selectedTargets.some(({ pattern }) =>
     patternCoordinates(pattern) !== patternCoordinates(representative));
-  const holes = resolveMagnetPatternHoles(draft);
+  const usesDraft = operation === "replace" || operation === "append";
+  const displayed = operation === "clear" ? { ...(activeTarget?.pattern ?? draft), holes: [] }
+    : operation === "restore" ? activeTarget?.defaultPattern ?? emptyPattern : draft;
+  const holes = resolveMagnetPatternHoles(displayed);
   const overlaps = holes.some((hole, index) => holes.slice(index + 1).some((other) =>
     Math.hypot(hole.offsetX - other.offsetX, hole.offsetY - other.offsetY) <
       (hole.diameter + other.diameter) / 2 + MAGNET_POST_HOLE_MIN_SIDE_WALL - 1e-6));
-  const valid = !validateMagnetPattern(draft) && !overlaps;
-  const selection = { targetIds, operation, updateDefault: operation === "replace" && updateDefault, confirmActivation };
-  const assessment = valid && preview && (!mixed || patternExplicit)
-    ? preview({ ...selection, confirmActivation: false, pattern: draft }) : null;
+  const valid = !validateMagnetPattern(displayed) && !overlaps;
+  const missingTarget = targets.length > 0 && selectedTargets.length === 0;
+  const needsTemplate = usesDraft && mixed && !patternExplicit;
+  const request: ApplyFlatMagnetHoleRequest = usesDraft
+    ? { targetIds, operation, pattern: draft, updateDefault: operation === "replace" && updateDefault }
+    : { targetIds, operation };
+  const assessment = valid && !missingTarget && !needsTemplate ? preview?.(request) : null;
+  const canApply = valid && !missingTarget && !needsTemplate && assessment?.status !== "invalid" &&
+    (assessment?.status !== "confirm" || confirmActivation);
   const changed = draft !== savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
   const unsaved = changed || name.trim() !== savedName;
   function changePreview(id: string) {
@@ -117,11 +126,9 @@ export default function MagnetPostHoleEditor({
     if (!ids.includes(previewId)) changePreview(ids[0] ?? "");
     else setConfirmActivation(false);
   }
-  const activeHole = draft.holes.find(({ id }) => id === activeHoleId) ?? draft.holes[0];
-  const activeHoleIndex = activeHole ? draft.holes.indexOf(activeHole) + 1 : 0;
+  const activeHole = displayed.holes.find(({ id }) => id === activeHoleId) ?? displayed.holes[0];
+  const activeHoleIndex = activeHole ? displayed.holes.indexOf(activeHole) + 1 : 0;
   const chooseTargets = Boolean(apply && !singlePart && targets.length > 1);
-  const missingTarget = targets.length > 0 && selectedTargets.length === 0;
-  const needsTemplate = mixed && !patternExplicit;
   const targetSummary = activeTarget && targets.length === 1
     ? activeTarget.label
     : selectedTargets.length === targets.length && targets.length > 0
@@ -129,6 +136,14 @@ export default function MagnetPostHoleEditor({
       : `已选 ${selectedTargets.length} 个槽位`;
   const applyLabel = targets.length === 0 ? "应用" : singlePart
     ? "应用到当前底盘" : missingTarget ? "应用孔位" : `应用到 ${selectedTargets.length} 个槽位`;
+  function submit() {
+    if (!apply || !canApply) return;
+    setConfirmDiscard(null);
+    const error = apply({ ...request, confirmActivation });
+    if (error) setMessage(error);
+    else onClose();
+  }
+
   function togglePanel(next: NonNullable<typeof panel>) {
     setPanel(current => current === next ? null : next);
   }
@@ -148,6 +163,7 @@ export default function MagnetPostHoleEditor({
   }
 
   function undo() {
+    if (!usesDraft) return;
     const previous = undoStack.at(-1);
     if (!previous) return;
     setUndoStack(undoStack.slice(0, -1));
@@ -302,7 +318,7 @@ export default function MagnetPostHoleEditor({
             {apply && <span className="text-sm font-medium">{targetSummary}</span>}
             {chooseTargets && <Button variant="outline" size="sm" aria-expanded={panel === "targets"}
               onClick={() => togglePanel("targets")}>更改目标 <ChevronDown aria-hidden /></Button>}
-            <Button variant="outline" size="sm" aria-expanded={panel === "styles"}
+            <Button variant="outline" size="sm" disabled={!usesDraft} aria-expanded={panel === "styles"}
               onClick={() => togglePanel("styles")}>{apply ? "样式" : "已保存样式"} <ChevronDown aria-hidden /></Button>
           </div>
           <div className="mt-2 flex gap-1 md:hidden" role="group" aria-label="编辑视图">
@@ -371,9 +387,9 @@ export default function MagnetPostHoleEditor({
             <section aria-label="孔位画布" className={`${mobileView === "canvas" ? "flex" : "hidden md:flex"} min-w-0 flex-col gap-3 rounded-lg border border-[#383024] bg-[#1b1711] p-3`}>
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" className="border-[#8a7049] bg-[#33291a] text-[#eed7a8]"
-                  onClick={addHole}><Plus aria-hidden />添加孔</Button>
+                  disabled={!usesDraft} onClick={addHole}><Plus aria-hidden />添加孔</Button>
                 <Button variant="ghost" size="icon" aria-label="撤销孔位编辑" title="撤销孔位编辑"
-                  disabled={!undoStack.length} onClick={undo}><Undo2 aria-hidden /></Button>
+                  disabled={!usesDraft || !undoStack.length} onClick={undo}><Undo2 aria-hidden /></Button>
                 <span className="ml-auto text-xs text-[#c3ae8e]">{holes.length} 个孔 · mm</span>
               </div>
               {chooseTargets && selectedTargets.length > 1 && <label className="flex flex-wrap items-center gap-2 text-sm">预览槽位
@@ -398,18 +414,19 @@ export default function MagnetPostHoleEditor({
                   fill="#241e16" stroke="#8b7355" strokeWidth={0.3} />}
               {holes.map((hole) => <circle key={hole.id} cx={hole.offsetX} cy={-hole.offsetY} r={Math.max(0, hole.diameter / 2)}
                 fill={hole.id === activeHole?.id ? "#fbce74" : "#15110e"} stroke="#fbce74" strokeWidth={0.4}
-                className="cursor-grab touch-none" onPointerDown={(event) => startDrag(event, hole)} />)}
+                className={usesDraft ? "cursor-grab touch-none" : undefined}
+                onPointerDown={usesDraft ? (event) => startDrag(event, hole) : undefined} />)}
             </svg>
             </section>
 
             <section aria-label="孔位参数" className={`${mobileView === "parameters" ? "block" : "hidden md:block"} min-w-0 space-y-4 rounded-lg border border-[#383024] bg-[#1b1711] p-3 md:overflow-y-auto`}>
-              <fieldset className="grid grid-cols-2 gap-2">
+              <fieldset disabled={!usesDraft} className="grid grid-cols-2 gap-2">
                 <legend className="mb-2 text-sm font-semibold">默认规格</legend>
                 {(["diameter", "depth"] as const).map(key => {
                   const label = key === "diameter" ? "默认孔径" : "默认孔深";
                   return <label key={key} className="min-w-0 text-sm">{label}（mm）
                     <DraftNumberInput aria-label={label} {...MAGNET_POST_HOLE_LIMITS[key]}
-                      value={draft[key]} onFocus={beginInput} onBlur={endInput} onValueChange={(value) => {
+                      value={displayed[key]} onFocus={beginInput} onBlur={endInput} onValueChange={(value) => {
                         if (!fieldStart.current) remember(draft);
                         setDraft(old => ({ ...old, [key]: value }));
                       }} />
@@ -426,7 +443,7 @@ export default function MagnetPostHoleEditor({
                   </li>)}
                 </ol>
               </div>}
-              {activeHole && <fieldset className="grid grid-cols-2 gap-2">
+              {activeHole && <fieldset disabled={!usesDraft} className="grid grid-cols-2 gap-2">
                 <legend className="mb-2 text-sm font-semibold">孔 {activeHoleIndex} 的位置和规格</legend>
                 {(["offsetX", "offsetY"] as const).map((key, axis) => {
                   const label = `孔 ${activeHoleIndex} ${axis === 0 ? "X" : "Y"}`;
@@ -460,15 +477,20 @@ export default function MagnetPostHoleEditor({
         <footer className="shrink-0 space-y-2 border-t border-[#41372a] bg-[#211a12] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
           {apply && targets.length > 0 && panel === "application" && <fieldset className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border border-[#4a3e2e] p-2 text-sm">
             <legend className="px-1">应用方式</legend>
-            <label><input type="radio" checked={operation === "replace"} onChange={() => {
-              setOperation("replace"); setConfirmActivation(false);
-            }} /> 替换</label>
-            <label><input type="radio" checked={operation === "append"} onChange={() => {
-              setOperation("append"); setConfirmActivation(false);
-            }} /> 追加</label>
+            {(["replace", "append", "clear", "restore"] as const).map((kind) =>
+              (kind !== "restore" || targets[0].defaultPattern) &&
+              <label key={kind}><input type="radio" name="magnet-operation" checked={operation === kind}
+                onChange={() => {
+                  setOperation(kind); setConfirmActivation(false); setConfirmDiscard(null); setMessage("");
+                }} /> {operationLabels[kind]}</label>)}
             {!singlePart && operation === "replace" && <label><input type="checkbox" checked={updateDefault}
               onChange={(event) => { setUpdateDefault(event.target.checked); setConfirmActivation(false); }} /> 同时作为新增槽位默认</label>}
           </fieldset>}
+          {!usesDraft && !missingTarget && <p role="status" className="text-sm text-[#edc995]">
+            {operation === "clear" ? "选中目标将保留明确的零孔设置。" :
+              `删除选中目标的独立设置，重新继承默认布局，每个目标 ${holes.length} 个孔。`}
+            切回替换或追加可继续编辑样式。
+          </p>}
           {missingTarget && <p role="status" className="text-sm text-[#edc995]">请选择至少一个应用目标。</p>}
           {needsTemplate && <div className="flex flex-wrap items-center gap-2 text-sm text-[#edc995]">
             <p role="status">所选槽位的孔位不同。请选择样式，或确认当前孔位。</p>
@@ -489,16 +511,17 @@ export default function MagnetPostHoleEditor({
           {message && <p role="status" className="text-sm text-[#edc995]">{message}</p>}
           {confirmDiscard ? <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm">
             <span className="mr-auto break-all">当前样式有未保存的修改。
-              {confirmDiscard !== "close" && `切换到“${confirmDiscard.name}”会丢失这些修改。`}
+              {confirmDiscard === "apply" && `应用“${operationLabels[operation]}”会丢失这些修改。`}
+              {typeof confirmDiscard === "object" && `切换到“${confirmDiscard.name}”会丢失这些修改。`}
             </span>
             <Button variant="outline" onClick={() => setConfirmDiscard(null)}>继续编辑</Button>
-            {confirmDiscard === "close"
-              ? <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+            {confirmDiscard === "close" ? <Button variant="destructive" onClick={onClose}>放弃修改</Button>
+              : confirmDiscard === "apply" ? <Button variant="destructive" disabled={!canApply} onClick={submit}>放弃并应用</Button>
               : <Button variant="destructive" onClick={() => selectPattern(confirmDiscard)}>放弃并切换</Button>}
           </div> : <div className="flex flex-wrap items-end justify-end gap-2">
             {apply && targets.length > 0 && <Button variant="ghost" size="sm" className="mr-auto self-center"
               aria-expanded={panel === "application"} onClick={() => togglePanel("application")}>
-              {operation === "replace" ? "替换" : "追加"}{operation === "replace" && updateDefault && " · 设为新增默认"}
+              {operationLabels[operation]}{operation === "replace" && updateDefault && " · 设为新增默认"}
               <ChevronDown aria-hidden />
             </Button>}
             {!apply && <label className="min-w-[8rem] flex-1 text-sm">样式名称
@@ -506,11 +529,9 @@ export default function MagnetPostHoleEditor({
             </label>}
             <Button variant="ghost" className="min-h-10" onClick={requestClose}>返回</Button>
             {apply ? <Button className="min-h-11 bg-[#e4bd68] font-semibold text-[#21180b] hover:bg-[#f1cd80]"
-              disabled={!valid || missingTarget || needsTemplate || assessment?.status === "invalid" ||
-                (assessment?.status === "confirm" && !confirmActivation)} onClick={() => {
-                const error = apply(draft, selection);
-                if (error) setMessage(error);
-                else onClose();
+              disabled={!canApply} onClick={() => {
+                if (!usesDraft && unsaved) setConfirmDiscard("apply");
+                else submit();
               }}>{applyLabel}</Button> : <Button className="min-h-11 bg-[#e4bd68] font-semibold text-[#21180b] hover:bg-[#f1cd80]"
                 disabled={!library || !name.trim() || !valid} onClick={() => save("new")}>保存样式</Button>}
           </div>}

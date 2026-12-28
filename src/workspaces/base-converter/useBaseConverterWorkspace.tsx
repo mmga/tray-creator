@@ -103,7 +103,8 @@ function BaseConverterMagnetHoleTool({ model }: { model: ReturnType<typeof useBa
   const params = normalizeBaseConverterParams(model.params);
   const validationError = validateBaseConverterParams(params);
   const target = validationError ? null : getBaseConverterMagnetTarget(params);
-  const pattern = target && getMagnetPatternForTarget(getBaseConverterMagnetHoleLayout(params), target.id);
+  const layout = getBaseConverterMagnetHoleLayout(params);
+  const pattern = target && getMagnetPatternForTarget(layout, target.id);
 
   return <section className="space-y-2 rounded-sm border p-3">
     <label className="flex items-center gap-2 text-sm">
@@ -119,7 +120,7 @@ function BaseConverterMagnetHoleTool({ model }: { model: ReturnType<typeof useBa
     {target && pattern && <>
       <p className="text-xs text-muted-foreground">当前底盘已设计 {pattern.holes.length} 个孔</p>
     <MagnetHoleTargetTool key={target.id} singlePart
-      targets={[{ id: target.id, label: "当前底盘", pattern, reference: target }]}
+      targets={[{ id: target.id, label: "当前底盘", pattern, defaultPattern: layout.defaultPattern, reference: target }]}
       session={model.magnetHoleSession} endEditing={model.cancelContinuousEdit}
       apply={model.applyMagnetPostHoles}
       preview={(request) => prepareBaseConverterMagnetHoleApplication(params, request)}

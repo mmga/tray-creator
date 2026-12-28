@@ -21,7 +21,7 @@ const Editor = dynamic(() => import("@/components/MagnetPostHoleEditor"), { ssr:
 export function magnetTargetsForFreeSlots(slots: readonly (FreeSlot & { groupId?: string })[], layout: MagnetHoleLayout) {
   return slots.map((slot, index) => ({
     id: slot.id, label: `槽位 ${index + 1}`, groupId: slot.groupId,
-    pattern: getMagnetPatternForTarget(layout, slot.id),
+    pattern: getMagnetPatternForTarget(layout, slot.id), defaultPattern: layout.defaultPattern,
     reference: { ...getFreeSlotProfileGeometry(slot), shape: slot.shape },
   }));
 }
@@ -53,7 +53,7 @@ export function MagnetHoleTargetTool({ session, targets, selectedIds, endEditing
     {blocked && <p className="text-xs text-muted-foreground">{blocked}</p>}
     {opened?.epoch === session.epoch && <Editor targets={targets} singlePart={singlePart}
       preselectedTargetIds={selectedIds} onClose={() => setOpened(null)} preview={preview}
-      apply={(pattern, selection) => apply(opened, { ...selection, pattern })}
+      apply={(request) => apply(opened, request)}
     />}
   </div>;
 }
@@ -80,7 +80,7 @@ export function MagnetPostHoleWorkspaceTool({ snapshot, session, selectedIds, en
       const row = Math.floor(index / columns);
       const column = index % columns;
       return { id, row, column, label: `第 ${row + 1} 行第 ${column + 1} 列`,
-        pattern: getMagnetPatternForTarget(layout, id),
+        pattern: getMagnetPatternForTarget(layout, id), defaultPattern: layout.defaultPattern,
         reference: { shape: slot.shape, width: slot.slotWidth, height: slot.slotHeight } };
     });
   };

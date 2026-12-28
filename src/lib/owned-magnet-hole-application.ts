@@ -19,16 +19,22 @@ export function prepareOwnedMagnetHoleApplication<T>({
   if (!request.targetIds.length || request.targetIds.some((id) => !known.has(id))) {
     return { status: "invalid", message: "请重新选择有效安装目标" } as const;
   }
-  if (validateMagnetPattern(request.pattern)) return { status: "invalid", message: "磁铁孔尺寸或位置无效" } as const;
+  if ((request.operation === "replace" || request.operation === "append") && validateMagnetPattern(request.pattern)) {
+    return { status: "invalid", message: "磁铁孔尺寸或位置无效" } as const;
+  }
   if (request.operation === "append" && !request.pattern.holes.length) {
     return { status: "ready", candidate: original } as const;
   }
-  const layout = editMagnetHoleLayout(owner.magnetPostHoles ?? migrateLegacyMagnetPostHoles(owner), ids,
-    request.targetIds, request.operation === "replace"
+  const current = owner.magnetPostHoles ?? migrateLegacyMagnetPostHoles(owner);
+  const layout = editMagnetHoleLayout(current, ids, request.targetIds,
+    request.operation === "replace"
       ? { kind: "replace", pattern: request.pattern, updateDefault: request.updateDefault }
-      : { kind: "append", pattern: request.pattern });
+      : request.operation === "append"
+        ? { kind: "append", pattern: request.pattern }
+        : { kind: request.operation });
   const active = owner.baseHoleStructure === "magnet-post-hole";
-  const activate = !active && request.pattern.holes.length > 0;
+  const activate = !active && request.targetIds.some((id) => getMagnetPatternForTarget(layout, id).holes.length > 0);
+  if (!activate && layout === current) return { status: "ready", candidate: original } as const;
   const candidate = makeCandidate(layout, activate);
   if (active || activate) {
     try {
