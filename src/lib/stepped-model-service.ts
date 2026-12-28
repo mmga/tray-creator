@@ -7,9 +7,7 @@ import type {
   SteppedSplitPartResult,
   SteppedWorkerPort,
 } from "@/lib/model-ports";
-import {
-  type SteppedLayoutExtents,
-} from "@/lib/stepped-layout-math";
+import { getSteppedOutputSize, type SteppedLayoutExtents } from "@/lib/stepped-layout-math";
 import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 
@@ -38,20 +36,16 @@ export async function generateSteppedPreview(
   };
 }
 
+function steppedFilenameSize(params: SteppedLayoutParams, effective: SteppedLayoutExtents) {
+  const { width, depth } = getSteppedOutputSize(params, effective);
+  return `${width > 0 ? width : params.trayWidth}x${depth > 0 ? depth : params.trayDepth}_${params.slots.length}slots`;
+}
+
 export function getSteppedSTLFilename(
   params: SteppedLayoutParams,
   effectiveDimensions: SteppedLayoutExtents,
 ): string {
-  const exportWidth =
-    effectiveDimensions.width > 0
-      ? effectiveDimensions.width
-      : params.trayWidth;
-  const exportDepth =
-    effectiveDimensions.depth > 0
-      ? effectiveDimensions.depth
-      : params.trayDepth;
-
-  return `tray_stepped_${exportWidth}x${exportDepth}_${params.slots.length}slots.stl`;
+  return `tray_stepped_${steppedFilenameSize(params, effectiveDimensions)}.stl`;
 }
 
 export async function exportSteppedModelFiles(
@@ -88,14 +82,7 @@ export function getSteppedSplitBaseFilename(
   params: SteppedLayoutParams,
   effectiveDimensions: SteppedLayoutExtents,
 ): string {
-  const exportWidth = effectiveDimensions.width > 0
-    ? effectiveDimensions.width
-    : params.trayWidth;
-  const exportDepth = effectiveDimensions.depth > 0
-    ? effectiveDimensions.depth
-    : params.trayDepth;
-
-  return `tray_stepped_split_${exportWidth}x${exportDepth}_${params.slots.length}slots`;
+  return `tray_stepped_split_${steppedFilenameSize(params, effectiveDimensions)}`;
 }
 
 export async function exportSteppedSplitPartFiles(

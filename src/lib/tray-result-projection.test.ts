@@ -10,7 +10,7 @@ import {
   constructCustomContouredFootprintOutcome,
   projectCustomContouredFootprintInput,
 } from "@/lib/custom-contoured-footprint";
-import type { CustomLayoutParams } from "@/types/custom-tray";
+import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
 import {
   projectCustomTrayResult,
   projectBaseConverterResult,
@@ -190,6 +190,29 @@ describe("Tray Result Projection", () => {
     expect(result.dimensions.height).toBeCloseTo(5.4);
     expect(result.groups.map(g => [g.bottomHeight, g.slotCount])).toEqual([[5.4, 1], [92, 0]]);
     expect(params.groups[0].bottomHeight).toBe(3);
+  });
+
+  it("固定矩形报告底板和伸出上层的实际并集，贴合轮廓不读取休眠尺寸", () => {
+    const base = STEPPED_LAYOUT_DEFAULTS.groups[0];
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular" as const,
+      traySizingMode: "fixed" as const, trayWidth: 180, trayDepth: 110,
+      groups: [base, { ...base, id: "high", bottomHeight: 20 }],
+      slots: [55, 107].map((x, i) => ({
+        id: String(i), groupId: i === 0 ? base.id : "high",
+        x, y: 70, width: 25, height: 25, shape: "circle" as const, rotation: 0,
+      })),
+    };
+    const dimensions = (p: SteppedLayoutParams) => projectSteppedTrayResult(
+      "stepped", p, { width: 87.6, depth: 35.6 }, idleState, { status: "inactive" },
+    ).dimensions;
+    expect(dimensions(params)).toEqual({ width: 180, depth: 110, height: 20 });
+    expect(dimensions({ ...params, footprintStyle: "contoured" })).toEqual({ width: 87.6, depth: 35.6, height: 20 });
+    params.slots[1].x = 177;
+    expect(dimensions(params).width).toBe(194.8);
+    params.slots[1].x = 107;
+    params.slots[0].x = 4;
+    expect(dimensions(params).width).toBe(180);
   });
 
   it("投影统一后的阶梯模式", () => {

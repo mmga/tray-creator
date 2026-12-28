@@ -20,6 +20,19 @@ import {
 } from "@/lib/stepped-model-service";
 
 describe("stepped model service", () => {
+  it("固定矩形的整件和分件文件名使用外形尺寸", () => {
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular" as const,
+      traySizingMode: "fixed" as const, trayWidth: 180, trayDepth: 110,
+      slots: [{ id: "single", groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+        x: 50, y: 60, width: 25, height: 25, shape: "circle" as const, rotation: 0 }],
+    };
+    const content = { width: 35.6, depth: 35.6, minX: 37.2, maxX: 62.8, minY: 47.2, maxY: 72.8 };
+    expect(getSteppedSTLFilename(params, content)).toBe("tray_stepped_180x110_1slots.stl");
+    expect(getSteppedSplitBaseFilename(params, content)).toBe("tray_stepped_split_180x110_1slots");
+    expect(getSteppedSTLFilename({ ...params, traySizingMode: "auto" }, content)).toBe("tray_stepped_35.6x35.6_1slots.stl");
+  });
+
   it("generates stepped previews through the worker port", async () => {
     const geometry = { id: "stepped-geom" } as never;
     const threeGeometry = { id: "three-stepped" };

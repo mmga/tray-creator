@@ -1,5 +1,6 @@
 import { MAX_BUILD_SIZE } from "@/lib/config";
 import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
+import { getSteppedOutputSize } from "@/lib/stepped-layout-math";
 import { calculateCustomTrayFootprint } from "@/lib/custom-layout-math";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
@@ -385,7 +386,7 @@ export function projectSteppedTrayResult(
   const heights = getSteppedColumnHeights(params);
   const height = Math.max(0, ...heights.values());
   const common = projectCommon(
-    { ...effectiveDimensions, height },
+    { ...getSteppedOutputSize(params, effectiveDimensions), height },
     state,
   );
   const slotCounts = new Map<string, number>();
