@@ -16,6 +16,7 @@ import type {
 } from "@/types/storage-stepped";
 import type { ImportNormalizationRecorder } from "@/lib/param-import-report";
 import { recordDefault } from "@/lib/param-import-report";
+import { normalizeSlotIds } from "@/lib/param-legacy-migration";
 
 const EPSILON = 1e-6;
 
@@ -50,12 +51,7 @@ function normalizeSlot(
   if (width <= 0 || width > 200 || height <= 0 || height > 200) {
     throw new Error(`${path}: 槽位尺寸必须在 (0, 200] 范围内`);
   }
-  return normalizeFreeSlotInstanceSnapshot({
-    ...(raw as unknown as FreeSlot),
-    id: typeof raw.id === "string" && raw.id
-      ? raw.id
-      : crypto.randomUUID(),
-  });
+  return normalizeFreeSlotInstanceSnapshot(raw as unknown as FreeSlot);
 }
 
 function normalizeTray(
@@ -81,6 +77,7 @@ function normalizeTray(
   const slots = raw.slots.map((slot, index) =>
     normalizeSlot(slot, `${path}.slots[${index}]`),
   );
+  normalizeSlotIds(slots, raw, recorder, `${path}.slots`);
 
   if (
     raw.baseHoleStructure !== undefined &&

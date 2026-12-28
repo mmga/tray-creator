@@ -860,6 +860,57 @@ it("内部候选保持原始镂空来源，并对旧重复孔 ID 做可重复修
   expect(readLayout()).toEqual(result);
 });
 
+describe("文件和草稿的槽位标识", () => {
+  const pair = [30, 80].map(x => ({
+    id: "old", x, y: 30, width: 32, height: 32, shape: "circle" as const, rotation: 0,
+  }));
+  const pattern = { diameter: 5, depth: 2, holes: [] };
+  const layout = { schemaVersion: 1 as const, defaultPattern: pattern, overridesByTargetId: { old: pattern } };
+
+  it("旧槽位缺少或重复标识时保留全部几何，避开后续槽位与未匹配的独立编排", () => {
+    const { adjustments, recorder } = createImportNormalizationRecorder();
+    const raw = { ...CUSTOM_LAYOUT_DEFAULTS, slots: [...pair, { ...pair[0], id: "legacy-slot-2" }] };
+    const restored = normalizeMagnetHoleCandidate("custom", raw, recorder);
+    expect(new Set(restored.slots.map(slot => slot.id)).size).toBe(3);
+    expect(restored.slots[0].id).toBe("old");
+    expect(restored.slots[2].id).toBe("legacy-slot-2");
+    expect(restored.slots.map(slot => slot.x)).toEqual([30, 80, 30]);
+    expect(normalizeMagnetHoleCandidate("custom", raw)).toEqual(restored);
+    expect(raw.slots[1].id).toBe("old");
+    expect(adjustments).toContainEqual(expect.objectContaining({ path: "slots[].id", count: 1 }));
+
+    const source = { ...raw, slots: [{ ...pair[0], id: "" }],
+      magnetPostHoles: { ...layout, overridesByTargetId: { "legacy-slot-1": pattern } } };
+    const result = normalizeMagnetHoleCandidate("custom", source);
+    expect(result.slots[0].id).not.toBe("legacy-slot-1");
+    expect(result.magnetPostHoles?.overridesByTargetId).toEqual({});
+  });
+
+  it("同一槽位标识关联独立孔位时不能猜测归属，收纳不同阶允许重名", () => {
+    const file = { version: 2, mode: "custom", params: { ...CUSTOM_LAYOUT_DEFAULTS, slots: pair, magnetPostHoles: layout } };
+    expect(() => readDraftParamArtifact(file, "custom")).toThrow("slots[1].id");
+    const storage = createDefaultStorageSteppedParams();
+    storage.trays[0].slots = pair;
+    storage.trays[0].magnetPostHoles = layout;
+    expect(() => normalizeMagnetHoleCandidate("storage-stepped", storage)).toThrow("trays[0].slots[1].id");
+    storage.trays[0].slots = [pair[0]];
+    storage.trays[1].slots = [pair[1]];
+    expect(normalizeMagnetHoleCandidate("storage-stepped", storage).trays[0].slots[0].id).toBe("old");
+  });
+
+  it("旧高度分组与缺失槽位标识可重复迁移，重复分组不能覆盖高度", () => {
+    const slots = pair.map(({ x, y, width, height, shape, rotation }, i) =>
+      ({ x, y, width, height, shape, rotation, bottomHeight: 10 + i * 10 }));
+    const old = { version: 1, mode: "stepped", params: { ...STEPPED_LAYOUT_DEFAULTS, groups: [], slots } };
+    const restored = readDraftParamArtifact(old, "stepped");
+    expect(new Set(restored.slots.map(slot => slot.id)).size).toBe(2);
+    expect(new Set(restored.slots.map(slot => slot.groupId)).size).toBe(2);
+    expect(readDraftParamArtifact(old, "stepped")).toEqual(restored);
+    restored.groups[1].id = restored.groups[0].id;
+    expect(() => normalizeMagnetHoleCandidate("stepped", restored)).toThrow("groups[1].id");
+  });
+});
+
 it("导入网格不恢复越界的零孔覆盖，扩回原尺寸时新增槽位继承默认孔", () => {
   const pattern = { diameter: 5, depth: 2, holes: [{ id: "center", offsetX: 0, offsetY: 0 }] };
   const empty = { ...pattern, holes: [] };

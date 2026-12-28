@@ -803,7 +803,7 @@ describe("param-io", () => {
     expect(parsed.groups[0].groupSmoothingRadius).toBe(150);
     expect(parsed.groups[0].groupDisconnectDistance).toBe(0);
     expect(parsed.slots[0]).toMatchObject({
-      id: "test-uuid",
+      id: "legacy-slot-1",
       shape: "ellipse",
       height: 25,
       rotation: 270,

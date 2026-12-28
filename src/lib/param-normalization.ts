@@ -24,6 +24,7 @@ import {
   migrateCustomLegacyShape,
   migrateGridLegacyShape,
   migrateSteppedLegacyShape,
+  normalizeSlotIds,
 } from "@/lib/param-legacy-migration";
 import {
   STEPPED_LAYOUT_DEFAULTS,
@@ -1126,9 +1127,6 @@ function normalizeSteppedSlotInstances(
     if (height <= 0 || height > 200) {
       throw new Error(`slots[${index}].height: 超出合理范围 (0, 200]`);
     }
-    if (typeof slot.id !== "string" || !slot.id) {
-      slot.id = crypto.randomUUID();
-    }
     Object.assign(
       slot,
       normalizeFreeSlotInstanceSnapshot(slot as unknown as FreeSlot),
@@ -1148,6 +1146,7 @@ function normalizeSteppedSlotInstances(
       normalizedSnapshotCount += 1;
     }
   }
+  normalizeSlotIds(params.slots, params, recorder);
   if (normalizedSnapshotCount > 0) {
     recordMigration(recorder, {
       path: "slots[]",

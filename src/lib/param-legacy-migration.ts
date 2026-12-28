@@ -170,24 +170,45 @@ export function migrateCustomLegacyShape(
     });
   }
 
-  const slots = obj.slots as Record<string, unknown>[];
-  let generatedIdCount = 0;
-  for (const slot of slots) {
-    if (typeof slot.id !== "string" || !slot.id) {
-      slot.id = crypto.randomUUID();
-      generatedIdCount += 1;
+  normalizeSlotIds(params.slots, params, recorder);
+}
+
+export function normalizeSlotIds(
+  slots: { id: string }[],
+  owner: Pick<CustomLayoutParams, "magnetPostHoles" | "bottomHollowing">,
+  recorder?: ImportNormalizationRecorder,
+  path = "slots",
+) {
+  const hollow = owner.bottomHollowing;
+  const referenced = new Set([
+    ...Object.keys(owner.magnetPostHoles?.overridesByTargetId ?? {}),
+    ...Object.keys(hollow?.magnetPostHoles?.overridesByTargetId ?? {}),
+    ...Object.keys(hollow?.magnetsBySlotId ?? {}),
+  ]);
+  // 补号不能挤占后续槽位或接收已失去目标的旧孔位。
+  const reserved = new Set(slots.map(slot => slot.id));
+  const seen = new Set<string>();
+  let count = 0;
+  let suffix = 1;
+  for (const [index, slot] of slots.entries()) {
+    if (typeof slot.id === "string" && slot.id.trim()) {
+      if (!seen.has(slot.id)) {
+        seen.add(slot.id);
+        continue;
+      }
+      if (referenced.has(slot.id)) {
+        throw new Error(`${path}[${index}].id: 槽位标识重复，无法确定独立孔位的归属`);
+      }
     }
+    while (reserved.has(`legacy-slot-${suffix}`) || referenced.has(`legacy-slot-${suffix}`)) suffix += 1;
+    slot.id = `legacy-slot-${suffix++}`;
+    count += 1;
   }
-  if (generatedIdCount > 0) {
-    recordDefault(recorder, {
-      path: "slots[].id",
-      label: "Slot Instance 标识",
-      normalizedValue: `已生成 ${generatedIdCount} 个标识`,
-      reason: "旧 Slot Instance 未记录稳定标识",
-      technical: true,
-      count: generatedIdCount,
-    });
-  }
+  if (count) recordMigration(recorder, {
+    path: path + "[].id", label: "槽位标识", previousValue: "缺失或重复",
+    normalizedValue: `已补齐 ${count} 个独立标识`, count,
+    reason: "避免移动、删除或编辑孔位时同时修改多个槽位",
+  });
 }
 
 export function normalizeSteppedGroups(
@@ -198,14 +219,18 @@ export function normalizeSteppedGroups(
   const rawSmoothingRadius = getRawSteppedSmoothingRadius(obj);
   const rawDisconnectDistance = getRawSteppedDisconnectDistance(obj);
   const groups = obj.groups as Record<string, unknown>[];
+  const reserved = new Set([...groups.map(group => group?.id), ...params.slots.map(slot => slot.groupId)]);
+  const seen = new Set<string>();
+  let suffix = 1;
 
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
     if (!group || typeof group !== "object") {
       throw new Error(`groups[${index}]: 无效的分组数据`);
     }
-    if (typeof group.id !== "string" || !group.id) {
-      group.id = crypto.randomUUID();
+    if (typeof group.id !== "string" || !group.id.trim()) {
+      while (reserved.has(`legacy-group-${suffix}`)) suffix += 1;
+      group.id = `legacy-group-${suffix++}`;
       recordDefault(recorder, {
         path: `groups[${index}].id`,
         label: `第 ${index + 1} 个分组标识`,
@@ -214,6 +239,9 @@ export function normalizeSteppedGroups(
         technical: true,
       });
     }
+    const id = group.id as string;
+    if (seen.has(id)) throw new Error(`groups[${index}].id: 分组标识重复，无法确定槽位所属高度`);
+    seen.add(id);
     if (typeof group.name !== "string") {
       group.name = `组 ${index + 1}`;
       recordDefault(recorder, {
@@ -344,7 +372,7 @@ export function migrateSteppedLegacyShape(
       if (!group) {
         const colorIndex = heightGroupMap.size % GROUP_COLORS.length;
         group = {
-          id: crypto.randomUUID(),
+          id: `legacy-group-${heightGroupMap.size + 1}`,
           name: `组 ${heightGroupMap.size + 1}`,
           color: GROUP_COLORS[colorIndex],
           bottomHeight,
@@ -363,7 +391,7 @@ export function migrateSteppedLegacyShape(
     );
     if (sortedGroups.length === 0) {
       sortedGroups.push({
-        id: crypto.randomUUID(),
+        id: "legacy-group-1",
         name: "组 1",
         color: GROUP_COLORS[0],
         bottomHeight: 10,
