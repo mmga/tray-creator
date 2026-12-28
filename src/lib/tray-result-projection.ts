@@ -1,4 +1,5 @@
 import { MAX_BUILD_SIZE } from "@/lib/config";
+import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { calculateCustomTrayFootprint } from "@/lib/custom-layout-math";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
@@ -381,12 +382,8 @@ export function projectSteppedTrayResult(
   state: ResultState,
   contouredState: ContouredFootprintState<ConstructedSteppedContouredFootprints>,
 ): SteppedTrayResultProjection {
-  const height =
-    params.groups.length > 0
-      ? Math.max(
-          ...params.groups.map((group) => Math.max(group.bottomHeight, 3)),
-        )
-      : 0;
+  const heights = getSteppedColumnHeights(params);
+  const height = Math.max(0, ...heights.values());
   const common = projectCommon(
     { ...effectiveDimensions, height },
     state,
@@ -412,7 +409,7 @@ export function projectSteppedTrayResult(
       id: group.id,
       name: group.name,
       color: group.color,
-      bottomHeight: finiteOrZero(group.bottomHeight),
+      bottomHeight: finiteOrZero(heights.get(group.id) ?? group.bottomHeight),
       slotCount: slotCounts.get(group.id) ?? 0,
     })),
   };

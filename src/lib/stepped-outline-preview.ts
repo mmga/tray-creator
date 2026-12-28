@@ -64,7 +64,7 @@ export function buildSteppedOutlinePreview(
         key: `${group.id}-${body.slotIds.join("-") || bodyIndex}`,
         groupId: group.id,
         color: group.color,
-        bottomHeight: group.bottomHeight,
+        bottomHeight: constructedGroup.columnHeight,
         points: body.outerOutline.map((point) => ({ ...point })),
       });
     });
@@ -89,10 +89,7 @@ function buildRectangularSteppedOutlinePreview(
     return null;
   }
 
-  const groupMetaById = new Map(params.groups.map((group) => [
-    group.id,
-    { color: group.color, bottomHeight: group.bottomHeight },
-  ]));
+  const groupMetaById = new Map(params.groups.map(group => [group.id, group]));
 
   const lowestLayer = plan.layers[0];
   const lowestGroup = plan.groups.find(
@@ -120,7 +117,7 @@ function buildRectangularSteppedOutlinePreview(
         key: `rect-group-${groupFeature.groupId}-${index}`,
         groupId: groupFeature.groupId,
         color: meta?.color ?? "#8b7355",
-        bottomHeight: meta?.bottomHeight ?? groupFeature.columnHeight,
+        bottomHeight: groupFeature.columnHeight,
         points,
       });
     }

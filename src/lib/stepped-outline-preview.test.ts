@@ -59,6 +59,18 @@ function createParams(): SteppedLayoutParams {
 }
 
 describe("stepped outline preview", () => {
+  it.each(["rectangular", "contoured"] as const)("%s 按实际槽底补高显示分层", footprintStyle => {
+    const params = createParams();
+    params.footprintStyle = footprintStyle;
+    params.baseHoleStructure = "magnetic-base-hole";
+    params.smallBaseHoleSize = "20";
+    params.groups.forEach(group => { group.bottomHeight = 3; });
+    params.slots[1] = { ...params.slots[1], width: 32, height: 32, x: 40 };
+    const result = buildSteppedOutlinePreview(params);
+    expect(result?.find(group => group.groupId === "low")?.bottomHeight).toBeCloseTo(5.2);
+    expect(result?.find(group => group.groupId === "high")?.bottomHeight).toBeCloseTo(5.4);
+  });
+
   it("returns null when slots or groups are missing", () => {
     expect(
       buildSteppedOutlinePreview({

@@ -77,6 +77,20 @@ export function getSteppedGroupMinBottomHeight(
   );
 }
 
+export function getSteppedColumnHeights(params: SteppedLayoutParams) {
+  const active = new Set(params.slots.map(slot => slot.groupId));
+  const heights = new Map<string, number>();
+  const hasBaseHoles = resolveSteppedBaseHoleStructure(params) !== "none";
+  for (const group of params.groups) {
+    if (!active.has(group.id)) continue;
+    const minimum = hasBaseHoles
+      ? getSteppedGroupMinBottomHeight(params, group.id)
+      : STEPPED_LIMITS.bottomHeight.min;
+    heights.set(group.id, Math.max(group.bottomHeight, minimum));
+  }
+  return heights;
+}
+
 export function resolveSteppedBaseHoleStructure(
   params: SteppedLayoutParams,
 ): BaseHoleStructure {

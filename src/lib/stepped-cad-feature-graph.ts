@@ -14,7 +14,7 @@ import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contou
 import { getConnectivityRadius } from "@/lib/stepped-connectivity";
 import type { ContouredFootprintBounds } from "@/lib/contoured-footprint";
 import {
-  getSteppedGroupMinBottomHeight,
+  getSteppedColumnHeights,
   resolveMagnetPostHoleDepth,
   resolveMagnetPostHoleDiameter,
   resolveSteppedBaseHoleStructure,
@@ -238,21 +238,16 @@ function buildNormalizedSlotData(
     ? (effective.minY + effective.maxY) / 2
     : trayDepth / 2;
 
+  const heights = getSteppedColumnHeights(params);
   const slots = params.slots.map((slot) => {
-    const group = params.groups.find((candidate) => candidate.id === slot.groupId);
     const normalizedX = slot.x - sourceCenterX + trayWidth / 2;
     const normalizedY = slot.y - sourceCenterY + trayDepth / 2;
     const cx = normalizedX - trayWidth / 2;
     const cy = normalizedY - trayDepth / 2;
     const profile = getFreeSlotProfileGeometry(slot);
-    const columnHeight = Math.max(
-      group?.bottomHeight ?? 10,
-      group ? getSteppedGroupMinBottomHeight(params, group.id) : 3,
-      3,
-    );
+    const columnHeight = heights.get(slot.groupId) ?? 10;
     return {
       slot,
-      group,
       groupId: slot.groupId,
       cx,
       cy,
@@ -445,11 +440,7 @@ function constructSteppedCadFootprintPlan(
         return null;
       }
 
-      const columnHeight = Math.max(
-        group.bottomHeight,
-        getSteppedGroupMinBottomHeight(params, group.id),
-        3,
-      );
+      const columnHeight = ownSlots[0].columnHeight;
       let footprint: Geom2 | null = null;
       if (footprintStyle === "rectangular") {
         footprint = buildRectangularGroupFootprint(

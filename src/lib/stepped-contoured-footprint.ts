@@ -8,7 +8,7 @@ import {
   type ContouredFootprintDiagnostic,
   type ContouredFootprintSlot,
 } from "@/lib/contoured-footprint";
-import { getSteppedGroupMinBottomHeight } from "@/lib/stepped-base-hole";
+import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { getEffectiveGroupStructureParams } from "@/lib/stepped-group-params";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
@@ -73,26 +73,8 @@ function unionBounds(
 export function projectSteppedContouredFootprintInput(
   params: SteppedLayoutParams,
 ): SteppedContouredFootprintInput {
-  const columnHeightByGroupId = new Map(
-    params.groups.map((group) => [
-      group.id,
-      Math.max(
-        group.bottomHeight,
-        getSteppedGroupMinBottomHeight(params, group.id),
-        3,
-      ),
-    ]),
-  );
-  const slotsByGroupId = new Map<string, SteppedSlot[]>();
-  for (const slot of params.slots) {
-    const slots = slotsByGroupId.get(slot.groupId);
-    if (slots) slots.push(slot);
-    else slotsByGroupId.set(slot.groupId, [slot]);
-  }
-
-  const requestGroups = params.groups.filter(
-    (group) => (slotsByGroupId.get(group.id)?.length ?? 0) > 0,
-  );
+  const columnHeightByGroupId = getSteppedColumnHeights(params);
+  const requestGroups = params.groups.filter(group => columnHeightByGroupId.has(group.id));
   const boundarySpacing = params.boundarySpacingIndependent
     ? (params.boundarySpacing ?? params.spacing)
     : params.spacing;

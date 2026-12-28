@@ -8,6 +8,7 @@
  * - 策略配置（魔数） → stepped-optimize-config.ts
  */
 import { MAX_BUILD_SIZE } from "@/lib/config";
+import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
@@ -91,7 +92,7 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
   ];
   const candidates = new Map<string, CompactCandidate>();
   const slotAreas = new Map<string, number>();
-  const heights = new Map(params.groups.map(group => [group.id, group.bottomHeight]));
+  const heights = getSteppedColumnHeights(params);
 
   function consider(slots: SteppedSlot[], width: number, separateLevels = false) {
     const packed = packSlotsIntoShelves(slots, params.spacing, width, heights, separateLevels);

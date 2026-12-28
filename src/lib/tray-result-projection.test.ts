@@ -177,6 +177,21 @@ describe("Tray Result Projection", () => {
     });
   });
 
+  it("阶梯高度仅计入有槽的组并包含磁吸腔需要的底壁", () => {
+    const group = STEPPED_LAYOUT_DEFAULTS.groups[0];
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS,
+      baseHoleStructure: "magnetic-base-hole" as const,
+      smallBaseHoleSize: "25" as const,
+      groups: [{ ...group, bottomHeight: 3 }, { ...group, id: "empty", bottomHeight: 92 }],
+      slots: [{ id: "a", x: 50, y: 50, width: 25, height: 25, shape: "circle" as const, rotation: 0, groupId: group.id }],
+    };
+    const result = projectSteppedTrayResult("stepped", params, { width: 35.6, depth: 35.6 }, idleState, { status: "inactive" });
+    expect(result.dimensions.height).toBeCloseTo(5.4);
+    expect(result.groups.map(g => [g.bottomHeight, g.slotCount])).toEqual([[5.4, 1], [92, 0]]);
+    expect(params.groups[0].bottomHeight).toBe(3);
+  });
+
   it("投影统一后的阶梯模式", () => {
     const stepped = projectSteppedTrayResult(
       "stepped",
@@ -186,6 +201,7 @@ describe("Tray Result Projection", () => {
       { status: "inactive" },
     );
     expect(stepped).toMatchObject({ mode: "stepped", groupCount: 1 });
+    expect(stepped.dimensions.height).toBe(0);
   });
 
   it("不会把非有限尺寸或重量暴露给展示层", () => {
