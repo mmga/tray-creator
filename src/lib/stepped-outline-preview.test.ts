@@ -148,6 +148,26 @@ describe("stepped outline preview", () => {
     expect(rotatedDepth).toBeCloseTo(70.8, 0);
   });
 
+  it.each(["auto", "fixed"] as const)("矩形阶梯 %s 在画布槽位坐标上显示每层的轮廓", traySizingMode => {
+    const base = createParams();
+    const params: SteppedLayoutParams = {
+      ...base, footprintStyle: "rectangular", traySizingMode, trayWidth: 264, trayDepth: 170,
+      slots: [
+        { ...base.slots[0], x: 48.2, y: 57.4 },
+        { ...base.slots[1], x: 150.6, y: 108.8 },
+      ],
+    };
+    const [low, high] = buildSteppedOutlinePreview(params)!;
+    const center = (points: typeof high.points, axis: "x" | "y") => {
+      const values = points.map(point => point[axis]);
+      return (Math.min(...values) + Math.max(...values)) / 2;
+    };
+    expect(center(high.points, "x")).toBeCloseTo(150.6);
+    expect(center(high.points, "y")).toBeCloseTo(108.8);
+    expect(center(low.points, "x")).toBeCloseTo(traySizingMode === "fixed" ? 132 : 99.4);
+    expect(center(low.points, "y")).toBeCloseTo(traySizingMode === "fixed" ? 85 : 83.1);
+  });
+
   it("Rectangular Stepped Footprint 为每个分组派生矩形高度带 outline", () => {
     const params: SteppedLayoutParams = {
       ...createParams(),

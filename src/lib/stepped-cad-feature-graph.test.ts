@@ -78,6 +78,8 @@ describe("stepped cad feature graph", () => {
     const graph = buildSteppedCadFeatureGraph(params);
 
     expect(plan).toEqual({
+      sourceCenterX: 110,
+      sourceCenterY: 120,
       trayWidth: graph.trayWidth,
       trayDepth: graph.trayDepth,
       maxHeight: graph.maxHeight,

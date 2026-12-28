@@ -184,12 +184,7 @@ export interface SteppedCadMagnetPostHoleFeature {
   depth: number;
 }
 
-export interface SteppedCadFeatureGraph {
-  trayWidth: number;
-  trayDepth: number;
-  maxHeight: number;
-  groups: SteppedCadGroupFeature[];
-  layers: SteppedCadLayerFeature[];
+export interface SteppedCadFeatureGraph extends SteppedCadFootprintPlan {
   slotHoles: SteppedCadSlotHoleFeature[];
   baseHoles: SteppedCadBaseHoleFeature[];
   magnetPostHoles: SteppedCadMagnetPostHoleFeature[];
@@ -197,6 +192,9 @@ export interface SteppedCadFeatureGraph {
 }
 
 export interface SteppedCadFootprintPlan {
+  /** 模型原点对应的画布坐标，自动外接时不一定在画布中心。 */
+  sourceCenterX: number;
+  sourceCenterY: number;
   trayWidth: number;
   trayDepth: number;
   maxHeight: number;
@@ -406,6 +404,8 @@ function constructSteppedCadFootprintPlan(
     return {
       trayWidth,
       trayDepth,
+      sourceCenterX,
+      sourceCenterY,
       maxHeight: 0,
       groups: [],
       layers: [],
@@ -521,6 +521,8 @@ function constructSteppedCadFootprintPlan(
   return {
     trayWidth,
     trayDepth,
+    sourceCenterX,
+    sourceCenterY,
     maxHeight,
     groups,
     layers,
@@ -541,6 +543,8 @@ export function buildSteppedCadFootprintPlan(
   return {
     trayWidth: plan.trayWidth,
     trayDepth: plan.trayDepth,
+    sourceCenterX: plan.sourceCenterX,
+    sourceCenterY: plan.sourceCenterY,
     maxHeight: plan.maxHeight,
     groups: plan.groups,
     layers: plan.layers,

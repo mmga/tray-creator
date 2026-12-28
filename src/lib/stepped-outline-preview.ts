@@ -3,13 +3,16 @@ import type {
   SteppedLayoutParams,
 } from "@/types/custom-tray";
 import { geometries } from "@jscad/modeling";
-import { buildSteppedCadFootprintPlan } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFootprintPlan, type SteppedCadFootprintPlan } from "@/lib/stepped-cad-feature-graph";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 
 const { geom2 } = geometries;
 
-function getLargestOutlinePoints(footprint: Parameters<typeof geom2.toOutlines>[0]) {
+function getLargestOutlinePoints(
+  footprint: Parameters<typeof geom2.toOutlines>[0],
+  { sourceCenterX, sourceCenterY }: SteppedCadFootprintPlan,
+) {
   const outlines = geom2.toOutlines(footprint);
   let largest: [number, number][] | null = null;
   let largestArea = 0;
@@ -27,7 +30,7 @@ function getLargestOutlinePoints(footprint: Parameters<typeof geom2.toOutlines>[
     }
   }
 
-  return largest?.map(([x, y]) => ({ x, y })) ?? null;
+  return largest?.map(([x, y]) => ({ x: x + sourceCenterX, y: y + sourceCenterY })) ?? null;
 }
 
 export function buildSteppedOutlinePreview(
@@ -95,7 +98,7 @@ function buildRectangularSteppedOutlinePreview(
   const lowestGroup = plan.groups.find(
     (group) => Math.abs(group.columnHeight - lowestLayer.toHeight) <= 1e-6,
   ) ?? plan.groups[0];
-  const lowestPoints = getLargestOutlinePoints(lowestLayer.footprint);
+  const lowestPoints = getLargestOutlinePoints(lowestLayer.footprint, plan);
   const lowestMeta = groupMetaById.get(lowestGroup.groupId);
   const previews: GroupOutlinePreview[] = lowestPoints && lowestPoints.length >= 3
     ? [{
@@ -110,7 +113,7 @@ function buildRectangularSteppedOutlinePreview(
   plan.groups
     .filter((groupFeature) => groupFeature.columnHeight > lowestLayer.toHeight + 1e-6)
     .forEach((groupFeature, index) => {
-    const points = getLargestOutlinePoints(groupFeature.footprint);
+    const points = getLargestOutlinePoints(groupFeature.footprint, plan);
     const meta = groupMetaById.get(groupFeature.groupId);
     if (points && points.length >= 3) {
       previews.push({
