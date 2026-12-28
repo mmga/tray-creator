@@ -223,24 +223,15 @@ export default function ParameterPanel({
   const handleStructureModeChange = (
     mode: "full" | "half-circle" | "base-plate-only",
   ) => {
+    if (mode === structureMode) return;
     if (mode === "full") {
-      updateParam("halfCircleSlots", false);
-      updateParam("basePlateOnly", false);
-      return;
+      updateParam(params.basePlateOnly ? "basePlateOnly" : "halfCircleSlots", false);
+    } else if (mode === "half-circle") {
+      if (canUseHalfCircleSlots) updateParam("halfCircleSlots", true);
+    } else {
+      updateParam("basePlateOnly", true);
     }
-
-    if (mode === "half-circle") {
-      if (!canUseHalfCircleSlots) {
-        return;
-      }
-      updateParam("halfCircleSlots", true);
-      return;
-    }
-
-    updateParam("basePlateOnly", true);
   };
-
-
 
   return (
     <PanelShell

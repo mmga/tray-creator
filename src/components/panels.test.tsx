@@ -727,7 +727,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(updateParam).toHaveBeenNthCalledWith(3, "spacing", 6);
   });
 
-  it("routes mutually exclusive grid structure modes from advanced settings", () => {
+  it("网格结构互斥切换只发一次编辑，重复点选不写入历史", () => {
     const updateParam = vi.fn();
     const { rerender } = render(
       <ParameterPanel
@@ -742,6 +742,8 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "完整圆槽" }));
+    expect(updateParam).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "半圆槽" }));
 
     expect(updateParam).toHaveBeenCalledWith("halfCircleSlots", true);
@@ -799,14 +801,16 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       />,
     );
 
+    updateParam.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "完整圆槽" }));
+    expect(updateParam).toHaveBeenCalledExactlyOnceWith("halfCircleSlots", false);
 
-    expect(updateParam).toHaveBeenNthCalledWith(
-      updateParam.mock.calls.length - 1,
-      "halfCircleSlots",
-      false,
-    );
-    expect(updateParam).toHaveBeenLastCalledWith("basePlateOnly", false);
+    rerender(<ParameterPanel params={{ ...DEFAULT_TRAY_PARAMS, basePlateOnly: true }}
+      updateParam={updateParam} isGenerating={false} volume={0} />);
+    updateParam.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "仅内嵌孔底板" }));
+    fireEvent.click(screen.getByRole("button", { name: "完整圆槽" }));
+    expect(updateParam).toHaveBeenCalledExactlyOnceWith("basePlateOnly", false);
   });
 });
 
