@@ -96,14 +96,23 @@ export default function MagnetPostHoleEditor({
   const selection = { targetIds, operation, updateDefault: operation === "replace" && updateDefault, confirmActivation };
   const assessment = valid && preview && (!mixed || patternExplicit)
     ? preview({ ...selection, confirmActivation: false, pattern: draft }) : null;
+  const changed = draft !== savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
+  function changePreview(id: string) {
+    setPreviewId(id);
+    setConfirmActivation(false);
+    // 编辑后切换的是参考轮廓，不应重置当前样式和局部撤销。
+    if (changed || patternExplicit) return;
+    const next = targets.find(target => target.id === id);
+    if (next) {
+      setDraft(next.pattern);
+      setSavedDraft(next.pattern);
+      setUndoStack([]);
+    }
+  }
   function changeTargetIds(ids: readonly string[]) {
     setTargetIds(ids);
-    if (!ids.includes(previewId)) {
-      const next = targets.find(({ id }) => id === ids[0]);
-      setPreviewId(next?.id ?? "");
-      if (next && !patternExplicit) { setDraft(next.pattern); setSavedDraft(next.pattern); setUndoStack([]); }
-    }
-    setConfirmActivation(false);
+    if (!ids.includes(previewId)) changePreview(ids[0] ?? "");
+    else setConfirmActivation(false);
   }
   const activeHole = draft.holes.find(({ id }) => id === activeHoleId) ?? draft.holes[0];
   const activeHoleIndex = activeHole ? draft.holes.indexOf(activeHole) + 1 : 0;
@@ -121,9 +130,7 @@ export default function MagnetPostHoleEditor({
     setPanel(current => current === next ? null : next);
   }
 
-  function usePreviewPattern() {
-    if (!activeTarget) return;
-    setDraft(activeTarget.pattern);
+  function confirmTemplate() {
     setPatternExplicit(true);
     setConfirmActivation(false);
   }
@@ -152,8 +159,8 @@ export default function MagnetPostHoleEditor({
   }
 
   function requestClose() {
-    if (JSON.stringify(draft) === JSON.stringify(savedDraft)) onClose();
-    else setConfirmClose(true);
+    if (changed) setConfirmClose(true);
+    else onClose();
   }
 
   function updateHole(id: string, changes: Partial<MagnetHoleDefinition>, rememberEdit = true) {
@@ -243,7 +250,11 @@ export default function MagnetPostHoleEditor({
       writeMagnetHolePatternLibrary(window.localStorage, library, next);
       setLibrary(readMagnetHolePatternLibrary(window.localStorage));
       setSelectedId(operation === "remove" ? "" : id);
-      if (operation !== "remove") { setSavedDraft(draft); setConfirmClose(false); }
+      if (operation !== "remove") {
+        setSavedDraft(draft);
+        setPatternExplicit(true);
+        setConfirmClose(false);
+      }
       setMessage(operation === "remove" ? "已从样式库删除" : "已保存样式");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "写入样式库失败");
@@ -343,13 +354,7 @@ export default function MagnetPostHoleEditor({
               </div>
               {chooseTargets && selectedTargets.length > 1 && <label className="flex flex-wrap items-center gap-2 text-sm">预览槽位
                 <select className="min-h-9 max-w-full rounded-md border bg-background px-2" value={previewId}
-                  onChange={(event) => {
-                    const id = event.target.value;
-                    setPreviewId(id);
-                    const next = selectedTargets.find(target => target.id === id);
-                    if (next && !patternExplicit) { setDraft(next.pattern); setSavedDraft(next.pattern); setUndoStack([]); }
-                    setConfirmActivation(false);
-                  }}>
+                  onChange={(event) => changePreview(event.target.value)}>
                   {selectedTargets.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>}
@@ -442,8 +447,10 @@ export default function MagnetPostHoleEditor({
           </fieldset>}
           {missingTarget && <p role="status" className="text-sm text-[#edc995]">请选择至少一个应用目标。</p>}
           {needsTemplate && <div className="flex flex-wrap items-center gap-2 text-sm text-[#edc995]">
-            <p role="status">所选槽位的孔位不同。请选择样式，或使用当前预览孔位。</p>
-            <Button variant="outline" size="sm" onClick={usePreviewPattern}>以预览槽位为样式</Button>
+            <p role="status">所选槽位的孔位不同。请选择样式，或确认当前孔位。</p>
+            <Button variant="outline" size="sm" onClick={confirmTemplate}>
+              {changed ? "以当前编辑稿为样式" : "以预览槽位为样式"}
+            </Button>
           </div>}
           {assessment?.status === "confirm" && <label className="flex items-start gap-2 rounded-md bg-[#35291a] p-2 text-sm text-[#efd7aa]">
             <input type="checkbox" className="mt-0.5 accent-[#b8963a]" checked={confirmActivation}

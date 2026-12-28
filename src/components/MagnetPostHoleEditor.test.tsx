@@ -49,6 +49,37 @@ it("混合孔位要求指定样式，激活整盘前要求显式确认", () => {
   expect(apply).toHaveBeenCalledWith(pattern, expect.objectContaining({ targetIds: ["a", "b"], confirmActivation: true }));
 });
 
+it("切换预览、清空重选和混合确认都保留手动编辑，撤销只改编辑稿", () => {
+  const reference = { shape: "circle" as const, width: 40, height: 40 };
+  const pattern = { diameter: 5, depth: 2, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] };
+  const apply = vi.fn();
+  render(<MagnetPostHoleEditor apply={apply} onClose={vi.fn()} targets={[
+    { id: "a", label: "槽位 1", reference, pattern },
+    { id: "b", label: "槽位 2", reference, pattern: { ...pattern, holes: [] } },
+  ]} />);
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const preview = screen.getByRole("combobox", { name: /预览槽位/ });
+  fireEvent.change(preview, { target: { value: "b" } });
+  expect(screen.queryByLabelText("孔 1 X")).toBeNull();
+  fireEvent.change(preview, { target: { value: "a" } });
+  const input = screen.getByLabelText("孔 1 X");
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "4.25" } });
+  fireEvent.blur(input);
+  fireEvent.change(preview, { target: { value: "b" } });
+  expect(screen.getByLabelText("孔 1 X")).toHaveValue(4.25);
+  click("更改目标");
+  click("清除选择");
+  click("全选");
+  expect(screen.getByRole("button", { name: "应用到 2 个槽位" })).toBeDisabled();
+  click("以当前编辑稿为样式");
+  expect(screen.getByLabelText("孔 1 X")).toHaveValue(4.25);
+  expect(screen.getByRole("button", { name: "应用到 2 个槽位" })).toBeEnabled();
+  click("撤销孔位编辑");
+  expect(screen.getByLabelText("孔 1 X")).toHaveValue(0);
+  expect(apply).not.toHaveBeenCalled();
+});
+
 it("关闭未保存编辑稿需要确认，局部撤销不触发模型应用", () => {
   const close = vi.fn();
   const apply = vi.fn();
