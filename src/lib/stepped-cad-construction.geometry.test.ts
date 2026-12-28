@@ -263,6 +263,33 @@ describe("CAD Stepped Construction geometry", () => {
     expect(plan(13.601).violations.map(({ slotIds }) => slotIds)).toEqual([["slot-high"]]);
   });
 
+  it.each([
+    { rise: 2, groove: 0, locators: false, blocked: true },
+    { rise: 5.399, groove: 0, locators: false, blocked: true },
+    { rise: 5.4, groove: 0, locators: false, blocked: false },
+    { rise: 3.4, groove: 2, locators: false, blocked: false },
+    { rise: 5.4, groove: 2, locators: true, blocked: true },
+    { rise: 7.2, groove: 2, locators: true, blocked: false },
+  ])("阶梯分件按实际高度差 $rise、榫深 $groove 和定位孔 $locators 保护封闭磁吸腔", ({
+    rise, groove, locators, blocked,
+  }) => {
+    const base = createParams();
+    const params: SteppedLayoutParams = {
+      ...base, footprintStyle: "rectangular", baseHoleStructure: "magnetic-base-hole",
+      smallBaseHoleSize: "25", splitGrooveDepth: groove, enableSplitRecess: false,
+      enableSplitLocators: locators,
+      groups: [base.groups[0], { ...base.groups[1], bottomHeight: 10 + rise }],
+    };
+    const hole = buildSteppedCadFeatureGraph(params).baseHoles[1];
+    expectPartHasBaseHoleCavity(createSteppedCadTrayModel(params), hole);
+    if (blocked) {
+      expect(() => createSteppedCadSplitParts(params)).toThrow(/高层.*磁吸孔/);
+    } else {
+      const parts = createSteppedCadSplitParts(params);
+      expectPartHasBaseHoleCavity(parts[1].geometry, hole);
+    }
+  });
+
   it("builds one split part per isolated split unit", () => {
     const parts = createSteppedCadSplitParts(createParams());
     expect(parts).toHaveLength(2);

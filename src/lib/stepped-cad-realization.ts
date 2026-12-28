@@ -8,6 +8,9 @@ import {
 } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
+import { BASE_HOLE_CONFIG } from "@/lib/config";
+import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
+import { steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
 import {
   createMagnetPostHoleSolid,
   subtractBaseHoles,
@@ -476,7 +479,7 @@ function getLocatorFeatureDepth(requestedDepth: number, availableDepth: number) 
   );
 }
 
-function buildLocatorBands(radius: number, depth: number) {
+function buildLocatorBands(radius: number, depth: number, fromHeight: number) {
   const taperDepth = Math.min(depth, radius * 0.4);
   const straightDepth = Math.max(depth - taperDepth, 0);
   const tipRadius = Math.max(1, radius - taperDepth);
@@ -506,7 +509,11 @@ function buildLocatorBands(radius: number, depth: number) {
     });
   }
 
-  return bands;
+  return bands.map((band) => ({
+    from: fromHeight + Math.max(0, band.from - FEATURE_EPSILON),
+    to: fromHeight + band.to + FEATURE_EPSILON,
+    radius: band.radius,
+  }));
 }
 
 function buildLocatorBandSolids(
@@ -515,12 +522,12 @@ function buildLocatorBandSolids(
   depth: number,
   clearance = 0,
 ) {
-  return buildLocatorBands(point.radius + clearance, depth)
+  return buildLocatorBands(point.radius + clearance, depth, fromHeight)
     .map((band) =>
       buildSolidFromFootprint(
         buildLocatorFootprint({ ...point, radius: band.radius }),
-        fromHeight + Math.max(0, band.from - FEATURE_EPSILON),
-        fromHeight + band.to + FEATURE_EPSILON,
+        band.from,
+        band.to,
       )
     )
     .map((item) => (item ? orientPositiveVolume(item) : null))
@@ -747,6 +754,42 @@ function realizeCadEntity(plan: CadEntityRealizationPlan): Geom3 | null {
   return finished;
 }
 
+function requireSplitMagneticSupport(
+  label: string,
+  holes: readonly SteppedCadBaseHoleFeature[],
+  layers: readonly SteppedCadLayerProfilePlan[],
+  cuts: readonly CadSolidRecipe[],
+) {
+  if (!holes.length) return;
+  // 合并分组可能在相同高度叠放多个轮廓，按实际高度带求并集，包含榫头和装配槽。
+  const heights = [...new Set(layers.flatMap((layer) => [layer.fromHeight, layer.toHeight]))].sort((a, b) => a - b);
+  const material = steppedLayerMaterial(heights.slice(1).flatMap((toHeight, i) => {
+    const fromHeight = heights[i];
+    const shapes = layers.filter((layer) => layer.fromHeight <= fromHeight && layer.toHeight >= toHeight)
+      .map((layer) => layer.footprint);
+    if (!shapes.length) return [];
+    return [{ fromHeight, toHeight, footprint: shapes.length === 1 ? shapes[0] : union(...shapes) }];
+  }));
+  const sockets = cuts.flatMap((cut) => cut.kind === "locator-socket"
+    ? buildLocatorBands(cut.point.radius + LOCATOR_CLEARANCE, cut.depth, cut.fromHeight)
+      .map((band) => ({ ...band, point: cut.point }))
+    : []);
+  for (const { cx, cy, baseThickness, baseHoleSize } of holes) {
+    const preset = BASE_HOLE_CONFIG.presets[baseHoleSize];
+    const radius = preset.diameter / 2;
+    const top = baseThickness - BASE_HOLE_CONFIG.topWall;
+    const bottom = top - preset.depth;
+    const supported = (r: number, from: number, to: number) =>
+      material(cx, cy, r, from, to) && !sockets.some((band) =>
+        band.to > from + 1e-6 && band.from < to - 1e-6 &&
+        Math.hypot(band.point.cx - cx, band.point.cy - cy) < r + band.radius - 1e-6);
+    if (!supported(radius, bottom - preset.minBottomWall, baseThickness) ||
+        !supported(radius + MAGNETIC_BASE_HOLE_MIN_SIDE_WALL, bottom, top)) {
+      throw new Error(`分件「${label}」的磁吸孔无法保留完整底壁和侧壁，请增大组间高度差、调整装配结构或合并分件`);
+    }
+  }
+}
+
 function buildSplitPartRealizationPlans({
   partitionPlan,
   splitProfilePlan,
@@ -845,6 +888,10 @@ function buildSplitPartRealizationPlans({
       }
     }
 
+    const label = buildSplitPartLabel(splitUnit.groups, params);
+    if (baseHoleStructure === "magnetic-base-hole") {
+      requireSplitMagneticSupport(label, splitUnit.baseHoles, profileUnit.layerProfiles, assemblyCuts);
+    }
     const manufacturingAdditions: CadSolidRecipe[] = [];
     if (baseHoleStructure === "magnet-post-hole") {
       const postDepthBySlotId = new Map<string, number>();
@@ -891,7 +938,7 @@ function buildSplitPartRealizationPlans({
       metadata: {
         index,
         filenameLabel,
-        label: buildSplitPartLabel(splitUnit.groups, params),
+        label,
         fromHeight: profileUnit.baseHeight,
         toHeight: profileUnit.topHeight,
       },

@@ -560,7 +560,9 @@ function toEdges(shape: Geom2) {
 }
 
 /** 孔腔经过的每个高度带都要有足够材料，二维预览的分组标签不能代表实体。 */
-function steppedLayerMaterial(layers: readonly SteppedCadLayerFeature[]) {
+export function steppedLayerMaterial(
+  layers: readonly Pick<SteppedCadLayerFeature, "fromHeight" | "toHeight" | "footprint">[],
+) {
   const sections = layers.map(({ fromHeight, toHeight, footprint }) => ({
     fromHeight, toHeight, edges: toEdges(footprint),
   }));
