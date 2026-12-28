@@ -16,6 +16,36 @@ const historicalArtifacts = [
 ] as const;
 
 describe("历史 simple-stepped 模型等价性", () => {
+  it("保留旧开关和显式选择的小铁片规格，未指定仍使用原默认值", () => {
+    const raw = { ...baseHolesArtifact.params, baseHoleStructure: undefined, enableBaseHole: true };
+    const read = (params: unknown) => readDraftParamArtifact({ ...baseHolesArtifact, params }, "stepped");
+    const original = read(raw);
+    expect(original.baseHoleStructure).toBe("magnetic-base-hole");
+    expect(original.smallBaseHoleSize).toBe("20");
+    expect(original.enableBaseHole).toBeUndefined();
+    const explicit = read({ ...raw, smallBaseHoleSize: "25" });
+    const diameters = (params: SteppedLayoutParams) =>
+      buildSteppedCadFeatureGraph(params).baseHolePlan.instructions.map(hole => hole.diameter);
+    expect(diameters(original)).toEqual([25.2, 20.2, 25.2, 20.2, 20.2]);
+    expect(diameters(explicit)).toEqual([25.2, 25.2, 25.2, 25.2, 25.2]);
+    expect(diameters(read({ ...raw, enableBaseHole: false }))).toEqual([]);
+  });
+
+  it("版本 2 的旧行带结构保留偏心桩孔、独立零孔和休眠配置", () => {
+    const pattern = { diameter: 4, depth: 1.5, holes: [{ id: "m", offsetX: 4, offsetY: 2 }] };
+    const magnetPostHoles = { schemaVersion: 1, defaultPattern: pattern,
+      overridesByTargetId: { "slot-2": { ...pattern, holes: [] } } };
+    const params = { ...baseHolesArtifact.params, baseHoleStructure: "magnet-post-hole", magnetPostHoles };
+    const input = { ...baseHolesArtifact, version: 2, params };
+    const restored = readDraftParamArtifact(input, "stepped");
+    expect(buildSteppedCadFeatureGraph(restored).baseHolePlan.instructions.map(hole => hole.slotId))
+      .toEqual(["slot-1", "slot-3", "slot-4", "slot-5"]);
+    expect(restored.magnetPostHoles).toEqual(magnetPostHoles);
+    expect(readDraftParamArtifact({ ...input, params: { ...params, baseHoleStructure: "none" } }, "stepped")
+      .magnetPostHoles).toEqual(magnetPostHoles);
+    expect(() => prepareParamFileObject({ ...input, version: 1 })).toThrow("版本 2");
+  });
+
   it("行引用失效时仅按唯一的行内槽位清单恢复，保留各层和原件", () => {
     const input = structuredClone(mixedRowsArtifact);
     input.params.slots[4].rowId = "lost";

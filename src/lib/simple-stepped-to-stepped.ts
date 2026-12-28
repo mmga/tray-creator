@@ -135,6 +135,9 @@ export function convertSimpleSteppedToStepped(
     disconnectDistance: STEPPED_LAYOUT_DEFAULTS.disconnectDistance,
     // 保留底板孔位结构（CONTEXT:585）
     baseHoleStructure: simpleParams.baseHoleStructure,
+    enableBaseHole: simpleParams.enableBaseHole,
+    smallBaseHoleSize: simpleParams.smallBaseHoleSize,
+    magnetPostHoles: simpleParams.magnetPostHoles,
     magnetPostHoleDiameter: simpleParams.magnetPostHoleDiameter,
     magnetPostHoleDepth: simpleParams.magnetPostHoleDepth,
     baseHoleSize: simpleParams.baseHoleSize,
