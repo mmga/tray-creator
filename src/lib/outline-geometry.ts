@@ -1,17 +1,18 @@
 /**
  * 形态学闭运算轮廓生成算法
  *
- * 管线：geom2 圆(rOuter+SR) → JSCAD union → 提取多边形 → 纯数学内缩(SR) → geom2
+ * 先合并膨胀圆的轮廓，再沿边的法线内缩并修正圆弧。
  *
  * JSCAD 的 offset(-delta) 在特定 segments 和几何参数组合下会产出 CW 绕序的
  * 错误几何或抛出 "geometry is not closed" 异常。
- * 因此 2D 内缩阶段完全用纯数学实现，仅保留 JSCAD 做圆的创建和 union。
+ * 因此内缩阶段使用纯数学实现。
  */
 
-import { booleans, primitives, transforms, geometries } from "@jscad/modeling";
+import { primitives, transforms, geometries } from "@jscad/modeling";
+import { RENDER_CONFIG } from "@/lib/config";
+import { unionGeom2Parts } from "@/lib/footprint-boolean";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 
-const { union } = booleans;
 const { circle } = primitives;
 const { translate } = transforms;
 const { geom2 } = geometries;
@@ -37,7 +38,7 @@ function computeAdaptiveSegments(
   circles: OutlineCircle[],
   smoothingRadius: number,
 ): number {
-  const MIN_SEGMENTS = 64;
+  const MIN_SEGMENTS = RENDER_CONFIG.contouredProfileSegments;
   const MAX_SEGMENTS = 256;
   if (circles.length === 0) return MIN_SEGMENTS;
 
@@ -457,13 +458,11 @@ function correctJunctionVertices(
   });
 }
 
-// ── 核心：形态学闭运算（JSCAD union + 数学内缩）──
-
 /**
  * 使用形态学闭运算生成外轮廓 Geom2
  *
  * 管线：
- * 1. JSCAD circle + union 创建膨胀后的合并几何（可靠）
+ * 1. 合并膨胀圆的二维轮廓
  * 2. 修正 union 多边形的 junction 顶点到真实圆-圆交点
  * 3. 纯数学 insetPolygon 替代 JSCAD offset(-delta)（避免系统性 bug）
  * 4. circle-snapping 后处理：将圆体顶点投影回原始圆，排除连接弧顶点
@@ -488,19 +487,15 @@ export function generateOutlineGeom2(
   // 自适应 segments：根据最大膨胀半径和弦距容差动态计算
   const adaptiveSegs = computeAdaptiveSegments(circles, totalSmoothing);
 
-  // 1. JSCAD 创建膨胀圆 + union（这一步可靠，不涉及 offset）
+  // 1. 同一圆在不同槽群中需要使用相同的裁剪精度。
   const geom2Circles = circles.map((c) => {
     const expandedRadius = c.rOuter + totalSmoothing;
     const circ = circle({ radius: expandedRadius, segments: adaptiveSegs });
     return translate([c.cx, c.cy, 0], circ) as Geom2;
   });
 
-  let merged: Geom2;
-  if (geom2Circles.length === 1) {
-    merged = geom2Circles[0];
-  } else {
-    merged = union(...geom2Circles) as Geom2;
-  }
+  // 大半径内缩会放大膨胀圆端点的舍入误差，投影回原圆后再统一到装配网格。
+  const merged = unionGeom2Parts(geom2Circles, 1e6);
 
   // 不需要内缩时直接返回
   if (totalSmoothing <= 0) return merged;
@@ -555,20 +550,10 @@ export function generateOutlineGeom2(
       const circ = circle({ radius: c.rOuter, segments: adaptiveSegs });
       return translate([c.cx, c.cy, 0], circ) as Geom2;
     });
-    return fallbackCircles.length === 1
-      ? fallbackCircles[0]
-      : (union(...fallbackCircles) as Geom2);
+    return unionGeom2Parts(fallbackCircles);
   }
 
-  // 4. Circle-snapping 后处理：圆体顶点投影回原始圆，排除连接弧顶点
-  const snapped = snapToCircles(
-    inset,
-    circles,
-    expandedJunctions,
-    totalSmoothing,
-  );
-
-  return geom2.fromPoints(snapped);
+  return geom2.fromPoints(snapToCircles(inset, circles, adaptiveSegs, totalSmoothing));
 }
 
 export function insetGeom2(
@@ -600,138 +585,30 @@ export function insetGeom2(
     return null;
   }
 
-  return insetParts.length === 1
-    ? insetParts[0]
-    : (union(...insetParts) as Geom2);
+  return unionGeom2Parts(insetParts);
 }
 
-// ── Circle-Snapping 后处理 ──────────────────
-
-/**
- * 将内缩后多边形中圆体区段的顶点投影到真实圆上，
- * 同时排除连接弧（neck）区域的顶点不被错误拉拽。
- *
- * 判断方法：若某顶点到某膨胀交点的距离 ≈ smoothingRadius，
- * 说明它属于连接弧（insetPolygon 在 junction 处生成的凹角圆弧），
- * 不应 snap 到原始圆。
- */
+// 正多边形平行内缩 d 后的顶点沿半径移动 d / cos(π/n)。
+// 只恢复这些规则采样点，保留接缝处的非等长弦和连接弧。
 function snapToCircles(
-  polygon: [number, number][],
+  polygon: OutlinePoint[],
   circles: OutlineCircle[],
-  expandedJunctions: [number, number][],
-  totalSmoothing: number,
-): [number, number][] {
-  if (circles.length === 0) return polygon;
-
-  const snapTolerance = 0.5;
-  // 连接弧检测容差：顶点距 junction 的距离与 totalSmoothing 之差的阈值
-  const arcCheckTolerance = 0.5;
-  const arcReach = totalSmoothing + arcCheckTolerance;
-  const n = polygon.length;
-
-  // 1. 为每个顶点标注：属于某圆 (>=0)、连接弧 (-2)、或不匹配 (-1)
-  const labels: number[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const pt = polygon[i];
-
-    // 检查是否在连接弧上（靠近某 junction、距离 ≈ totalSmoothing）
-    let onArc = false;
-    for (const jp of expandedJunctions) {
-      const dx = pt[0] - jp[0], dy = pt[1] - jp[1];
-      if (Math.abs(dx) > arcReach || Math.abs(dy) > arcReach) continue;
-      const distToJP = Math.hypot(dx, dy);
-      if (Math.abs(distToJP - totalSmoothing) < arcCheckTolerance) {
-        onArc = true;
-        break;
-      }
+  segments: number,
+  distance: number,
+): OutlinePoint[] {
+  const step = 2 * Math.PI / segments;
+  const loss = distance * (1 / Math.cos(step / 2) - 1);
+  const tolerance = 1 / RENDER_CONFIG.steppedGridScale;
+  return polygon.map((pt) => {
+    for (const { cx, cy, rOuter } of circles) {
+      const dx = pt[0] - cx, dy = pt[1] - cy;
+      const r = rOuter - loss;
+      if (Math.abs(dx) > r + tolerance || Math.abs(dy) > r + tolerance) continue;
+      if (Math.abs(Math.hypot(dx, dy) - r) > tolerance) continue;
+      const angle = step * Math.round(Math.atan2(dy, dx) / step);
+      const x = Math.cos(angle), y = Math.sin(angle);
+      if (Math.hypot(dx - r * x, dy - r * y) <= tolerance) return [cx + rOuter * x, cy + rOuter * y];
     }
-    if (onArc) {
-      labels[i] = -2; // 连接弧顶点，不 snap
-      continue;
-    }
-
-    // 检查是否接近某原始圆
-    let bestIdx = -1;
-    let bestAbsDiff = snapTolerance;
-    for (let ci = 0; ci < circles.length; ci++) {
-      const c = circles[ci];
-      const dx = pt[0] - c.cx, dy = pt[1] - c.cy;
-      const reach = c.rOuter + bestAbsDiff;
-      if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
-      const dist = Math.hypot(dx, dy);
-      const absDiff = Math.abs(dist - c.rOuter);
-      if (absDiff < bestAbsDiff) {
-        bestAbsDiff = absDiff;
-        bestIdx = ci;
-      }
-    }
-    labels[i] = bestIdx;
-  }
-
-  // 2. 找到连续同圆的区段（runs），用真实圆弧重采样
-  const result: [number, number][] = [];
-  let i = 0;
-  while (i < n) {
-    if (labels[i] < 0) {
-      // -1 或 -2：原样保留
-      result.push(polygon[i]);
-      i++;
-      continue;
-    }
-
-    // 找到连续同圆的 run: [i, j)
-    const circleIdx = labels[i];
-    let j = i + 1;
-    while (j < n && labels[j] === circleIdx) j++;
-
-    const c = circles[circleIdx];
-    const runLen = j - i;
-
-    if (runLen < 2) {
-      // 单个点：直接投影
-      const pt = polygon[i];
-      const dx = pt[0] - c.cx;
-      const dy = pt[1] - c.cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 1e-10) {
-        const scale = c.rOuter / dist;
-        result.push([c.cx + dx * scale, c.cy + dy * scale]);
-      } else {
-        result.push(pt);
-      }
-    } else {
-      // 连续多点在同一圆上：沿真实圆弧重采样
-      const startPt = polygon[i];
-      const endPt = polygon[j - 1];
-      const startAngle = Math.atan2(startPt[1] - c.cy, startPt[0] - c.cx);
-      const endAngle = Math.atan2(endPt[1] - c.cy, endPt[0] - c.cx);
-
-      let sweep = endAngle - startAngle;
-      const midPt = polygon[i + Math.floor(runLen / 2)];
-      const midAngle = Math.atan2(midPt[1] - c.cy, midPt[0] - c.cx);
-      let midCheck = midAngle - startAngle;
-      while (midCheck > Math.PI) midCheck -= 2 * Math.PI;
-      while (midCheck < -Math.PI) midCheck += 2 * Math.PI;
-
-      if (midCheck >= 0) {
-        while (sweep < 0) sweep += 2 * Math.PI;
-      } else {
-        while (sweep > 0) sweep -= 2 * Math.PI;
-      }
-
-      const arcPts = Math.max(runLen, 2);
-      for (let a = 0; a < arcPts; a++) {
-        const t = a / (arcPts - 1);
-        const angle = startAngle + sweep * t;
-        result.push([
-          c.cx + c.rOuter * Math.cos(angle),
-          c.cy + c.rOuter * Math.sin(angle),
-        ]);
-      }
-    }
-
-    i = j;
-  }
-
-  return result;
+    return pt;
+  });
 }

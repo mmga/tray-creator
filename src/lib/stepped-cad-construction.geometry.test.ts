@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { measureBoundingBox, measureVolume } from "@jscad/modeling/src/measurements";
+import { measureArea, measureBoundingBox, measureVolume } from "@jscad/modeling/src/measurements";
+import { poly3 } from "@jscad/modeling/src/geometries";
 import { BASE_HOLE_CONFIG } from "@/lib/config";
+import { triangulateJscad } from "@/lib/jscad-triangulation";
+import { openEdges } from "@/lib/mesh-junctions";
 import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import { exportStl } from "@/lib/stl-export";
 import {
@@ -301,6 +304,60 @@ describe("CAD Stepped Construction geometry", () => {
       groups: [base.groups[0], { ...base.groups[1], bottomHeight: 10 + rise }],
     });
     await exportStl(parts[1].geometry, "高层.stl", true);
+  });
+
+  it.each([12, 30, 60])("上下层共用圆弧时保留槽底并闭合导出，平滑半径 %s mm", async smoothingRadius => {
+    const base = createParams();
+    const groups = [12, 20, 28].map((bottomHeight, i) => ({
+      ...base.groups[0], id: `g${i}`, bottomHeight,
+    }));
+    const params: SteppedLayoutParams = {
+      ...base, groups, smoothingRadius, footprintStyle: "contoured",
+      slots: groups.map((group, i) => ({
+        ...base.slots[0], id: `s${i}`, groupId: group.id, x: 48 + i * 39, y: 54 + i * 1.8,
+      })),
+    };
+    const graph = buildSteppedCadFeatureGraph(params);
+    const expected = graph.layers.reduce((sum, layer) => sum +
+      measureArea(layer.footprint) * (layer.toHeight - layer.fromHeight), 0)
+      - graph.slotHoles.reduce((sum, hole) => sum + measureArea(hole.profile) * hole.depth, 0);
+    const model = createSteppedCadTrayModel(params);
+    expect(Math.abs(measureVolume(model) - expected)).toBeLessThan(0.5);
+    await exportStl(model, "圆弧阶梯.stl", true);
+  });
+
+  it("相邻圆连接处的凹角不丢失底面", async () => {
+    const base = createParams();
+    const params: SteppedLayoutParams = {
+      ...base, traySizingMode: "auto", footprintStyle: "contoured", spacing: 7.2, smoothingRadius: 0,
+      slots: [
+        { ...base.slots[0], x: 41.8, y: 86.8, width: 27.2, height: 27.2 },
+        { ...base.slots[0], id: "second", x: 41.5, y: 127.6 },
+      ],
+    };
+    const model = createSteppedCadTrayModel(params);
+    const bottom = model.polygons.filter(face => face.vertices.every(v => v[2] === 0));
+    expect(bottom.reduce((area, face) => area + poly3.measureArea(face), 0)).toBeCloseTo(2640.5165, 2);
+    await exportStl(model, "双圆底面.stl", true);
+  });
+
+  it("错位圆槽的装配槽口和外壁在三角化时直接配对", () => {
+    const base = createParams();
+    const groups = [12, 20, 28].map((bottomHeight, i) => ({
+      ...base.groups[0], id: `g${i}`, bottomHeight,
+    }));
+    const parts = createSteppedCadSplitParts({
+      ...base, groups, footprintStyle: "contoured", smoothingRadius: 30,
+      enableSplitRecess: true, enableSplitLocators: false, splitGrooveType: "profile",
+      slots: [32, 25, 28.5].map((width, i) => ({
+        ...base.slots[0], id: `s${i}`, groupId: groups[i].id, width, height: width,
+        x: 48 + i * 44, y: 54 + i * 1.8,
+      })),
+    });
+    expect(parts).toHaveLength(3);
+    for (const part of parts) {
+      expect(openEdges(triangulateJscad(part.geometry).map(face => face.vertices))).toEqual([]);
+    }
   });
 
   it("builds one split part per isolated split unit", () => {

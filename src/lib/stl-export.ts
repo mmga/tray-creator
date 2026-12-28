@@ -1,6 +1,6 @@
 import { geometries, measurements } from "@jscad/modeling";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
-import { triangulateJscad } from "./jscad-triangulation";
+import { layerMeshStep, triangulateJscad } from "./jscad-triangulation";
 import stlSerializer from "@jscad/stl-serializer";
 import { serializeBinary } from "@jscad/stl-serializer/CSGToStlb";
 import type { STLExportResult } from "./model-ports";
@@ -79,7 +79,7 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
 export async function exportStl(geometry: Geom3, filename: string, verifyClosed = false): Promise<STLExportResult> {
   const epsilon = measurements.measureEpsilon(geometry);
   // 超大模型先限制步长。过细的网格写入单精度时反而可能形成翻面薄片。
-  const start = epsilon > JOIN_TOLERANCE ? 0.001 : epsilon;
+  const start = layerMeshStep(geometry) ?? (epsilon > JOIN_TOLERANCE ? 0.001 : epsilon);
   let raw: Blob | undefined;
   for (const step of [start, 1e-5]) {
     const mesh = geometries.geom3.create(triangulateJscad(geometry, step));

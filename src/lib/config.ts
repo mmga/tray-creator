@@ -114,7 +114,11 @@ export const VIEW_PALETTE = [
 ] as const;
 
 export const RENDER_CONFIG = {
+  // 二进制分数写入 STL 单精度坐标时仍能精确保留共享交点。
+  steppedGridScale: 8192,
   cylinderSegments: 64,
+  // 同一圆在独立槽和多槽贴合轮廓中使用相同的基础采样。
+  contouredProfileSegments: 128,
   cornerSegments: 32,
   modelColor: "#b7b0a2",
   modelMetalness: 0.3,

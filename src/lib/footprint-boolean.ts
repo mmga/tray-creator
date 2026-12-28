@@ -1,31 +1,34 @@
 import { geometries } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { difference, FillRule, intersect, union, type Path64 } from "clipper2-ts";
+import { RENDER_CONFIG } from "@/lib/config";
 
 // 共边的交、差、并必须使用同一坐标网格，否则装配槽边沿可能留下成串的薄片。
-const SCALE = 100_000;
+const SCALE = RENDER_CONFIG.steppedGridScale;
 
-function paths(shape: Geom2): Path64[] {
+export function footprintPaths(shape: Geom2, scale: number = SCALE): Path64[] {
   return geometries.geom2.toOutlines(shape).map(ring => ring.map(([x, y]) => ({
-    x: Math.round(x * SCALE), y: Math.round(y * SCALE),
+    x: Math.round(x * scale), y: Math.round(y * scale),
   })));
 }
 
-export function footprintFromPaths(rings: Path64[], scale = SCALE): Geom2 {
+export function footprintFromPaths(rings: Path64[], scale: number = SCALE): Geom2 {
   return geometries.geom2.create(rings.flatMap(path => path.map<[[number, number], [number, number]]>((a, i) => {
     const b = path[(i + 1) % path.length];
     return [[a.x / scale, a.y / scale], [b.x / scale, b.y / scale]];
   })));
 }
 
-export function unionGeom2Parts(parts: readonly Geom2[]) {
-  return parts.length === 1 ? parts[0] : footprintFromPaths(union(parts.flatMap(paths), FillRule.NonZero));
+export function unionGeom2Parts(parts: readonly Geom2[], scale: number = SCALE) {
+  if (parts.length === 1) return parts[0];
+  const paths = parts.flatMap(part => footprintPaths(part, scale));
+  return footprintFromPaths(union(paths, FillRule.NonZero), scale);
 }
 
 export function intersectFootprints(a: Geom2, b: Geom2) {
-  return footprintFromPaths(intersect(paths(a), paths(b), FillRule.NonZero));
+  return footprintFromPaths(intersect(footprintPaths(a), footprintPaths(b), FillRule.NonZero));
 }
 
 export function subtractFootprints(a: Geom2, b: Geom2) {
-  return footprintFromPaths(difference(paths(a), paths(b), FillRule.NonZero));
+  return footprintFromPaths(difference(footprintPaths(a), footprintPaths(b), FillRule.NonZero));
 }

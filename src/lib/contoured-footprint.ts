@@ -5,7 +5,6 @@
  * 三维构造、尺寸、Contour Body Count、底孔校验和诊断所需的所有派生结果。
  */
 import {
-  booleans,
   geometries,
   measurements,
   primitives,
@@ -13,6 +12,7 @@ import {
 } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
+import { unionGeom2Parts } from "@/lib/footprint-boolean";
 import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
 import {
@@ -29,14 +29,13 @@ import {
 } from "@/lib/stepped-connectivity";
 import type { FreeSlot, PolygonalCornerStyle } from "@/types/custom-tray";
 
-const { union } = booleans;
 const { geom2 } = geometries;
 const { measureArea, measureBoundingBox } = measurements;
 const { circle } = primitives;
 const { rotateZ, translate } = transforms;
 const DEG_TO_RAD = Math.PI / 180;
 const CIRCLE_CONTAINMENT_SAMPLES = 32;
-const CONTOURED_PROFILE_SEGMENTS = 128;
+const CONTOURED_PROFILE_SEGMENTS = RENDER_CONFIG.contouredProfileSegments;
 
 export interface ContouredFootprintSlot {
   id: string;
@@ -189,7 +188,7 @@ function buildProfileClusterFootprint(
   }
   const parts = buildParts(0);
   if (!parts.length) return null;
-  return { geometry: union(...parts), usedSmoothingFallback: false };
+  return { geometry: unionGeom2Parts(parts), usedSmoothingFallback: false };
 }
 
 function buildCircularClusterFootprint(
@@ -247,7 +246,7 @@ function buildCircularClusterFootprint(
   );
   if (parts.length === 0) return null;
   return {
-    geometry: parts.length === 1 ? parts[0] : union(...parts),
+    geometry: unionGeom2Parts(parts),
     usedSmoothingFallback: smoothingRadius > 0,
   };
 }

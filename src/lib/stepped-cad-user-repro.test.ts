@@ -258,7 +258,7 @@ function findMergedPart(grooveDepth: number) {
 }
 
 describe("stepped cad user repro", { timeout: 90000 }, () => {
-  it("keeps the complex CAD main tray convertible when magnetic holes are enabled", { timeout: 90000 }, () => {
+  it("历史多高度整件保留磁吸孔并能闭合导出", async () => {
     const plainModel = createSteppedCadTrayModel({
       ...USER_REPRO_PARAMS,
       enableBaseHole: false,
@@ -268,16 +268,26 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
       baseHoleStructure: "magnetic-base-hole",
     });
 
+    // 此历史件的主槽彼此独立，按设计截面核对，避免漏掉整片材料仍能闭合。
+    const graph = buildSteppedCadFeatureGraph(USER_REPRO_PARAMS);
+    const stock = graph.layers.reduce((sum, layer) =>
+      sum + measurements.measureArea(layer.footprint) * (layer.toHeight - layer.fromHeight), 0);
+    const cuts = graph.slotHoles.reduce((sum, slot) =>
+      sum + measurements.measureArea(slot.profile) * slot.depth, 0);
+    expect(Math.abs(measureVolume(plainModel) - (stock - cuts))).toBeLessThan(1);
     expect(measureVolume(magnetModel)).toBeLessThan(measureVolume(plainModel));
     expect(() => jscadToThreeGeometry(magnetModel)).not.toThrow();
+    await exportStl(plainModel, "整件.stl", true);
+    await exportStl(magnetModel, "磁吸整件.stl", true);
   });
 
-  it("converts split parts from the user repro without closed-geometry errors", () => {
+  it("历史多高度装配的各分件都能预览并闭合导出", async () => {
     const parts = createSteppedCadSplitParts(USER_REPRO_PARAMS);
 
     expect(parts.length).toBeGreaterThan(0);
     for (const part of parts) {
       expect(() => jscadToThreeGeometry(part.geometry)).not.toThrow();
+      await exportStl(part.geometry, part.filenameLabel + ".stl", true);
     }
   });
 
@@ -337,7 +347,7 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
     );
   });
 
-  it("builds printable locator recess assembly features when selected", () => {
+  it("历史多高度分件的定位销、装配槽和合并榫头能闭合导出", async () => {
     const plainParts = createSteppedCadSplitParts({
       ...USER_REPRO_PARAMS,
       enableSplitRecess: true,
@@ -363,6 +373,9 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
       (left, right) => right.toHeight - left.toHeight,
     )[0];
 
+    for (const part of groovedParts) {
+      await exportStl(part.geometry, part.filenameLabel + ".stl", true);
+    }
     const [[, , plainHighMinZ]] = measureBoundingBox(highestPlainPart.geometry);
     const [[, , groovedHighMinZ]] = measureBoundingBox(highestGroovedPart.geometry);
 
@@ -408,11 +421,12 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
     ).toBeLessThan(350);
   });
 
-  it("双高度装配整件每层都有闭合轮廓", () => {
+  it("双高度装配整件每层都有闭合轮廓并能闭合导出", async () => {
     const graph = buildSteppedCadFeatureGraph(DOWNLOADED_RAW_REPRO_PARAMS);
     for (const layer of graph.layers) {
       expect(geometries.geom2.toOutlines(layer.footprint)).toHaveLength(1);
     }
+    await exportStl(createSteppedCadTrayModel(DOWNLOADED_RAW_REPRO_PARAMS), "双高度.stl", true);
   });
 
   it("双高度装配下件保留底层材料并能闭合导出", async () => {
@@ -427,11 +441,11 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
     expect(lowPart).toBeDefined();
     const geometry = lowPart!.geometry;
     // 旧模型的顶面整片丢失时，小面数也为零。分别量底面、装配槽和开槽后的顶面。
-    expect(sumHorizontalFaceAreaNear(geometry, 0)).toBeCloseTo(9752.40, 0);
-    expect(sumHorizontalFaceAreaNear(geometry, 18)).toBeCloseTo(6019.53, 0);
-    expect(sumHorizontalFaceAreaNear(geometry, 20)).toBeCloseTo(2086.55, 0);
-    // 按两层面积乘厚度约 183009 mm³，扣除主槽和封闭磁吸腔后约 176875 mm³。
-    expect(measureVolume(geometry)).toBeCloseTo(176875, 0);
+    expect(sumHorizontalFaceAreaNear(geometry, 0)).toBeCloseTo(9752.75, 1);
+    expect(sumHorizontalFaceAreaNear(geometry, 18)).toBeCloseTo(6019.82, 1);
+    expect(sumHorizontalFaceAreaNear(geometry, 20)).toBeCloseTo(2086.62, 1);
+    // 分层轮廓面积乘厚度，减去两个主槽和两个正 64 边形磁吸腔的理论体积。
+    expect(measureVolume(geometry)).toBeCloseTo(183015.454 - 4938.935 - 1195.100, 1);
     await exportStl(geometry, "下件.stl", true);
   });
 

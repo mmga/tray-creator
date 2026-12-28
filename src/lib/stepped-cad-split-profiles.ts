@@ -321,12 +321,12 @@ function buildInterfaceProfiles(
           continue;
         }
 
-        const femaleRaw = offsetInterfaceFootprint(
+        const femaleFootprint = offsetInterfaceFootprint(
           maleFootprint,
           DEFAULT_INTERFACE_CLEARANCE,
         );
-        const femaleFootprint = intersectFootprints(femaleRaw, lowerContactFootprint);
-        if (isEmptyGeom2(femaleFootprint)) {
+        // 只用交集判断是否接触。用原刀具直接切下件，避免在同一边上连续取整。
+        if (isEmptyGeom2(intersectFootprints(femaleFootprint, lowerContactFootprint))) {
           interfaces.push({
             interfaceHeight,
             grooveType: assemblyMode.grooveType,
@@ -446,16 +446,7 @@ function buildUnitLayerProfiles(
       ? Math.max(baseHeight, topHeight - interfaceEntry.depth)
       : topHeight;
 
-    if (lowerSliceTop > baseHeight) {
-      layers.push({
-        kind: "body-band",
-        fromHeight: baseHeight,
-        toHeight: lowerSliceTop,
-        footprint: entry.footprint,
-        interfaceHeight: interfaceEntry ? topHeight : undefined,
-      });
-    }
-
+    let bodyFootprint = entry.footprint;
     if (interfaceEntry) {
       const shellFootprint = subtractGeom2Safe(
         entry.footprint,
@@ -465,6 +456,9 @@ function buildUnitLayerProfiles(
         topHeight,
       );
       if (shellFootprint && !isEmptyGeom2(shellFootprint) && topHeight > lowerSliceTop) {
+        // 壳和槽底沿同一次裁剪产生的交点拼回下层，避免交界处重复裁剪产生窄缝。
+        const floor = intersectFootprints(entry.footprint, interfaceEntry.footprint);
+        bodyFootprint = unionGeom2Parts([shellFootprint, floor]);
         layers.push({
           kind: "recess-shell-band",
           fromHeight: lowerSliceTop,
@@ -473,6 +467,15 @@ function buildUnitLayerProfiles(
           interfaceHeight: topHeight,
         });
       }
+    }
+    if (lowerSliceTop > baseHeight) {
+      layers.push({
+        kind: "body-band",
+        fromHeight: baseHeight,
+        toHeight: lowerSliceTop,
+        footprint: bodyFootprint,
+        interfaceHeight: interfaceEntry ? topHeight : undefined,
+      });
     }
   }
 

@@ -1,28 +1,21 @@
 import {
   booleans,
   extrusions,
-  geometries,
   measurements,
   primitives,
   transforms,
 } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
-import { BASE_HOLE_CONFIG } from "@/lib/config";
+import { BASE_HOLE_CONFIG, RENDER_CONFIG } from "@/lib/config";
 import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
 import { steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
 import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
-import {
-  createMagnetPostHoleSolid,
-  subtractBaseHoles,
-  subtractCutters,
-} from "@/lib/model-utils";
+import { buildLayerMesh, type CadLayer } from "@/lib/stepped-cad-layer-mesh";
 import type {
   SteppedCadBaseHoleFeature,
   SteppedCadFeatureGraph,
   SteppedCadGroupFeature,
-  SteppedCadLayerFeature,
-  SteppedCadMagnetPostHoleFeature,
   SteppedCadSlotHoleFeature,
 } from "@/lib/stepped-cad-feature-graph";
 import type {
@@ -37,16 +30,14 @@ import type { SteppedLayoutParams } from "@/types/custom-tray";
 import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
 
-const { intersect, union } = booleans;
+const { intersect } = booleans;
 const { extrudeLinear } = extrusions;
-const { geom3 } = geometries;
 const { measureBoundingBox, measureVolume } = measurements;
 const { circle, ellipse } = primitives;
 const { rotateZ, translate } = transforms;
 
 const DEG_TO_RAD = Math.PI / 180;
 const FEATURE_EPSILON = 0.02;
-const LAYER_OVERLAP = 0.1;
 const INTERFACE_FOOTPRINT_SEGMENTS = 24;
 const LOCATOR_PIN_RADIUS = 3;
 const LOCATOR_CLEARANCE = 0.35;
@@ -70,31 +61,54 @@ export function realizeSteppedCadWhole(
   if (graph.groups.length === 0) {
     return createEmptyGeom();
   }
-  return realizeCadEntity(buildWholeRealizationPlan(graph, params))!;
+  // 贴合轮廓按当前高度仍有材料的分组求并集，矩形最低层则来自整板。
+  const layers = params.footprintStyle === "rectangular"
+    ? graph.layers
+    : graph.groups.map(group => ({
+        fromHeight: 0, toHeight: group.columnHeight, footprint: group.footprint,
+      }));
+  const body = buildLayerMesh(layers, trayCuts(graph, params));
+  if (!body) throw new Error("阶梯底座没有可导出的实体");
+  return body;
 }
 
-function buildMagnetPostHoleSolid(hole: SteppedCadMagnetPostHoleFeature) {
-  return createMagnetPostHoleSolid(
-    { cx: hole.cx, cy: hole.cy, floorHeight: hole.topHeight },
-    hole.diameter,
-    hole.depth,
-    LAYER_OVERLAP,
-    INTERFACE_FOOTPRINT_SEGMENTS,
-  );
+function slotLayer(slot: SteppedCadSlotHoleFeature, fromHeight: number, toHeight: number): CadLayer {
+  return {
+    fromHeight, toHeight,
+    footprint: translate([slot.cx, slot.cy], rotateZ(slot.rotation * DEG_TO_RAD, slot.profile)),
+  };
 }
 
-function buildMagnetPostFloorSolid(
-  slotHole: SteppedCadSlotHoleFeature,
-  postHoleDepth: number,
-) {
-  const floorThickness = postHoleDepth + MAGNET_POST_HOLE_BOTTOM_WALL;
-  return translate(
-    [slotHole.cx, slotHole.cy, slotHole.topHeight - slotHole.depth - floorThickness],
-    rotateZ(
-      slotHole.rotation * DEG_TO_RAD,
-      extrudeLinear({ height: floorThickness }, slotHole.profile),
-    ),
-  );
+function trayCuts(
+  features: Pick<SteppedCadSplitPartitionUnit, "slotHoles" | "baseHoles" | "magnetPostHoles">,
+  params: Readonly<SteppedLayoutParams>,
+): CadLayer[] {
+  const cuts = features.slotHoles.map(slot =>
+    slotLayer(slot, slot.topHeight - slot.depth, slot.topHeight));
+  const structure = resolveSteppedBaseHoleStructure(params);
+  if (structure === "magnetic-base-hole") {
+    for (const hole of features.baseHoles) {
+      const size = hole.baseHoleSize ?? params.baseHoleSize ?? BASE_HOLE_CONFIG.defaultPreset;
+      const { diameter, depth, minBottomWall } = BASE_HOLE_CONFIG.presets[size];
+      const bottom = hole.baseThickness - BASE_HOLE_CONFIG.topWall - depth;
+      if (!Number.isFinite(bottom) || bottom < minBottomWall - 1e-6) {
+        throw new Error(`磁吸孔需要至少 ${minBottomWall} mm 底壁`);
+      }
+      const fromHeight = Math.max(minBottomWall, bottom);
+      cuts.push({
+        fromHeight, toHeight: fromHeight + depth,
+        footprint: circle({ center: [hole.cx, hole.cy], radius: diameter / 2, segments: RENDER_CONFIG.cylinderSegments }),
+      });
+    }
+  } else if (structure === "magnet-post-hole") {
+    for (const hole of features.magnetPostHoles) {
+      cuts.push({
+        fromHeight: hole.topHeight - hole.depth, toHeight: hole.topHeight,
+        footprint: circle({ center: [hole.cx, hole.cy], radius: hole.diameter / 2, segments: INTERFACE_FOOTPRINT_SEGMENTS }),
+      });
+    }
+  }
+  return cuts;
 }
 
 type LocatorPoint = {
@@ -109,112 +123,15 @@ type InterfaceLocator = {
   points: LocatorPoint[];
 };
 
-type CadBodyPlan =
-  | {
-      kind: "height-band-body";
-      graph: SteppedCadFeatureGraph;
-      skipCollapsedUnionCheck: boolean;
-    }
-  | {
-      kind: "profile-band-body";
-      layers: readonly SteppedCadLayerProfilePlan[];
-    };
+type LocatorLayer = CadLayer & { point: LocatorPoint };
 
-type CadSolidRecipe =
-  | { kind: "slot-hole"; feature: SteppedCadSlotHoleFeature }
-  | {
-      kind: "magnet-post-floor";
-      feature: SteppedCadSlotHoleFeature;
-      postHoleDepth: number;
-    }
-  | {
-      kind: "locator-pin";
-      point: LocatorPoint;
-      fromHeight: number;
-      depth: number;
-    }
-  | {
-      kind: "locator-socket";
-      point: LocatorPoint;
-      fromHeight: number;
-      depth: number;
-    };
-
-type CadBaseCutPlan =
-  | { kind: "none" }
-  | {
-      kind: "magnetic-base-hole";
-      holes: readonly SteppedCadBaseHoleFeature[];
-      fallbackSize: SteppedLayoutParams["baseHoleSize"];
-    }
-  | {
-      kind: "magnet-post-hole";
-      holes: readonly SteppedCadMagnetPostHoleFeature[];
-    };
-
-interface CadEntityRealizationPlan {
-  body: CadBodyPlan;
-  assemblyAdditions: readonly CadSolidRecipe[];
-  assemblyCuts: readonly CadSolidRecipe[];
-  manufacturingAdditions: readonly CadSolidRecipe[];
-  primaryCuts: readonly CadSolidRecipe[];
-  baseCuts: CadBaseCutPlan;
-  finishing: "rectangular-fast-path" | "whole" | "split";
-}
-
-interface CadSplitPartRealizationPlan extends CadEntityRealizationPlan {
+interface CadSplitPartRealizationPlan {
+  body: readonly CadLayer[];
+  assemblyAdditions: LocatorLayer[];
+  assemblyCuts: LocatorLayer[];
+  manufacturingAdditions: (CadLayer & { slotId: string })[];
+  cuts: CadLayer[];
   metadata: Omit<SteppedSplitPartResult, "geometry">;
-}
-
-function buildLayerSolid(layer: SteppedCadLayerFeature): Geom3 {
-  const fromHeight =
-    layer.fromHeight > 0 ? layer.fromHeight - LAYER_OVERLAP : 0;
-  const solid = translate(
-    [0, 0, fromHeight],
-    extrudeLinear(
-      { height: layer.toHeight - fromHeight },
-      layer.footprint,
-    ),
-  );
-
-  return orientPositiveVolume(solid);
-}
-
-function buildGroupSolid(group: SteppedCadGroupFeature): Geom3 {
-  const solid = extrudeLinear(
-    { height: group.columnHeight },
-    group.footprint,
-  );
-
-  return orientPositiveVolume(solid);
-}
-
-function buildBaseSolid(
-  graph: SteppedCadFeatureGraph,
-  skipCollapsedUnionCheck = false,
-): Geom3 {
-  const layerSolids = graph.layers.map((layer) => buildLayerSolid(layer));
-  const layeredBase =
-    layerSolids.length === 1 ? layerSolids[0] : union(...layerSolids);
-  // 矩形高度带由轴对齐矩形拉伸并带有层间重叠，不会触发相切轮廓塌缩。
-  // 跳过两轮完整体积扫描，避免小型历史模型的固定成本超过旧后端。
-  if (skipCollapsedUnionCheck) {
-    return layeredBase;
-  }
-  const layerVolume = layerSolids.reduce(
-    (total, solid) => total + Math.abs(measureVolume(solid)),
-    0,
-  );
-  const assembledVolume = Math.abs(measureVolume(layeredBase));
-
-  // Adjacent height-band unions can collapse on near-tangent outlines; this
-  // fallback is geometrically equivalent for the current feature graph.
-  if (layerVolume > 0 && assembledVolume < layerVolume * 0.5) {
-    const groupSolids = graph.groups.map((group) => buildGroupSolid(group));
-    return groupSolids.length === 1 ? groupSolids[0] : union(...groupSolids);
-  }
-
-  return layeredBase;
 }
 
 function getSlotCenter(slotHoles: readonly SteppedCadSlotHoleFeature[]) {
@@ -246,56 +163,14 @@ function buildSplitPartIdLabel(groups: readonly SteppedCadGroupFeature[]) {
     .join("_");
 }
 
-function orientPositiveVolume(geometry: Geom3) {
-  return measureVolume(geometry) < 0 ? geom3.invert(geometry) : geometry;
-}
-
 function isEmptyGeom2(geometry: Geom2 | null | undefined) {
   const sides = (geometry as Geom2 & { sides?: unknown[] } | null | undefined)
     ?.sides;
   return !geometry || !Array.isArray(sides) || sides.length === 0;
 }
 
-function buildSolidFromFootprint(
-  footprint: Geom2,
-  fromHeight: number,
-  toHeight: number,
-) {
-  const height = toHeight - fromHeight;
-  if (height <= 0 || isEmptyGeom2(footprint)) {
-    return null;
-  }
-
-  try {
-    return translate(
-      [0, 0, fromHeight],
-      extrudeLinear({ height }, footprint),
-    );
-  } catch {
-    return null;
-  }
-}
-
-function buildBodyFromLayerProfiles(
-  layerProfiles: SteppedCadLayerProfilePlan[],
-) {
-  const bodySolids = layerProfiles
-    .map((layer) =>
-      buildSolidFromFootprint(
-        layer.footprint,
-        layer.fromHeight,
-        layer.toHeight,
-      ),
-    )
-    .filter((item): item is Geom3 => item !== null);
-
-  if (bodySolids.length === 0) {
-    return null;
-  }
-
-  return bodySolids.length === 1
-    ? bodySolids[0]
-    : (union(...bodySolids) as Geom3);
+function layerSolid({ footprint, fromHeight, toHeight }: CadLayer) {
+  return translate([0, 0, fromHeight], extrudeLinear({ height: toHeight - fromHeight }, footprint));
 }
 
 function resolveSplitAssemblyMode(
@@ -309,19 +184,6 @@ function resolveSplitAssemblyMode(
       params.enableSplitLocators === true ||
       params.splitAssemblyMode === "locator-recess",
   };
-}
-
-function buildSlotHoleSolid(slotHole: SteppedCadSlotHoleFeature) {
-  return translate(
-    [slotHole.cx, slotHole.cy, slotHole.topHeight - slotHole.depth],
-    rotateZ(
-      slotHole.rotation * DEG_TO_RAD,
-      extrudeLinear(
-        { height: slotHole.depth + FEATURE_EPSILON },
-        slotHole.profile,
-      ),
-    ),
-  );
 }
 
 function buildLocatorFootprint(point: LocatorPoint, clearance = 0) {
@@ -456,37 +318,14 @@ function buildLocatorBands(radius: number, depth: number, fromHeight: number) {
   }));
 }
 
-function buildLocatorBandSolids(
-  point: LocatorPoint,
-  fromHeight: number,
-  depth: number,
-  clearance = 0,
-) {
-  return buildLocatorBands(point.radius + clearance, depth, fromHeight)
-    .map((band) =>
-      buildSolidFromFootprint(
-        buildLocatorFootprint({ ...point, radius: band.radius }),
-        band.from,
-        band.to,
-      )
-    )
-    .map((item) => (item ? orientPositiveVolume(item) : null))
-    .filter((item): item is Geom3 => item !== null);
-}
-
-function buildLocatorSolid(
-  point: LocatorPoint,
-  fromHeight: number,
-  depth: number,
-  clearance = 0,
-) {
-  const bands = buildLocatorBandSolids(point, fromHeight, depth, clearance);
-
-  if (bands.length === 0) {
-    return null;
-  }
-
-  return bands.length === 1 ? bands[0] : (union(...bands) as Geom3);
+function locatorLayers(point: LocatorPoint, from: number, depth: number, clearance = 0): LocatorLayer[] {
+  return buildLocatorBands(point.radius + clearance, depth, from).map(band => {
+    const center = { ...point, radius: band.radius };
+    return {
+      point: center, fromHeight: band.from, toHeight: band.to,
+      footprint: buildLocatorFootprint(center),
+    };
+  });
 }
 
 function buildInterfaceLocatorMap(
@@ -547,143 +386,11 @@ function buildInterfaceLocatorMap(
   );
 }
 
-function buildBaseCutPlan(
-  structure: ReturnType<typeof resolveSteppedBaseHoleStructure>,
-  baseHoles: readonly SteppedCadBaseHoleFeature[],
-  magnetPostHoles: readonly SteppedCadMagnetPostHoleFeature[],
-  fallbackSize: SteppedLayoutParams["baseHoleSize"],
-): CadBaseCutPlan {
-  if (structure === "magnetic-base-hole") {
-    return {
-      kind: "magnetic-base-hole",
-      holes: baseHoles,
-      fallbackSize,
-    };
-  }
-  if (structure === "magnet-post-hole") {
-    return {
-      kind: "magnet-post-hole",
-      holes: magnetPostHoles,
-    };
-  }
-  return { kind: "none" };
-}
-
-function buildWholeRealizationPlan(
-  graph: SteppedCadFeatureGraph,
-  params: Readonly<SteppedLayoutParams>,
-): CadEntityRealizationPlan {
-  const baseHoleStructure = resolveSteppedBaseHoleStructure(params);
-  const rectangularFastPath = params.footprintStyle === "rectangular";
-  return {
-    body: {
-      kind: "height-band-body",
-      graph,
-      skipCollapsedUnionCheck: rectangularFastPath,
-    },
-    assemblyAdditions: [],
-    assemblyCuts: [],
-    manufacturingAdditions: [],
-    primaryCuts: graph.slotHoles.map((feature) => ({
-      kind: "slot-hole" as const,
-      feature,
-    })),
-    baseCuts: buildBaseCutPlan(
-      baseHoleStructure,
-      graph.baseHoles,
-      graph.magnetPostHoles,
-      params.baseHoleSize,
-    ),
-    finishing: rectangularFastPath ? "rectangular-fast-path" : "whole",
-  };
-}
-
-function realizeBody(plan: CadBodyPlan) {
-  return plan.kind === "height-band-body"
-    ? buildBaseSolid(plan.graph, plan.skipCollapsedUnionCheck)
-    : buildBodyFromLayerProfiles([...plan.layers]);
-}
-
-function realizeSolidRecipe(recipe: CadSolidRecipe): Geom3[] {
-  switch (recipe.kind) {
-    case "slot-hole":
-      return [buildSlotHoleSolid(recipe.feature)];
-    case "magnet-post-floor":
-      return [
-        buildMagnetPostFloorSolid(recipe.feature, recipe.postHoleDepth),
-      ];
-    case "locator-pin": {
-      const solid = buildLocatorSolid(
-        recipe.point,
-        recipe.fromHeight,
-        recipe.depth,
-      );
-      return solid ? [solid] : [];
-    }
-    case "locator-socket":
-      return buildLocatorBandSolids(
-        recipe.point,
-        recipe.fromHeight,
-        recipe.depth,
-        LOCATOR_CLEARANCE,
-      );
-  }
-}
-
-function realizeRecipes(recipes: readonly CadSolidRecipe[]) {
-  return recipes.flatMap(realizeSolidRecipe);
-}
-
-function applyAdditions(body: Geom3, recipes: readonly CadSolidRecipe[]) {
-  const solids = realizeRecipes(recipes);
-  return solids.length > 0 ? (union(body, ...solids) as Geom3) : body;
-}
-
-function applyCuts(body: Geom3, recipes: readonly CadSolidRecipe[]) {
-  return subtractCutters(body, realizeRecipes(recipes));
-}
-
-function applyBaseCuts(body: Geom3, plan: CadBaseCutPlan) {
-  if (plan.kind === "magnetic-base-hole") {
-    return subtractBaseHoles(
-      body,
-      [...plan.holes],
-      0,
-      plan.fallbackSize,
-    );
-  }
-  if (plan.kind === "magnet-post-hole") {
-    return subtractCutters(body, plan.holes.map(buildMagnetPostHoleSolid));
-  }
-  return body;
-}
-
-function realizeCadEntity(plan: CadEntityRealizationPlan): Geom3 | null {
-  let body = realizeBody(plan.body);
-  if (!body) {
-    return null;
-  }
-
-  body = applyAdditions(body, plan.assemblyAdditions);
-  body = applyCuts(body, plan.assemblyCuts);
-  body = applyAdditions(body, plan.manufacturingAdditions);
-
-  // 主槽必须先于 Base-hole Structure；先切小底孔会放大后续布尔成本。
-  body = applyCuts(body, plan.primaryCuts);
-  body = applyBaseCuts(body, plan.baseCuts);
-
-  // 在三角化时统一舍入，提前按模型尺寸吸附会把同一接缝分到相邻格点。
-  if (plan.finishing === "rectangular-fast-path") return body;
-  const volume = measureVolume(body);
-  if (plan.finishing === "split" && Math.abs(volume) <= MIN_VALID_VOLUME) return null;
-  return volume < 0 ? geom3.invert(body) : body;
-}
-
 function requireSplitMagneticSupport(
   label: string,
   holes: readonly SteppedCadBaseHoleFeature[],
   layers: readonly SteppedCadLayerProfilePlan[],
-  cuts: readonly CadSolidRecipe[],
+  sockets: readonly LocatorLayer[],
 ) {
   if (!holes.length) return;
   // 合并分组可能在相同高度叠放多个轮廓，按实际高度带求并集，包含榫头和装配槽。
@@ -695,10 +402,6 @@ function requireSplitMagneticSupport(
     if (!shapes.length) return [];
     return [{ fromHeight, toHeight, footprint: unionGeom2Parts(shapes) }];
   }));
-  const sockets = cuts.flatMap((cut) => cut.kind === "locator-socket"
-    ? buildLocatorBands(cut.point.radius + LOCATOR_CLEARANCE, cut.depth, cut.fromHeight)
-      .map((band) => ({ ...band, point: cut.point }))
-    : []);
   for (const { cx, cy, baseThickness, baseHoleSize } of holes) {
     const preset = BASE_HOLE_CONFIG.presets[baseHoleSize];
     const radius = preset.diameter / 2;
@@ -706,8 +409,8 @@ function requireSplitMagneticSupport(
     const bottom = top - preset.depth;
     const supported = (r: number, from: number, to: number) =>
       material(cx, cy, r, from, to) && !sockets.some((band) =>
-        band.to > from + 1e-6 && band.from < to - 1e-6 &&
-        Math.hypot(band.point.cx - cx, band.point.cy - cy) < r + band.radius - 1e-6);
+        band.toHeight > from + 1e-6 && band.fromHeight < to - 1e-6 &&
+        Math.hypot(band.point.cx - cx, band.point.cy - cy) < r + band.point.radius - 1e-6);
     if (!supported(radius, bottom - preset.minBottomWall, baseThickness) ||
         !supported(radius + MAGNETIC_BASE_HOLE_MIN_SIDE_WALL, bottom, top)) {
       throw new Error(`分件「${label}」的磁吸孔无法保留完整底壁和侧壁，请增大组间高度差、调整装配结构或合并分件`);
@@ -740,8 +443,8 @@ function buildSplitPartRealizationPlans({
       return [];
     }
 
-    const assemblyAdditions: CadSolidRecipe[] = [];
-    const assemblyCuts: CadSolidRecipe[] = [];
+    const assemblyAdditions: LocatorLayer[] = [];
+    const assemblyCuts: LocatorLayer[] = [];
 
     if (assemblyMode.enableLocators && grooveDepth > 0) {
       const locators = buildInterfaceLocatorMap(
@@ -761,7 +464,7 @@ function buildSplitPartRealizationPlans({
           .map((profile) => [profile.interfaceHeight, profile] as const),
       );
       assemblyAdditions.push(
-        ...locators.flatMap((locator): CadSolidRecipe[] => {
+        ...locators.flatMap((locator) => {
           if (
             assemblyMode.enableRecess &&
             !activeLowerInterfacesByHeight.has(locator.interfaceHeight)
@@ -773,12 +476,7 @@ function buildSplitPartRealizationPlans({
             activeLowerInterfacesByHeight.get(locator.interfaceHeight)?.femaleDepth ?? 0;
           const pinBaseHeight =
             locator.interfaceHeight - femaleDepth - FEATURE_EPSILON;
-          return locator.points.map((point) => ({
-            kind: "locator-pin",
-            point,
-            fromHeight: pinBaseHeight,
-            depth: locator.depth,
-          }));
+          return locator.points.flatMap(point => locatorLayers(point, pinBaseHeight, locator.depth));
         }),
       );
 
@@ -801,12 +499,8 @@ function buildSplitPartRealizationPlans({
             splitUnitBaseHeight - upperTabDepth - FEATURE_EPSILON;
           if (socketDepth > 0) {
             assemblyCuts.push(
-              ...selectInterfaceLocatorPoints(splitUnit).map((point) => ({
-                kind: "locator-socket" as const,
-                point,
-                fromHeight: socketBaseHeight,
-                depth: socketDepth,
-              })),
+              ...selectInterfaceLocatorPoints(splitUnit).flatMap(point =>
+                locatorLayers(point, socketBaseHeight, socketDepth, LOCATOR_CLEARANCE)),
             );
           }
         }
@@ -817,7 +511,7 @@ function buildSplitPartRealizationPlans({
     if (baseHoleStructure === "magnetic-base-hole") {
       requireSplitMagneticSupport(label, splitUnit.baseHoles, profileUnit.layerProfiles, assemblyCuts);
     }
-    const manufacturingAdditions: CadSolidRecipe[] = [];
+    const manufacturingAdditions: CadSplitPartRealizationPlan["manufacturingAdditions"] = [];
     if (baseHoleStructure === "magnet-post-hole") {
       const postDepthBySlotId = new Map<string, number>();
       for (const hole of splitUnit.magnetPostHoles) {
@@ -826,36 +520,22 @@ function buildSplitPartRealizationPlans({
       }
       manufacturingAdditions.push(...splitUnit.slotHoles.flatMap((slotHole) => {
         const postDepth = postDepthBySlotId.get(slotHole.id);
-        return postDepth === undefined
-          ? []
-          : [{
-              kind: "magnet-post-floor" as const,
-              feature: slotHole,
-              postHoleDepth: postDepth,
-            }];
+        if (postDepth === undefined) return [];
+        const floor = slotHole.topHeight - slotHole.depth;
+        return [{
+          ...slotLayer(slotHole, floor - postDepth - MAGNET_POST_HOLE_BOTTOM_WALL, floor),
+          slotId: slotHole.id,
+        }];
       }));
     }
 
     const filenameLabel = `part_${String(index + 1).padStart(2, "0")}_${buildSplitPartIdLabel(splitUnit.groups)}`;
     return [{
-      body: {
-        kind: "profile-band-body",
-        layers: profileUnit.layerProfiles,
-      },
+      body: profileUnit.layerProfiles,
       assemblyAdditions,
       assemblyCuts,
       manufacturingAdditions,
-      primaryCuts: splitUnit.slotHoles.map((feature) => ({
-        kind: "slot-hole" as const,
-        feature,
-      })),
-      baseCuts: buildBaseCutPlan(
-        baseHoleStructure,
-        splitUnit.baseHoles,
-        splitUnit.magnetPostHoles,
-        params.baseHoleSize,
-      ),
-      finishing: "split",
+      cuts: trayCuts(splitUnit, params),
       metadata: {
         index,
         filenameLabel,
@@ -874,8 +554,13 @@ export function realizeSteppedCadSplitParts(request: {
 }): SteppedSplitPartResult[] {
   const plans = buildSplitPartRealizationPlans(request);
   const realized = plans.flatMap((plan) => {
-    const geometry = realizeCadEntity(plan);
-    return geometry ? [{ plan, part: { ...plan.metadata, geometry } }] : [];
+    const geometry = buildLayerMesh(
+      [...plan.body, ...plan.assemblyAdditions, ...plan.manufacturingAdditions],
+      [...plan.assemblyCuts, ...plan.cuts],
+    );
+    return geometry && measureVolume(geometry) > MIN_VALID_VOLUME
+      ? [{ plan, part: { ...plan.metadata, geometry } }]
+      : [];
   });
   if (resolveSteppedBaseHoleStructure(request.params) === "magnet-post-hole") {
     const overlaps = (left: Geom3, right: Geom3) => {
@@ -885,13 +570,12 @@ export function realizeSteppedCadSplitParts(request: {
         Math.abs(measureVolume(intersect(left, right))) > MIN_VALID_VOLUME;
     };
     for (const { plan, part } of realized) {
-      const interfaces = realizeRecipes([...plan.assemblyAdditions, ...plan.assemblyCuts]);
+      const interfaces = [...plan.assemblyAdditions, ...plan.assemblyCuts].map(layerSolid);
       for (const recipe of plan.manufacturingAdditions) {
-        if (recipe.kind !== "magnet-post-floor") continue;
-        const [floor] = realizeSolidRecipe(recipe);
+        const floor = layerSolid(recipe);
         if (interfaces.some((solid) => overlaps(floor, solid)) ||
             realized.some((other) => other.part !== part && overlaps(floor, other.part.geometry))) {
-          throw new Error(`槽位 ${recipe.feature.id} 的磁铁孔补强与阶梯分件装配干涉`);
+          throw new Error(`槽位 ${recipe.slotId} 的磁铁孔补强与阶梯分件装配干涉`);
         }
       }
     }
