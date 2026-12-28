@@ -34,6 +34,10 @@ function splitJunctions(polygons: Poly3[], tolerance: number): Poly3[] {
       split ??= vertices.slice(0, i + 1);
       split.push(...points);
     }
+    // JSCAD 固定连接四边形的第 0、2 点。让补点连向对角，避免同一边的三点形成反向薄片。
+    if (split?.length === 4 && vertices.length === 3 && vertices.includes(split[2])) {
+      split = [split[1], split[2], split[3], split[0]];
+    }
     return split ? { vertices: split, color: polygon.color } : polygon;
   });
 }
