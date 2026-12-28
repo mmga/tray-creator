@@ -41,6 +41,7 @@ function SquareBaseNumberField({
         {label}
       </Label>
       <DraftNumberInput
+        commitOnBlur
         id={id}
         step="any"
         value={value}

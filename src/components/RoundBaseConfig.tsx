@@ -41,6 +41,7 @@ function RoundBaseNumberField({
         {label}
       </Label>
       <DraftNumberInput
+        commitOnBlur
         id={id}
         step="any"
         value={value}

@@ -46,6 +46,7 @@ function NumberField({
     <div className="space-y-1">
       <Label htmlFor={id} className="text-xs text-muted-foreground">{label}</Label>
       <DraftNumberInput
+        commitOnBlur
         id={id}
         value={value}
         onValueChange={onChange}

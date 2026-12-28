@@ -1,8 +1,39 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 
 describe("DraftNumberInput", () => {
+  it("尺寸草稿一次提交，保留超过微调步长的精度，退出和无效值不写入", () => {
+    const onValueChange = vi.fn();
+    const renderInput = (value: number) => <DraftNumberInput commitOnBlur value={value}
+      min={30} max={5000} step={0.1} onValueChange={onValueChange} />;
+    const { rerender } = render(renderInput(85.8));
+    const input = screen.getByRole("spinbutton");
+    const type = (value: string) => fireEvent.change(input, { target: { value } });
+    act(() => input.focus());
+    for (const part of ["2", "23", "235", "235.3", "235.37"]) type(part);
+    expect(onValueChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).not.toHaveFocus();
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(235.37);
+    rerender(renderInput(235.37));
+    for (const invalid of ["", "29", "5001", "235.37"]) {
+      type(invalid);
+      fireEvent.blur(input);
+      expect(input).toHaveValue(235.37);
+    }
+    act(() => input.focus());
+    type("250");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).toHaveValue(235.37);
+    expect(input).not.toHaveFocus();
+    type("275");
+    rerender(renderInput(300));
+    fireEvent.blur(input);
+    expect(input).toHaveValue(300);
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an empty editing draft without committing zero", () => {
     const onValueChange = vi.fn();
     render(

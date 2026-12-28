@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { Slider } from "@/components/ui/slider";
-import { Input } from "@/components/ui/input";
+import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
 
 const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -40,20 +40,8 @@ export function ParamSlider({
     const safeValue = Number.isFinite(value) ? value : config.min;
     const effectiveMin = Math.min(config.min, safeValue);
     const effectiveMax = Math.max(config.max, safeValue);
-    const [inputDraft, setInputDraft] = useState(() => String(safeValue));
-    const [isInputFocused, setIsInputFocused] = useState(false);
-    const skipNextBlurCommitRef = useRef(false);
     const drag = useRef<{ target: Element; id: number } | null>(null);
     const sliderValue = useMemo(() => [safeValue], [safeValue]);
-    const displayedInputValue = isInputFocused ? inputDraft : String(safeValue);
-    const handleValueChange = useCallback(
-        (nextValue: number) => {
-            if (nextValue !== safeValue) {
-                onChange(nextValue);
-            }
-        },
-        [onChange, safeValue],
-    );
     const beginContinuousChange = (event: React.PointerEvent) => {
         if (!onContinuousChange) return;
         if (drag.current || event.button > 0) return event.preventDefault();
@@ -94,44 +82,6 @@ export function ParamSlider({
         },
         [],
     );
-    const commitInputDraft = useCallback(() => {
-        const nextValue = Number(inputDraft);
-        if (
-            inputDraft.trim() !== "" &&
-            Number.isFinite(nextValue) &&
-            (
-                allowOutOfRangeInput
-                || (nextValue >= effectiveMin && nextValue <= effectiveMax)
-            )
-        ) {
-            handleValueChange(nextValue);
-            return;
-        }
-
-        setInputDraft(String(safeValue));
-    }, [
-        allowOutOfRangeInput,
-        effectiveMax,
-        effectiveMin,
-        handleValueChange,
-        inputDraft,
-        safeValue,
-    ]);
-    const handleInputKeyDown = useCallback(
-        (event: React.KeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter") {
-                event.preventDefault();
-                skipNextBlurCommitRef.current = true;
-                commitInputDraft();
-                event.currentTarget.blur();
-                return;
-            }
-
-            blockArrowKeyParamAdjust(event);
-        },
-        [blockArrowKeyParamAdjust, commitInputDraft],
-    );
-
     return (
         <div className="space-y-2 group">
             <div className="flex items-center justify-between">
@@ -139,31 +89,16 @@ export function ParamSlider({
                     {label}
                 </Label>
                 <div className="flex items-center gap-1.5">
-                    <Input
+                    <DraftNumberInput
                         id={inputId}
-                        type="number"
                         aria-describedby={unitId}
-                        value={displayedInputValue}
+                        value={safeValue}
                         min={allowOutOfRangeInput ? undefined : effectiveMin}
                         max={allowOutOfRangeInput ? undefined : effectiveMax}
                         step="any"
-                        onFocus={() => {
-                            setInputDraft(String(safeValue));
-                            setIsInputFocused(true);
-                        }}
-                        onBlur={() => {
-                            setIsInputFocused(false);
-                            if (skipNextBlurCommitRef.current) {
-                                skipNextBlurCommitRef.current = false;
-                                return;
-                            }
-                            commitInputDraft();
-                        }}
-                        onKeyDown={handleInputKeyDown}
-                        onChange={(event) => {
-                            setIsInputFocused(true);
-                            setInputDraft(event.target.value);
-                        }}
+                        commitOnBlur
+                        onKeyDown={blockArrowKeyParamAdjust}
+                        onValueChange={onChange}
                         className="w-18 h-9 lg:h-7 text-right text-sm font-mono bg-[#1c1a16] border-[#2e2a24] text-foreground focus:border-primary/50 focus:ring-primary/20 transition-colors duration-200 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     />
                     <span id={unitId} className="text-[11px] text-muted-foreground/60 w-6 font-mono">{unit}</span>
@@ -195,7 +130,7 @@ export function ParamSlider({
                 onValueChange={([next]) => {
                     if (next === safeValue) return;
                     if (drag.current && onContinuousChange) onContinuousChange(next);
-                    else handleValueChange(next);
+                    else onChange(next);
                 }}
                 onValueCommit={commitContinuousChange}
                 className="py-1"
