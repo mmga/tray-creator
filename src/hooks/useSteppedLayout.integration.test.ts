@@ -488,6 +488,24 @@ describe("useSteppedLayout", () => {
     expect(result.current.params.spacing).toBe(8);
   });
 
+  it("固定底板搜索无解时明确告知，避免显示可应用的空操作", async () => {
+    const { result } = renderHook(() => useSteppedLayout());
+    act(() => result.current.setParams({
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular", traySizingMode: "fixed",
+      trayWidth: 50, trayDepth: 50,
+      slots: [10, 40].map(x => ({
+        id: String(x), x, y: 25, shape: "circle", width: 40, height: 40, rotation: 0,
+        groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+      })),
+    }));
+    const before = result.current.params;
+    await act(async () => { result.current.generateOptimizationProposals(); });
+    await waitFor(() => expect(result.current.isOptimizingLayout).toBe(false));
+    expect(result.current.optimizationProposals).toEqual([]);
+    expect(result.current.params).toBe(before);
+    expect(toastMock).toHaveBeenCalledWith("info", expect.stringContaining("未找到满足固定底板"));
+  });
+
   it("generates optimization proposals, applies them, and clears stale results", async () => {
     randomIdFactoryMock.createId
       .mockReturnValueOnce("group-2")

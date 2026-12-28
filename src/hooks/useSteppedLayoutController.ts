@@ -529,8 +529,13 @@ export function useSteppedLayoutController({
     setOptimizationProposals([]);
     try {
       if (!trayWorkerService) throw new Error("当前环境无法使用后台建模服务");
-      const proposals = await trayWorkerService.optimizeStepped(paramsRef.current, optimizationVariantRef.current++);
-      if (!isStale(requestId)) setOptimizationProposals(proposals);
+      const params = paramsRef.current;
+      const proposals = await trayWorkerService.optimizeStepped(params, optimizationVariantRef.current++);
+      if (isStale(requestId)) return;
+      if (!proposals.length && params.slots.length) {
+        toast("info", "未找到满足固定底板尺寸、圆角和边距的排布，请调整尺寸或间距");
+      }
+      setOptimizationProposals(proposals);
     } catch (error) {
       if (!isStale(requestId)) {
         toast("error", `排布建议生成失败：${error instanceof Error ? error.message : "未知错误"}`);

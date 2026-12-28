@@ -52,7 +52,7 @@ export function roundLayoutDimensionToTenth(value: number): number {
 }
 
 export function resolveCustomBoundarySpacing(
-  params: CustomLayoutParams,
+  params: Pick<CustomLayoutParams, "spacing" | "boundarySpacing" | "boundarySpacingIndependent">,
 ): number {
   if (params.boundarySpacingIndependent) {
     return params.boundarySpacing;
@@ -185,7 +185,8 @@ export function calculateCustomTrayFootprint(
 }
 
 export function calculateFixedCustomTrayUsableArea(
-  params: CustomLayoutParams,
+  params: Pick<CustomLayoutParams, "trayWidth" | "trayDepth" | "cornerRadius" | "sideBevelWidth"
+    | "spacing" | "boundarySpacing" | "boundarySpacingIndependent">,
 ): FixedCustomTrayUsableArea {
   const safeBevelWidth = Math.max(
     0,

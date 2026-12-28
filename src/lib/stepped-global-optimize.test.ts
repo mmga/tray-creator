@@ -268,19 +268,43 @@ describe("stepped global optimize", () => {
     ).toBe(true);
   });
 
-  it("preserves a fixed rectangular footprint and rejects proposals that do not fit", () => {
+  function fixed(count: number, width: number, depth: number, radius = 0) {
+    const params = createParams();
+    return {
+      ...params, footprintStyle: "rectangular" as const, traySizingMode: "fixed" as const,
+      trayWidth: width, trayDepth: depth, cornerRadius: radius,
+      slots: Array.from({ length: count }, (_, i) => ({
+        ...params.slots[3], id: "c" + i, x: 35 + 40 * i, y: 60, slotWidth: 25.6,
+      })),
+    };
+  }
+
+  it("固定底板无可用排布时不把原设计包装为可应用的建议", () => {
+    const params = { ...createParams(), footprintStyle: "rectangular" as const,
+      traySizingMode: "fixed" as const, trayWidth: 80, trayDepth: 80 };
+    const before = structuredClone(params);
+    expect(generateSteppedOptimizationProposals(params)).toEqual([]);
+    expect(params).toEqual(before);
+    expect(generateSteppedOptimizationProposals(fixed(4, 66.2, 66.2, 30))).toEqual([]);
+  });
+
+  it("在固定尺寸内校验完整边距，不能因摘要取整吞掉真实欠量", () => {
+    const params = fixed(2, 66.2, 50);
+    expect(generateSteppedOptimizationProposals(params)).toHaveLength(1);
+    params.slots[0].slotWidth += 0.001;
+    expect(generateSteppedOptimizationProposals(params)).toEqual([]);
+  });
+
+  it("先排到固定底板的实际位置再校验磁吸孔，窄板也能单列排列", () => {
     const params = {
-      ...createParams(),
-      footprintStyle: "rectangular" as const,
-      traySizingMode: "fixed" as const,
-      trayWidth: 80,
-      trayDepth: 80,
+      ...fixed(4, 50, 160, 4), baseHoleStructure: "magnetic-base-hole" as const,
+      smallBaseHoleSize: "25" as const,
     };
     const [proposal] = generateSteppedOptimizationProposals(params);
-
-    expect(proposal.params).toEqual(params);
-    expect(proposal.metrics.width).toBe(80);
-    expect(proposal.metrics.depth).toBe(80);
+    expect(proposal.metrics).toMatchObject({ width: 50, depth: 160 });
+    for (const slot of proposal.params.slots) expect(slot.x).toBeCloseTo(25, 6);
+    const ys = proposal.params.slots.map(slot => slot.y);
+    expect(Math.min(...ys) + Math.max(...ys)).toBeCloseTo(160, 6);
   });
 
   it("keeps each packed row centered to favor symmetrical layouts", () => {

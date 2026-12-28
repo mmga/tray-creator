@@ -8,6 +8,8 @@
  * - 策略配置（魔数） → stepped-optimize-config.ts
  */
 import { MAX_BUILD_SIZE } from "@/lib/config";
+import { getSelectionBounds } from "@/lib/canvas-slot-geometry";
+import { calculateFixedCustomTrayUsableArea, isCustomSlotWithinFixedTrayUsableArea } from "@/lib/custom-layout-math";
 import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
@@ -38,12 +40,6 @@ import {
 } from "@/lib/stepped-optimize-shelf-packer";
 
 type ProposalKind = "compact";
-
-interface ProposalSeed {
-  kind: ProposalKind;
-  label: string;
-  slots: SteppedSlot[];
-}
 
 interface CompactCandidate {
   metrics: CompactCandidateEvaluation;
@@ -93,27 +89,43 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
   const candidates = new Map<string, CompactCandidate>();
   const slotAreas = new Map<string, number>();
   const heights = getSteppedColumnHeights(params);
+  const fixed = params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
+  const area = fixed ? calculateFixedCustomTrayUsableArea({
+    ...params, sideBevelWidth: 0, cornerRadius: params.cornerRadius ?? 0,
+    boundarySpacing: params.boundarySpacing ?? params.spacing,
+    boundarySpacingIndependent: params.boundarySpacingIndependent ?? false,
+  }) : null;
+  if (area) candidateWidths.push(area.width + params.spacing, maxSlotWidth);
 
   function consider(slots: SteppedSlot[], width: number, separateLevels = false) {
     const packed = packSlotsIntoShelves(slots, params.spacing, width, heights, separateLevels);
-    const normalized = normalizeSlotsToOrigin(packed.slots, params.spacing);
-    const key = serializeSlots(normalized);
+    let placed: SteppedSlot[];
+    if (area) {
+      // 固定板的孔位和圆角都依赖绝对坐标，先居中再评价，不能用显示尺寸判断能否放下。
+      const bounds = getSelectionBounds(packed.slots)!;
+      const dx = (params.trayWidth - bounds.minX - bounds.maxX) / 2;
+      const dy = (params.trayDepth - bounds.minY - bounds.maxY) / 2;
+      placed = packed.slots.map(slot => ({ ...slot, x: slot.x + dx, y: slot.y + dy }));
+      if (!placed.every(slot => isCustomSlotWithinFixedTrayUsableArea(slot, area))) return;
+    } else {
+      placed = normalizeSlotsToOrigin(packed.slots, params.spacing);
+    }
+    const key = serializeSlots(placed);
     const existing = candidates.get(key);
     const metrics = existing
       ? { ...existing.metrics, symmetryPenalty: packed.symmetryPenalty, rowCount: packed.rowCount }
-      : evaluateCompactCandidate(params, normalized, packed.symmetryPenalty, packed.rowCount, slotAreas);
+      : evaluateCompactCandidate(params, placed, packed.symmetryPenalty, packed.rowCount, slotAreas);
     if (!existing || compareCompactCandidateEvaluations(metrics, existing.metrics) < 0) {
-      candidates.set(key, { key, metrics, slots: normalized });
+      candidates.set(key, { key, metrics, slots: placed });
     }
   }
 
   for (const width of candidateWidths) {
     for (const slots of orderVariants) consider(slots, width);
   }
-  const fixed = params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
   const maxWidth = fixed ? params.trayWidth : MAX_BUILD_SIZE;
-  const maxDepth = fixed ? params.trayDepth : MAX_BUILD_SIZE;
-  const fits = ({ metrics }: CompactCandidate) => metrics.width <= maxWidth && metrics.depth <= maxDepth;
+  const fits = ({ metrics }: CompactCandidate) => fixed ||
+    (metrics.width <= MAX_BUILD_SIZE && metrics.depth <= MAX_BUILD_SIZE);
   const hasClearLayout = () => [...candidates.values()].some(candidate => fits(candidate) && !candidate.metrics.coveredSlotCount);
   if (!hasClearLayout()) {
     // 仍允许不同组共行，只有常规排布全被挡时才尝试把相近高度放在一起。
@@ -127,35 +139,13 @@ function buildCompactCandidates(params: SteppedLayoutParams): CompactCandidate[]
 
   const all = [...candidates.values()];
   const fitting = all.filter(fits);
-  const layouts = hasClearLayout() || (fixed && fitting.length > 0) ? fitting : all;
+  const layouts = hasClearLayout() ? fitting : all;
   const leastCovered = Math.min(...layouts.map(candidate => candidate.metrics.coveredSlotCount));
   return layouts
     .filter(candidate => candidate.metrics.coveredSlotCount === leastCovered)
     .sort((left, right) =>
       compareCompactCandidateEvaluations(left.metrics, right.metrics) || left.key.localeCompare(right.key))
     .slice(0, COMPACT_CANDIDATE_LIMIT);
-}
-
-function createCompactSeed(
-  params: SteppedLayoutParams,
-  variantIndex: number = 0,
-): ProposalSeed {
-  const candidates = buildCompactCandidates(params);
-  const selectedCandidate =
-    candidates[
-      ((variantIndex % candidates.length) + candidates.length) %
-        candidates.length
-    ];
-  const fallbackSlots = normalizeSlotsToOrigin(
-    sortSlotsByEffectiveSize(params.slots, params.spacing),
-    params.spacing,
-  );
-
-  return {
-    kind: "compact",
-    label: "紧凑对称",
-    slots: selectedCandidate?.slots ?? fallbackSlots,
-  };
 }
 
 function calculateDisplacement(
@@ -181,38 +171,15 @@ function calculateDisplacement(
 
 function finalizeProposal(
   params: SteppedLayoutParams,
-  seed: ProposalSeed,
+  slots: SteppedSlot[],
 ): SteppedOptimizationProposal {
-  const compactedSlots = normalizeSlotsToOrigin(seed.slots, params.spacing);
-  const compactedParams = { ...params, slots: compactedSlots };
-  const compactedDims = calculateSteppedEffectiveDimensions(
-    compactedParams,
-    constructCandidateState(compactedParams),
-  );
+  const compactedParams = { ...params, slots };
   const usesFixedRectangularFootprint =
-    params.footprintStyle === "rectangular" &&
-    params.traySizingMode === "fixed";
-  const fitsFixedFootprint =
-    compactedDims.width <= params.trayWidth &&
-    compactedDims.depth <= params.trayDepth;
-  const nextParams = usesFixedRectangularFootprint
-    ? fitsFixedFootprint
-      ? {
-          ...compactedParams,
-          slots: compactedSlots.map((slot) => ({
-            ...slot,
-            x:
-              slot.x +
-              params.trayWidth / 2 -
-              (compactedDims.minX + compactedDims.maxX) / 2,
-            y:
-              slot.y +
-              params.trayDepth / 2 -
-              (compactedDims.minY + compactedDims.maxY) / 2,
-          })),
-        }
-      : params
-    : trimSteppedBaseplate(compactedParams, compactedDims);
+    params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
+  const nextParams = usesFixedRectangularFootprint ? compactedParams : trimSteppedBaseplate(
+    compactedParams,
+    calculateSteppedEffectiveDimensions(compactedParams, constructCandidateState(compactedParams)),
+  );
   const state = constructCandidateState(nextParams);
   const contentDims = calculateSteppedEffectiveDimensions(nextParams, state);
   const covered = findCoveredSteppedSlots(nextParams, state).length;
@@ -234,9 +201,9 @@ function finalizeProposal(
   };
 
   return {
-    id: seed.kind,
-    kind: seed.kind,
-    label: seed.label,
+    id: "compact",
+    kind: "compact",
+    label: "紧凑对称",
     description: covered
       ? `仍有 ${covered} 个槽口被上层遮挡，请检查分组或调整位置。`
       : "在全部凹槽间自由排列，保留分组，优先保证槽口畅通。",
@@ -253,5 +220,9 @@ export function generateSteppedOptimizationProposals(
     return [];
   }
 
-  return [finalizeProposal(params, createCompactSeed(params, options.variantIndex ?? 0))];
+  const candidates = buildCompactCandidates(params);
+  if (!candidates.length) return [];
+  const index = (options.variantIndex ?? 0) % candidates.length;
+  const selected = candidates[(index + candidates.length) % candidates.length];
+  return [finalizeProposal(params, selected.slots)];
 }
