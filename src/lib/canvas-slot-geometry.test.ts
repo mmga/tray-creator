@@ -57,6 +57,17 @@ describe("canvas slot geometry", () => {
     expect(rotated.halfH).toBeCloseTo(10.2, 5);
   });
 
+  it("自动矩形上沿按成品精度取整后再加斜面，保持布局中心", () => {
+    const slots = [30, 268.01].map(x => ({
+      x, y: 20, shape: "circle" as const, width: 10, height: 10, slotWidth: 10, slotHeight: 10, rotation: 0,
+    }));
+    const bounds = calculateEffectiveBaseplate(slots, 100, 3, undefined, 3);
+    expect(bounds.width).toBe(260);
+    expect(bounds.height).toBe(22);
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(149.005, 8);
+    expect(bounds.y + bounds.height / 2).toBe(80);
+  });
+
   it("builds effective baseplate bounds in canvas coordinates", () => {
     expect(calculateEffectiveBaseplate([], 200, 5)).toEqual({
       hasSlots: false,
@@ -100,7 +111,9 @@ describe("canvas slot geometry", () => {
     );
 
     expect(expandedBounds.hasSlots).toBe(true);
-    expect(expandedBounds.x).toBeCloseTo(12.8, 5);
+    const right = 80 + getEllipseBoundingBox(20, 10, 45, "ellipse", 3.7, 0.8).halfW;
+    expect(expandedBounds.width).toBe(Math.round((right - 19.8 + 14) * 10) / 10);
+    expect(expandedBounds.x + expandedBounds.width / 2).toBeCloseTo((19.8 + right) / 2, 8);
     expect(expandedBounds.y).toBeLessThan(baselineBounds.y);
     expect(expandedBounds.width).toBeGreaterThan(baselineBounds.width);
     expect(expandedBounds.height).toBeGreaterThan(baselineBounds.height);

@@ -8,12 +8,14 @@ import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contou
 
 export function buildSteppedLayoutEditorViewportModel({
   params,
+  outputSize,
   focusedGroupId,
   groupOutlines,
   boundaryLabels,
   contouredState,
 }: {
   params: SteppedLayoutParams;
+  outputSize: { width: number; depth: number };
   focusedGroupId: string | null;
   groupOutlines: GroupOutlinePreview[] | null;
   boundaryLabels?: ReadonlyMap<string, string>;
@@ -38,6 +40,7 @@ export function buildSteppedLayoutEditorViewportModel({
     trayFrame: {
       width: params.trayWidth,
       depth: params.trayDepth,
+      outputSize,
       spacing: params.spacing,
       boundarySpacing,
       cornerRadius,

@@ -1,4 +1,4 @@
-import { getSelectionBounds } from "@/lib/canvas-slot-geometry";
+import { getSelectionBounds, roundLayoutDimensionToTenth } from "@/lib/canvas-slot-geometry";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import { RENDER_CONFIG } from "@/lib/config";
@@ -47,9 +47,7 @@ export interface FixedCustomTrayUsableArea {
   cornerRadius: number;
 }
 
-export function roundLayoutDimensionToTenth(value: number): number {
-  return Math.round(value * 10) / 10;
-}
+export { roundLayoutDimensionToTenth };
 
 export function resolveCustomBoundarySpacing(
   params: Pick<CustomLayoutParams, "spacing" | "boundarySpacing" | "boundarySpacingIndependent">,

@@ -34,6 +34,20 @@ function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>, bound
 }
 
 describe("布局定位和选区操作", () => {
+  it("阶梯上层伸出固定底板时按成品尺寸预警，保留小数且不误报边界值", () => {
+    const canvas = (width: number) => <LayoutCanvas model={{
+      trayFrame: {
+        width: 210, depth: 120, spacing: 3, boundarySpacing: 3, cornerRadius: 4,
+        sideBevelWidth: 0, showEffectiveBaseplate: false, showMaxBuildBoundary: false,
+        outputSize: { width, depth: 120 },
+      },
+      slots: [circle("a", 50, 30), circle("b", 160, 90)], overlays: {}, interactions: {},
+    }} commands={{ updateSlotPosition: vi.fn(), removeSlots: vi.fn() }} />;
+    const { rerender } = render(canvas(260.4));
+    expect(screen.getByRole("alert")).toHaveTextContent("260.4 × 120 mm");
+    rerender(canvas(260));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   it("侧栏定位会聚焦真实画布、同步选区，普通重绘不重复抢回选择", async () => {
     const { commands, svg, locate, bounds } = setup([circle("a", 30, 50), circle("b", 70, 50)]);
     const ids = ["a", "b", "已删除"];

@@ -30,6 +30,22 @@ describe("custom layout editor viewport model", () => {
     expect(model.overlays.groupOutlines?.[0].cornerMarkers).toHaveLength(4);
   });
 
+  it("弧形按实际轮廓报告占地，休眠斜面不画边线也不参与超限", () => {
+    const params: CustomLayoutParams = {
+      ...CUSTOM_LAYOUT_DEFAULTS,
+      footprintStyle: "contoured", sideBevelWidth: 3, trayWidth: 300,
+      boundarySpacingIndependent: true, boundarySpacing: 3,
+      slots: [30, 272].map(x => ({
+        id: String(x), x, y: 20, shape: "circle", width: 10, height: 10, slotWidth: 10, slotHeight: 10, rotation: 0,
+      })),
+    };
+    const { trayFrame } = buildCustomLayoutEditorViewportModel(params, readyState(params));
+    expect(trayFrame.outputSize).toMatchObject({ width: 258, depth: 16 });
+    expect(trayFrame.sideBevelWidth).toBe(0);
+    expect(params.sideBevelWidth).toBe(3);
+    expect(buildCustomLayoutEditorViewportModel(params).trayFrame.outputSize).toBeUndefined();
+  });
+
   it("keeps automatic mode on the dynamic effective-baseplate overlay", () => {
     const model = buildCustomLayoutEditorViewportModel(CUSTOM_LAYOUT_DEFAULTS);
 

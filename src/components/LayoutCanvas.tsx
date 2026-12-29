@@ -560,20 +560,19 @@ export default function LayoutCanvas({
   const effectiveBaseplate = useMemo(
     () =>
       calculateEffectiveBaseplate(
-        slots,
+        showEffectiveBaseplate ? slots : [],
         trayDepth,
         boundarySpacing,
         undefined,
         sideBevelWidth,
       ),
-    [boundarySpacing, sideBevelWidth, slots, trayDepth],
+    [boundarySpacing, showEffectiveBaseplate, sideBevelWidth, slots, trayDepth],
   );
 
-  const isEffectiveOversized =
-    (fixedUsableArea ? trayWidth : effectiveBaseplate.width) >
-      MAX_BUILD_SIZE ||
-    (fixedUsableArea ? trayDepth : effectiveBaseplate.height) >
-      MAX_BUILD_SIZE;
+  const outputSize = trayFrame.outputSize ?? (fixedUsableArea
+    ? trayFrame
+    : { width: effectiveBaseplate.width, depth: effectiveBaseplate.height });
+  const isEffectiveOversized = outputSize.width > MAX_BUILD_SIZE || outputSize.depth > MAX_BUILD_SIZE;
 
   const symmetryAxes =
     selectedSymmetrySlots.length > 0
@@ -1165,11 +1164,8 @@ export default function LayoutCanvas({
 
           {isEffectiveOversized && (
             <div role="alert" className="px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm">
-              {fixedUsableArea ? "打印边框超限" : "有效底板超限"}:{" "}
-              {(fixedUsableArea ? trayWidth : effectiveBaseplate.width).toFixed(0)}{" "}
-              ×{" "}
-              {(fixedUsableArea ? trayDepth : effectiveBaseplate.height).toFixed(0)}{" "}
-              mm
+              {fixedUsableArea ? "打印边框超限" : showEffectiveBaseplate ? "有效底板超限" : "成品尺寸超限"}{" "}
+              {Number(outputSize.width.toFixed(3))} × {Number(outputSize.depth.toFixed(3))} mm
             </div>
           )}
 

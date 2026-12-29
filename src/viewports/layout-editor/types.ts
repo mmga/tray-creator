@@ -24,6 +24,8 @@ export interface LayoutEditorViewportModel {
     sideBevelWidth: number;
     showEffectiveBaseplate: boolean;
     showMaxBuildBoundary: boolean;
+    /** 贴合轮廓和阶梯的成品外形可能超出槽位外接框。 */
+    outputSize?: { width: number; depth: number };
     fixedUsableArea?: FixedCustomTrayUsableArea;
   };
   slots: LayoutEditorSlot[];

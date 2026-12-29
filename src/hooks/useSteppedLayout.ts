@@ -81,6 +81,7 @@ export type SteppedViewportModel = Pick<
   | "params"
   | "magnetHoleSession"
   | "persistedParams"
+  | "effectiveDimensions"
   | "slotIssues"
   | "setContouredWorkingPreviewEnabled"
   | "cancelContinuousEdit"

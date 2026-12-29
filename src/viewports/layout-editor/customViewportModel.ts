@@ -1,5 +1,6 @@
 import type { CustomLayoutParams, GroupOutlinePreview } from "@/types/custom-tray";
 import {
+  calculateCustomTrayFootprint,
   calculateFixedCustomTrayUsableArea,
   resolveCustomFootprintStyle,
   resolveCustomTraySizingMode,
@@ -71,7 +72,10 @@ export function buildCustomLayoutEditorViewportModel(
         ? params.boundarySpacing
         : params.spacing,
       cornerRadius: isBox ? STACKABLE_BOX_SPECS.outerCornerRadius : params.cornerRadius,
-      sideBevelWidth: isBox ? 0 : params.sideBevelWidth,
+      sideBevelWidth: isBox || isContoured ? 0 : params.sideBevelWidth,
+      outputSize: isContoured && contoured?.bodyCount
+        ? calculateCustomTrayFootprint(params, contouredState)
+        : undefined,
       // contoured 下不显示矩形 effective baseplate（改用 groupOutlines 渲染贴合轮廓）
       // rectangular 下保持原语义：auto 显示 effective，fixed 不显示（CONTEXT:619-620）
       showEffectiveBaseplate: !isContoured && !isFixed && !isBox,

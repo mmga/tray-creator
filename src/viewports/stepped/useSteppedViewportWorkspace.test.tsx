@@ -13,6 +13,7 @@ describe("useSteppedViewportWorkspace", () => {
       magnetHoleSession: { epoch: 0, revision: 0 },
       params: STEPPED_LAYOUT_DEFAULTS,
       persistedParams: STEPPED_LAYOUT_DEFAULTS,
+      effectiveDimensions: { width: 0, depth: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 },
       setContouredWorkingPreviewEnabled: vi.fn(),
       cancelContinuousEdit,
       slotIssues: null,

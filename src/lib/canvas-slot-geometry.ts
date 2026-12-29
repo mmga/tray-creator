@@ -109,6 +109,10 @@ export function getSelectionBounds(
   return { minX, maxX, minY, maxY };
 }
 
+export function roundLayoutDimensionToTenth(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
 export function calculateEffectiveBaseplate(
   slots: ReadonlyArray<CanvasGeometrySlot>,
   trayDepth: number,
@@ -128,19 +132,15 @@ export function calculateEffectiveBaseplate(
   }
 
   const { minX, maxX, minY, maxY } = bounds;
-  const safeSideBevelWidth = Math.max(0, sideBevelWidth);
-
+  // 与自动矩形建模一致，先按上沿取整，再扩展斜面并按原布局中心定位。
+  const bevel = Math.max(0, sideBevelWidth) * 2;
+  const width = Math.max(0, roundLayoutDimensionToTenth(maxX - minX + boundarySpacing * 2) + bevel);
+  const height = Math.max(0, roundLayoutDimensionToTenth(maxY - minY + boundarySpacing * 2) + bevel);
   return {
     hasSlots: true,
-    x: minX - boundarySpacing - safeSideBevelWidth,
-    y: trayDepth - (maxY + boundarySpacing + safeSideBevelWidth),
-    width: Math.max(
-      0,
-      maxX - minX + boundarySpacing * 2 + safeSideBevelWidth * 2,
-    ),
-    height: Math.max(
-      0,
-      maxY - minY + boundarySpacing * 2 + safeSideBevelWidth * 2,
-    ),
+    x: (minX + maxX - width) / 2,
+    y: trayDepth - (minY + maxY + height) / 2,
+    width,
+    height,
   };
 }

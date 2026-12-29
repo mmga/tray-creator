@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { ModeInteractionState } from "@/hooks/useModeInteractionState";
 import type { SteppedViewportModel } from "@/hooks/useSteppedLayout";
 import type { TrayViewerSplitPart } from "@/components/TrayViewer";
+import { getSteppedOutputSize } from "@/lib/stepped-layout-math";
 import { buildSteppedLayoutEditorViewportModel } from "@/viewports/layout-editor/steppedViewportModel";
 import { ViewportTabs } from "@/viewports/shared/ViewportTabs";
 import type { ModeViewportWorkspace } from "@/viewports/types";
@@ -55,6 +56,11 @@ export function useSteppedViewportWorkspace({
     resetInteractionState,
   } = interactionState;
   const persistedParams = model.persistedParams ?? model.params;
+  // 和摘要共用已提交尺寸，拖动时不逐帧重建固定阶梯上层。
+  const outputSize = useMemo(
+    () => getSteppedOutputSize(persistedParams, model.effectiveDimensions),
+    [persistedParams, model.effectiveDimensions],
+  );
   const editInteractionChanged = useCallback((isInteracting: boolean) => {
     // 拖动时轮廓已冻结，只更新槽位、吸附和碰撞，避免逐帧重建隐藏的几何。
     model.setContouredWorkingPreviewEnabled?.(rightView === "2d" && !isInteracting);
@@ -106,6 +112,7 @@ export function useSteppedViewportWorkspace({
         canRedo={model.canRedo}
         model={buildSteppedLayoutEditorViewportModel({
           params: model.params,
+          outputSize,
           focusedGroupId: previewGroupId,
           groupOutlines: model.outlinePreview,
           // 拖动中不把上次提交的材料检查结果套用到新位置。
@@ -137,7 +144,7 @@ export function useSteppedViewportWorkspace({
         }}
       />
     ),
-    [activeSteppedGroupId, boundaryLabels, editInteractionChanged, locateSlotIds, model, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
+    [activeSteppedGroupId, boundaryLabels, editInteractionChanged, locateSlotIds, model, outputSize, persistedParams, previewGroupId, rightView, setSelectedSlotIds],
   );
 
   const viewport = useMemo(
