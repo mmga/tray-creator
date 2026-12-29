@@ -671,6 +671,32 @@ describe("CAD Stepped Construction geometry", () => {
     expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: false })).toHaveLength(2);
   });
 
+  it.each(["rectangular", "contoured"] as const)("%s 同高下件避开跨分界的定位销，只在一件上生成", footprintStyle => {
+    const params = createParams();
+    params.footprintStyle = footprintStyle;
+    params.enableSplitLocators = true;
+    params.groups.push({ ...params.groups[0], id: "right" });
+    const [left, high] = params.slots;
+    params.slots = [
+      { ...left, x: 60, y: 80 },
+      { ...left, id: "right", groupId: "right", x: 120, y: 80 },
+      { ...high, x: 90, y: 120 },
+    ];
+    for (const enableSplitRecess of [false, true]) {
+      const parts = createSteppedCadSplitParts({ ...params, enableSplitRecess });
+      const { cx, cy } = buildSteppedCadFeatureGraph(params).slotHoles.find(hole => hole.id === high.id)!;
+      const hasWall = (part: typeof parts[number]) => part.geometry.polygons.some(({ vertices }) =>
+        vertices.every(([x, y]) => Math.hypot(x - cx, y - cy) < 3.5));
+      expect(parts.slice(0, 2).filter(hasWall).length).toBe(1);
+      expect(hasWall(parts[2])).toBe(true);
+    }
+
+    params.slots[0].x = 74.5;
+    params.slots[1].x = 105.5;
+    expect(() => createSteppedCadSplitParts(params)).toThrow(/定位.*归并/);
+    expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: false })).toHaveLength(3);
+  });
+
   it("中间层高 1.2 mm 时，两侧定位销和孔逐层配对", () => {
     const params = { ...createParams(), enableSplitRecess: true, enableSplitLocators: true, holeDepth: 0.4 };
     params.groups.push({ ...params.groups[0], id: "mid", bottomHeight: 11.2 });

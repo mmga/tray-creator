@@ -18,13 +18,18 @@ import type {
   SteppedCadGroupFeature,
   SteppedCadSlotHoleFeature,
 } from "@/lib/stepped-cad-feature-graph";
-import type {
-  SteppedCadLayerProfilePlan,
-  SteppedCadSplitProfilePlan,
+import { profileEdges } from "@/lib/model-utils";
+import { circleFitsMaterialEdges } from "@/lib/slot-profile-geometry";
+import {
+  resolveAssemblyMode,
+  type SteppedCadLayerProfilePlan,
+  type SteppedCadSplitProfilePlan,
 } from "@/lib/stepped-cad-split-profiles";
-import type {
-  SteppedCadSplitPartitionPlan,
-  SteppedCadSplitPartitionUnit,
+import {
+  LOCATOR_CLEARANCE,
+  type LocatorPoint,
+  type SteppedCadSplitPartitionPlan,
+  type SteppedCadSplitPartitionUnit,
 } from "@/lib/stepped-cad-split-partition-plan";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
@@ -37,12 +42,8 @@ const { circle } = primitives;
 const { translate } = transforms;
 const FEATURE_EPSILON = 0.02;
 const INTERFACE_FOOTPRINT_SEGMENTS = 24;
-const LOCATOR_PIN_RADIUS = 3;
-const LOCATOR_CLEARANCE = 0.35;
 const LOCATOR_MAX_HEIGHT = 1.8;
 const LOCATOR_TAPER_STEPS = 6;
-const LOCATOR_MAX_COUNT = 6;
-const LOCATOR_MIN_SPACING = 14;
 const MIN_VALID_VOLUME = 0.001;
 
 export function realizeSteppedCadWhole(
@@ -105,19 +106,6 @@ function baseHoleCuts(
   return cuts;
 }
 
-type LocatorPoint = {
-  slot: SteppedCadSlotHoleFeature;
-  cx: number;
-  cy: number;
-  radius: number;
-};
-
-type InterfaceLocator = {
-  interfaceHeight: number;
-  depth: number;
-  points: LocatorPoint[];
-};
-
 type LocatorLayer = CadLayer & { point: LocatorPoint };
 
 interface CadSplitPartRealizationPlan {
@@ -127,21 +115,6 @@ interface CadSplitPartRealizationPlan {
   manufacturingAdditions: (CadLayer & { slotId: string })[];
   cuts: CadLayer[];
   metadata: Omit<SteppedSplitPartResult, "geometry">;
-}
-
-function getSlotCenter(slotHoles: readonly SteppedCadSlotHoleFeature[]) {
-  const totals = slotHoles.reduce(
-    (acc, slot) => ({
-      x: acc.x + slot.cx,
-      y: acc.y + slot.cy,
-    }),
-    { x: 0, y: 0 },
-  );
-  const count = Math.max(slotHoles.length, 1);
-  return {
-    x: totals.x / count,
-    y: totals.y / count,
-  };
 }
 
 function buildSplitPartLabel(
@@ -168,19 +141,6 @@ function layerSolid({ footprint, fromHeight, toHeight }: CadLayer) {
   return translate([0, 0, fromHeight], extrudeLinear({ height: toHeight - fromHeight }, footprint));
 }
 
-function resolveSplitAssemblyMode(
-  params: SteppedLayoutParams,
-) {
-  return {
-    enableRecess:
-      params.enableSplitRecess === true ||
-      params.splitAssemblyMode === "locator-recess",
-    enableLocators:
-      params.enableSplitLocators === true ||
-      params.splitAssemblyMode === "locator-recess",
-  };
-}
-
 function buildLocatorFootprint(point: LocatorPoint) {
   return translate(
     [point.cx, point.cy],
@@ -189,88 +149,6 @@ function buildLocatorFootprint(point: LocatorPoint) {
       segments: INTERFACE_FOOTPRINT_SEGMENTS,
     }),
   ) as Geom2;
-}
-
-function selectInterfaceLocatorPoints(
-  splitUnit: SteppedCadSplitPartitionUnit,
-) {
-  const candidates = splitUnit.slotHoles.map((slotHole) => ({
-    slot: slotHole,
-    cx: slotHole.cx,
-    cy: slotHole.cy,
-    radius: Math.min(
-      LOCATOR_PIN_RADIUS,
-      Math.max(1.5, slotHole.connectorRadius - LOCATOR_CLEARANCE),
-    ),
-  }));
-  if (candidates.length <= 1) {
-    return candidates;
-  }
-
-  const center = getSlotCenter(splitUnit.slotHoles);
-  const remaining = [...candidates];
-  const selected: LocatorPoint[] = [];
-  const firstIndex = remaining.reduce((bestIndex, candidate, index) => {
-    const best = remaining[bestIndex];
-    const candidateDistance = Math.hypot(candidate.cx - center.x, candidate.cy - center.y);
-    const bestDistance = Math.hypot(best.cx - center.x, best.cy - center.y);
-    return candidateDistance > bestDistance ? index : bestIndex;
-  }, 0);
-
-  selected.push(remaining.splice(firstIndex, 1)[0]);
-  while (selected.length < LOCATOR_MAX_COUNT && remaining.length > 0) {
-    let bestIndex = 0;
-    let bestDistance = -Infinity;
-    for (let index = 0; index < remaining.length; index += 1) {
-      const candidate = remaining[index];
-      const nearestSelectedDistance = Math.min(
-        ...selected.map((point) =>
-          Math.hypot(candidate.cx - point.cx, candidate.cy - point.cy),
-        ),
-      );
-      if (nearestSelectedDistance > bestDistance) {
-        bestDistance = nearestSelectedDistance;
-        bestIndex = index;
-      }
-    }
-
-    if (bestDistance < LOCATOR_MIN_SPACING && selected.length >= 3) {
-      break;
-    }
-    selected.push(remaining.splice(bestIndex, 1)[0]);
-  }
-
-  return selected.sort((left, right) => left.cx - right.cx || left.cy - right.cy);
-}
-
-function filterLocatorPointsOnFootprint(
-  points: LocatorPoint[],
-  footprint: Geom2 | null,
-) {
-  if (!footprint) {
-    return points;
-  }
-
-  return points.filter((point) => {
-    try {
-      const contact = intersectFootprints(buildLocatorFootprint(point), footprint);
-      return !isEmptyGeom2(contact);
-    } catch {
-      return true;
-    }
-  });
-}
-
-function mergeLocatorPoints(left: LocatorPoint[], right: LocatorPoint[]) {
-  const merged = new Map<string, LocatorPoint>();
-  for (const point of [...left, ...right]) {
-    merged.set(`${point.cx.toFixed(2)}:${point.cy.toFixed(2)}`, point);
-  }
-  return [...merged.values()];
-}
-
-function locatorDepth(depthByHeight: ReadonlyMap<number, number>, height: number) {
-  return Math.min(depthByHeight.get(height) ?? 0, LOCATOR_MAX_HEIGHT);
 }
 
 function locatorLayers(point: LocatorPoint, base: number, depth: number, clearance = 0): LocatorLayer[] {
@@ -302,61 +180,41 @@ function locatorLayers(point: LocatorPoint, base: number, depth: number, clearan
   return layers;
 }
 
-function buildInterfaceLocatorMap(
-  splitUnit: SteppedCadSplitPartitionUnit,
-  splitUnits: readonly SteppedCadSplitPartitionUnit[],
-  depthByHeight: ReadonlyMap<number, number>,
+function buildLocatorLayers(
+  units: readonly SteppedCadSplitPartitionUnit[],
+  profiles: SteppedCadSplitProfilePlan,
+  recess: boolean,
 ) {
-  const locators = new Map<number, InterfaceLocator>();
-  const splitUnitHeights = new Set(splitUnit.groups.map((group) => group.columnHeight));
+  const layers = new Map(units.map(unit => [unit.unitKey, {
+    assemblyAdditions: [] as LocatorLayer[],
+    assemblyCuts: [] as LocatorLayer[],
+  }]));
+  for (const upper of units) {
+    if (!upper.locatorPoints.length) continue;
+    const height = upper.externalBaseHeight;
+    const depth = profiles.depthByHeight.get(height) ?? 0;
+    if (depth <= 0) continue;
+    const active = profiles.interfaces.filter(item => item.upperUnitKey === upper.unitKey && item.state === "active");
+    if (recess && !active.length) continue;
+    const base = recess ? height - depth : height;
+    const length = Math.min(depth, LOCATOR_MAX_HEIGHT);
+    const supports = units.flatMap(lower => {
+      if (recess && !active.some(item => item.lowerUnitKey === lower.unitKey)) return [];
+      const surface = lower.supportFootprintsByHeight.find(entry => entry.topHeight === height);
+      return surface ? [{ unitKey: lower.unitKey, edges: profileEdges(surface.footprint) }] : [];
+    });
 
-  for (const otherSplitUnit of splitUnits) {
-    if (otherSplitUnit.unitKey === splitUnit.unitKey) {
-      continue;
+    // 每对销孔只规划一次。相交不足以证明一件能承托整根销。
+    for (const point of upper.locatorPoints) {
+      const owners = supports.filter(({ edges }) => circleFitsMaterialEdges(edges, point.cx, point.cy, point.radius));
+      if (owners.length !== 1) {
+        throw new Error(`高度 ${height} mm 的定位柱无法由一个下件完整承托，请调整排布、关闭定位柱或归并分组`);
+      }
+      layers.get(owners[0].unitKey)!.assemblyAdditions.push(...locatorLayers(point, base, length));
+      layers.get(upper.unitKey)!.assemblyCuts.push(...locatorLayers(point, base, length, LOCATOR_CLEARANCE));
     }
-
-    const otherBaseHeight = otherSplitUnit.externalBaseHeight;
-    if (!splitUnitHeights.has(otherBaseHeight)) {
-      continue;
-    }
-
-    const depth = locatorDepth(depthByHeight, otherBaseHeight);
-    if (depth <= 0) {
-      continue;
-    }
-
-    const contactFootprint = splitUnit.supportFootprintsByHeight.find(
-      (entry) => entry.topHeight === otherBaseHeight,
-    )?.footprint ?? null;
-    const points = filterLocatorPointsOnFootprint(
-      selectInterfaceLocatorPoints(otherSplitUnit),
-      contactFootprint,
-    );
-    if (points.length === 0) {
-      continue;
-    }
-
-    const existing = locators.get(otherBaseHeight);
-
-    locators.set(
-      otherBaseHeight,
-      existing
-        ? {
-            interfaceHeight: otherBaseHeight,
-            depth,
-            points: mergeLocatorPoints(existing.points, points),
-          }
-        : {
-            interfaceHeight: otherBaseHeight,
-            depth,
-            points,
-          },
-    );
   }
-
-  return [...locators.values()].sort(
-    (left, right) => left.interfaceHeight - right.interfaceHeight,
-  );
+  return layers;
 }
 
 function requireSplitMagneticSupport(
@@ -401,79 +259,21 @@ function buildSplitPartRealizationPlans({
   params: Readonly<SteppedLayoutParams>;
 },
 ): CadSplitPartRealizationPlan[] {
-  const grooveDepth = params.splitGrooveDepth;
   const splitUnits = partitionPlan.units;
   const slotCuts = splitUnits.flatMap(owner => owner.slotHoles.map(slot => ({ owner, cut: slotCut(slot) })));
-  const assemblyMode = resolveSplitAssemblyMode(params);
+  const locators = buildLocatorLayers(splitUnits, splitProfilePlan, resolveAssemblyMode(params).enableRecess);
   const baseHoleStructure = resolveSteppedBaseHoleStructure(params);
   const profileUnitByKey = new Map(
     splitProfilePlan.units.map((unit) => [unit.unitKey, unit]),
   );
 
   return splitUnits.flatMap((splitUnit, index) => {
-    const splitUnitBaseHeight = splitUnit.externalBaseHeight;
     const profileUnit = profileUnitByKey.get(splitUnit.unitKey);
     if (!profileUnit) {
       return [];
     }
 
-    const assemblyAdditions: LocatorLayer[] = [];
-    const assemblyCuts: LocatorLayer[] = [];
-
-    if (assemblyMode.enableLocators && grooveDepth > 0) {
-      const locators = buildInterfaceLocatorMap(
-        splitUnit,
-        splitUnits,
-        splitProfilePlan.depthByHeight,
-      );
-      const activeLowerInterfacesByHeight = new Map(
-        profileUnit.interfaceProfiles
-          .filter(
-            (profile) =>
-              profile.lowerUnitKey === splitUnit.unitKey &&
-              profile.state === "active" &&
-              profile.depth > 0,
-          )
-          .map((profile) => [profile.interfaceHeight, profile] as const),
-      );
-      assemblyAdditions.push(
-        ...locators.flatMap((locator) => {
-          if (
-            assemblyMode.enableRecess &&
-            !activeLowerInterfacesByHeight.has(locator.interfaceHeight)
-          ) {
-            return [];
-          }
-
-          const depth =
-            activeLowerInterfacesByHeight.get(locator.interfaceHeight)?.depth ?? 0;
-          const pinBaseHeight = locator.interfaceHeight - depth;
-          return locator.points.flatMap(point => locatorLayers(point, pinBaseHeight, locator.depth));
-        }),
-      );
-
-      if (splitUnitBaseHeight > 0) {
-        const activeUpperInterfaces = profileUnit.interfaceProfiles.filter(
-          (profile) =>
-            profile.upperUnitKey === splitUnit.unitKey &&
-            profile.state === "active" &&
-            profile.depth > 0,
-        );
-        if (!assemblyMode.enableRecess || activeUpperInterfaces.length > 0) {
-          const upperTabDepth = assemblyMode.enableRecess
-            ? Math.max(...activeUpperInterfaces.map((profile) => profile.depth))
-            : 0;
-          const socketDepth = locatorDepth(splitProfilePlan.depthByHeight, splitUnitBaseHeight);
-          const socketBaseHeight = splitUnitBaseHeight - upperTabDepth;
-          if (socketDepth > 0) {
-            assemblyCuts.push(
-              ...selectInterfaceLocatorPoints(splitUnit).flatMap(point =>
-                locatorLayers(point, socketBaseHeight, socketDepth, LOCATOR_CLEARANCE)),
-            );
-          }
-        }
-      }
-    }
+    const { assemblyAdditions, assemblyCuts } = locators.get(splitUnit.unitKey)!;
 
     // 同一接缝共用销孔深度，每个槽位仍独立检查是否触底。
     const conflict = [...assemblyAdditions, ...assemblyCuts].find(({ point, toHeight }) =>

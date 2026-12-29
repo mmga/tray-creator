@@ -19,6 +19,17 @@ const { translate } = transforms;
 const { measureAggregateBoundingBox } = measurements;
 const PARTITION_TOLERANCE = 1 / RENDER_CONFIG.steppedGridScale;
 const INTERFACE_FOOTPRINT_SEGMENTS = 24;
+const LOCATOR_PIN_RADIUS = 3;
+export const LOCATOR_CLEARANCE = 0.35;
+const LOCATOR_MAX_COUNT = 6;
+const LOCATOR_MIN_SPACING = 14;
+
+export type LocatorPoint = {
+  slot: SteppedCadSlotHoleFeature;
+  cx: number;
+  cy: number;
+  radius: number;
+};
 
 export interface SteppedCadSplitPartitionRequest {
   graph: Pick<
@@ -31,6 +42,7 @@ export interface SteppedCadSplitPartitionRequest {
   >;
   layoutGroups: readonly Pick<SlotGroup, "id" | "splitPartGroupId">[];
   rectangular: boolean;
+  enableLocators?: boolean;
 }
 
 export interface SteppedCadPartitionedGroup {
@@ -50,6 +62,7 @@ export interface SteppedCadSplitPartitionUnit {
   groups: readonly SteppedCadGroupFeature[];
   groupIds: readonly string[];
   slotHoles: readonly SteppedCadSlotHoleFeature[];
+  locatorPoints: readonly LocatorPoint[];
   baseHoles: readonly SteppedCadBaseHoleFeature[];
   magnetPostHoles: readonly SteppedCadMagnetPostHoleFeature[];
   minHeight: number;
@@ -70,6 +83,7 @@ interface MutableSplitUnit {
   unitKey: string;
   groups: SteppedCadGroupFeature[];
   slotHoles: SteppedCadSlotHoleFeature[];
+  locatorPoints: LocatorPoint[];
   baseHoles: SteppedCadBaseHoleFeature[];
   magnetPostHoles: SteppedCadMagnetPostHoleFeature[];
   minHeight: number;
@@ -89,6 +103,56 @@ function getSlotCenter(slotHoles: readonly SteppedCadSlotHoleFeature[]) {
   );
   const count = Math.max(slotHoles.length, 1);
   return [totals.x / count, totals.y / count];
+}
+
+function selectInterfaceLocatorPoints(slots: readonly SteppedCadSlotHoleFeature[]) {
+  const candidates = slots.map((slotHole) => ({
+    slot: slotHole,
+    cx: slotHole.cx,
+    cy: slotHole.cy,
+    radius: Math.min(
+      LOCATOR_PIN_RADIUS,
+      Math.max(1.5, slotHole.connectorRadius - LOCATOR_CLEARANCE),
+    ),
+  }));
+  if (candidates.length <= 1) {
+    return candidates;
+  }
+
+  const center = getSlotCenter(slots);
+  const remaining = [...candidates];
+  const selected: LocatorPoint[] = [];
+  const firstIndex = remaining.reduce((bestIndex, candidate, index) => {
+    const best = remaining[bestIndex];
+    const candidateDistance = Math.hypot(candidate.cx - center[0], candidate.cy - center[1]);
+    const bestDistance = Math.hypot(best.cx - center[0], best.cy - center[1]);
+    return candidateDistance > bestDistance ? index : bestIndex;
+  }, 0);
+
+  selected.push(remaining.splice(firstIndex, 1)[0]);
+  while (selected.length < LOCATOR_MAX_COUNT && remaining.length > 0) {
+    let bestIndex = 0;
+    let bestDistance = -Infinity;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const candidate = remaining[index];
+      const nearestSelectedDistance = Math.min(
+        ...selected.map((point) =>
+          Math.hypot(candidate.cx - point.cx, candidate.cy - point.cy),
+        ),
+      );
+      if (nearestSelectedDistance > bestDistance) {
+        bestDistance = nearestSelectedDistance;
+        bestIndex = index;
+      }
+    }
+
+    if (bestDistance < LOCATOR_MIN_SPACING && selected.length >= 3) {
+      break;
+    }
+    selected.push(remaining.splice(bestIndex, 1)[0]);
+  }
+
+  return selected.sort((left, right) => left.cx - right.cx || left.cy - right.cy);
 }
 
 function buildSplitUnitKeyByGroupId(
@@ -144,6 +208,7 @@ function buildSplitUnits(
       unitKey,
       groups: [],
       slotHoles: [],
+      locatorPoints: [],
       baseHoles: [],
       magnetPostHoles: [],
       minHeight: group.columnHeight,
@@ -158,6 +223,9 @@ function buildSplitUnits(
   for (const unit of unitsByKey.values()) {
     const groupIds = new Set(unit.groups.map((group) => group.groupId));
     unit.slotHoles = graph.slotHoles.filter((hole) => groupIds.has(hole.groupId));
+    if (request.enableLocators && unit.minHeight > graph.layers[0].toHeight) {
+      unit.locatorPoints = selectInterfaceLocatorPoints(unit.slotHoles);
+    }
     unit.baseHoles = graph.baseHoles.filter((hole) => groupIds.has(hole.groupId));
     unit.magnetPostHoles = graph.magnetPostHoles.filter((hole) =>
       groupIds.has(hole.groupId)
@@ -174,6 +242,27 @@ function buildSplitUnits(
 interface Partition {
   strip: Geom2 | null;
   material: Geom2;
+}
+
+function partitionCut(left: number, right: number, middle: number, blocked: readonly [number, number][]) {
+  if (right - left <= 2 * PARTITION_TOLERANCE) return;
+  const preferred = left + PARTITION_TOLERANCE < middle && middle < right - PARTITION_TOLERANCE
+    ? middle : (left + right) / 2;
+  if (blocked.every(([a, b]) => preferred < a || preferred > b)) return preferred;
+
+  // 原切线穿过定位销时，在两侧槽口与所有销之间选最宽的可用间隙。
+  let width = 2 * PARTITION_TOLERANCE;
+  let cut: number | undefined;
+  for (const [a, b] of [...blocked, [right, right]]) {
+    const gap = Math.min(a, right) - left;
+    if (gap > width) {
+      width = gap;
+      cut = left + gap / 2;
+    }
+    left = Math.max(left, b);
+    if (left >= right) break;
+  }
+  return cut;
 }
 
 function buildPartitionFootprints(
@@ -226,29 +315,35 @@ function buildPartitionFootprints(
     const spread = (axis: number) => Math.max(...entries.map(e => e.center[axis])) -
       Math.min(...entries.map(e => e.center[axis]));
     const axes = spread(0) >= spread(1) ? [0, 1] : [1, 0];
+    const pins = units.filter(unit => layers.get(unit.minHeight)!.fromHeight === height)
+      .flatMap(unit => unit.locatorPoints);
+    const cuts: number[] = [];
     const axis = axes.find(axis => {
       entries.sort((a, b) => a.center[axis] - b.center[axis]);
-      return entries.every(({ bounds }, i) => !i ||
-        bounds[0][axis] - entries[i - 1].bounds[1][axis] > 2 * PARTITION_TOLERANCE);
+      const blocked = pins.map(({ cx, cy, radius }): [number, number] => {
+        const center = axis === 0 ? cx : cy;
+        return [center - radius - PARTITION_TOLERANCE, center + radius + PARTITION_TOLERANCE];
+      }).sort(([a], [b]) => a - b);
+      cuts.length = 0;
+      for (let i = 1; i < entries.length; i++) {
+        const left = entries[i - 1], right = entries[i];
+        const cut = partitionCut(left.bounds[1][axis], right.bounds[0][axis],
+          (left.center[axis] + right.center[axis]) / 2, blocked);
+        if (cut === undefined) return false;
+        cuts.push(cut);
+      }
+      return true;
     });
     if (axis === undefined) {
-      throw new Error(`高度 ${height} mm 的同高分组无法沿 X 或 Y 直线分开，请调整排布或在「拆件归并」中合并相关组`);
+      const hint = pins.length ? "并避开定位柱，请关闭定位柱、调整排布" : "，请调整排布";
+      throw new Error(`高度 ${height} mm 的同高分组无法沿 X 或 Y 直线分开${hint}或在「拆件归并」中合并相关组`);
     }
 
     const [min, max] = measureAggregateBoundingBox(material, sameHeightUnits.flatMap(unit =>
       unit.groups.map(group => group.footprint)));
     let start = min[axis];
     for (const [i, current] of entries.entries()) {
-      const next = entries[i + 1];
-      let end = max[axis];
-      if (next) {
-        const middle = (current.center[axis] + next.center[axis]) / 2;
-        const left = current.bounds[1][axis];
-        const right = next.bounds[0][axis];
-        // 保留能避开槽口的原切线，否则移至相邻槽口的间隙中点。
-        end = left + PARTITION_TOLERANCE < middle && middle < right - PARTITION_TOLERANCE
-          ? middle : (left + right) / 2;
-      }
+      const end = cuts[i] ?? max[axis];
       const size: [number, number] = [max[0] - min[0], max[1] - min[1]];
       const center: [number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
       size[axis] = end - start;
@@ -343,6 +438,7 @@ export function buildSteppedCadSplitPartitionPlan(
         groups: unit.groups,
         groupIds: unit.groups.map((group) => group.groupId),
         slotHoles: unit.slotHoles,
+        locatorPoints: unit.locatorPoints,
         baseHoles: unit.baseHoles,
         magnetPostHoles: unit.magnetPostHoles,
         minHeight: unit.minHeight,

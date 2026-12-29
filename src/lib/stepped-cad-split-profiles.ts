@@ -130,7 +130,7 @@ function sortLayers(layers: SteppedCadLayerProfilePlan[]) {
   });
 }
 
-function resolveAssemblyMode(
+export function resolveAssemblyMode(
   params: Pick<
     SteppedLayoutParams,
     "splitGrooveType" | "enableSplitRecess" | "enableSplitLocators" | "splitAssemblyMode"

@@ -3,7 +3,7 @@ import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
 import { buildSteppedCadFeatureGraph, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { buildSteppedCadSplitPartitionPlan } from "@/lib/stepped-cad-split-partition-plan";
-import { buildSteppedCadSplitProfilePlan } from "@/lib/stepped-cad-split-profiles";
+import { buildSteppedCadSplitProfilePlan, resolveAssemblyMode } from "@/lib/stepped-cad-split-profiles";
 import {
   realizeSteppedCadSplitParts,
   realizeSteppedCadWhole,
@@ -48,6 +48,7 @@ export function createSteppedCadSplitParts(
     graph,
     layoutGroups: params.groups,
     rectangular: params.footprintStyle === "rectangular",
+    enableLocators: params.splitGrooveDepth > 0 && resolveAssemblyMode(params).enableLocators,
   });
   const splitProfilePlan = buildSteppedCadSplitProfilePlan({
     partitionPlan,

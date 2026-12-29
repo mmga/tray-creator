@@ -16,7 +16,8 @@ vi.mock("@/lib/stepped-cad-feature-graph", async importOriginal => ({
 vi.mock("@/lib/stepped-cad-split-partition-plan", () => ({
   buildSteppedCadSplitPartitionPlan: mocks.buildPartitionPlan,
 }));
-vi.mock("@/lib/stepped-cad-split-profiles", () => ({
+vi.mock("@/lib/stepped-cad-split-profiles", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/stepped-cad-split-profiles")>(),
   buildSteppedCadSplitProfilePlan: mocks.buildProfilePlan,
 }));
 vi.mock("@/lib/stepped-cad-realization", () => ({
