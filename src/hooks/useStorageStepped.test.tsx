@@ -321,6 +321,34 @@ describe("useStorageStepped", () => {
     ]);
   });
 
+  it("导出复用同一零件的打印几何，改高度只重建主体，改槽位只重建当前托盘", async () => {
+    const { worker, generationCalls, exportCalls } = createFakeWorker();
+    const { port, files } = createDownloadRecorder();
+    const { result } = renderHook(() => useStorageStepped({ workerPort: worker, downloadPort: port }));
+    await generate(result);
+    const preview = await Promise.all(vi.mocked(worker.generateStorageSteppedPart).mock.results.map(r => r.value));
+    generationCalls.length = 0;
+
+    await act(() => result.current.handleExportAll());
+    await act(() => result.current.handleExportCurrentTray());
+    expect(generationCalls).toEqual([]);
+    expect(files).toHaveLength(7);
+    for (const [i, part] of [...preview, preview[1]].entries()) {
+      expect(exportCalls[i].geometry).toBe(part.geometry);
+      expect(vi.mocked(worker.exportSTL).mock.calls[i][2]).toBe(true);
+    }
+
+    act(() => result.current.setHeightSpec("storage"));
+    await act(() => result.current.handleExportAll());
+    expect(generationCalls.map(call => call.partId)).toEqual(["body"]);
+    expect(files[7].filename).toContain("storage_stepped_storage_body");
+
+    act(() => result.current.addSlot(32));
+    await act(() => result.current.handleExportCurrentTray());
+    expect(generationCalls.map(call => call.partId)).toEqual(["body", "tray-1"]);
+    expect(exportCalls.at(-1)?.geometry).not.toBe(preview[1].geometry);
+  });
+
   it("过期生成结果不覆盖新参数对应的缓存", async () => {
     const resolvers: Array<(value: StorageSteppedPartResult) => void> = [];
     const worker: StorageSteppedWorkerPort = {

@@ -17,6 +17,7 @@ import {
   getStorageSteppedBlockingReason,
   getStorageSteppedExpectedPartIds,
   getStorageSteppedPartBlockingReason,
+  getStorageSteppedPartFingerprint,
   validateStorageSteppedParams,
 } from "@/lib/storage-stepped-plan";
 import type { StorageSteppedParams } from "@/types/storage-stepped";
@@ -72,11 +73,18 @@ function assertWholeExportable(params: StorageSteppedParams): void {
   if (reason) throw new Error(`整套模型当前不可导出：${reason}`);
 }
 
-async function generatePartGeometry(
+type PreviewParts = Readonly<Record<string, { fingerprint: string; geometry: Geom3 }>>;
+
+async function getPartGeometry(
   params: StorageSteppedParams,
   partId: string,
   workerPort: StorageSteppedWorkerPort,
+  previews?: PreviewParts,
 ): Promise<Geom3> {
+  const part = previews?.[partId];
+  if (part && part.fingerprint === getStorageSteppedPartFingerprint(params, partId)) {
+    return part.geometry;
+  }
   const result = await workerPort.generateStorageSteppedPart(params, partId);
   return result.geometry;
 }
@@ -87,6 +95,7 @@ export async function exportStorageSteppedPart(
   partId: string,
   workerPort: StorageSteppedWorkerPort,
   downloadPort: DownloadPort,
+  previews?: PreviewParts,
 ): Promise<void> {
   const { params } = snapshot;
   assertPartExportable(params, partId);
@@ -94,7 +103,7 @@ export async function exportStorageSteppedPart(
   await exportModelArtifactBundle(
     snapshot,
     async () => {
-      const geometry = await generatePartGeometry(params, partId, workerPort);
+      const geometry = await getPartGeometry(params, partId, workerPort, previews);
       return {
         files: [await workerPort.exportSTL(geometry, filename, true)],
         companionParamFilename: filename.replace(/\.stl$/i, ".json"),
@@ -112,6 +121,7 @@ export async function exportStorageSteppedAllParts(
   snapshot: ModeParamSnapshot<"storage-stepped">,
   workerPort: StorageSteppedWorkerPort,
   downloadPort: DownloadPort,
+  previews?: PreviewParts,
 ): Promise<void> {
   const { params } = snapshot;
   assertWholeExportable(params);
@@ -121,7 +131,7 @@ export async function exportStorageSteppedAllParts(
     async () => {
       const files = await Promise.all(
         partIds.map(async (partId) => {
-          const geometry = await generatePartGeometry(params, partId, workerPort);
+          const geometry = await getPartGeometry(params, partId, workerPort, previews);
           return workerPort.exportSTL(
             geometry,
             getStorageSteppedStlFilename(params, partId),

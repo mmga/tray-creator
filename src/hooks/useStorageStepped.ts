@@ -751,6 +751,7 @@ export function useStorageStepped(
           partId,
           workerPort,
           downloadPort,
+          partsRef.current,
         );
       }),
     [downloadPort, editable, runExport, workerPort],
@@ -774,7 +775,7 @@ export function useStorageStepped(
           "storage-stepped",
           editable.getParams(),
         );
-        await exportStorageSteppedAllParts(snapshot, workerPort, downloadPort);
+        await exportStorageSteppedAllParts(snapshot, workerPort, downloadPort, partsRef.current);
       }),
     [downloadPort, editable, runExport, workerPort],
   );
