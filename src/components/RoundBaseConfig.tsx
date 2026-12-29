@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { CircleDot, Hexagon } from "lucide-react";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import { ROUND_BASE_STANDARDS, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
+import { ROUND_BASE_STANDARDS, findRoundBaseStandard, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
 import { ROUND_BASE_SHELL_THICKNESS } from "@/lib/round-base-profile";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
@@ -54,9 +54,7 @@ function RoundBaseNumberField({
 
 export function RoundBaseConfig({ params, updateParams, sectionId }: RoundBaseConfigProps) {
   const selectStandard = (standardId: string) => {
-    const standard = ROUND_BASE_STANDARDS.find(
-      (entry) => entry.standardId === standardId,
-    );
+    const standard = findRoundBaseStandard(standardId);
     if (!standard) return;
     updateParams((previous) => ({
       ...previous,
@@ -111,6 +109,9 @@ export function RoundBaseConfig({ params, updateParams, sectionId }: RoundBaseCo
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#16140f] border-[#2e2a24]">
+                {!findRoundBaseStandard(params.roundBaseStandardId) && (
+                  <SelectItem value={params.roundBaseStandardId}>文件规格 · {params.roundBaseSnapshot.name}</SelectItem>
+                )}
                 {ROUND_BASE_STANDARDS.map((standard) => (
                   <SelectItem key={standard.standardId} value={standard.standardId}>
                     {standard.name}

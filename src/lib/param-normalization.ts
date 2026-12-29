@@ -317,6 +317,16 @@ function normalizeBaseConverterParamsForMode(
     if (raw.targetStandardId !== normalized.targetStandardId) {
       throw new Error("目标底盘规格 targetStandardId 不在目录中，且缺少匹配的几何快照。请使用含原始尺寸的文件");
     }
+  } else if (normalized.generationKind === "plain" && normalized.plainBaseShape === "square") {
+    const id = raw.squareBaseStandardId ?? raw.squareBaseSnapshot?.standardId;
+    if (id !== undefined && normalized.squareBaseStandardId !== id) {
+      throw new Error("无法还原方形底盘规格 squareBaseStandardId，请提供完整的方形底盘几何快照");
+    }
+  } else {
+    const id = raw.roundBaseStandardId ?? raw.roundBaseSnapshot?.standardId;
+    if (id !== undefined && normalized.roundBaseStandardId !== id) {
+      throw new Error("无法还原圆形底盘规格 roundBaseStandardId，请提供完整的圆形底盘几何快照");
+    }
   }
   // 旧文件可由规格 ID 补齐快照。核对最终会交给面板和预览的字段，保留可编辑的超范围数值。
   const { source, target } = normalized.geometrySnapshot;

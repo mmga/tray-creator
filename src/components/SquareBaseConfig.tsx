@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { Square } from "lucide-react";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import { SQUARE_BASE_STANDARDS, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
+import { SQUARE_BASE_STANDARDS, findSquareBaseStandard, getBaseShapeSectionSummary } from "@/lib/base-converter-config";
 import { ROUND_BASE_SHELL_THICKNESS } from "@/lib/round-base-profile";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
@@ -59,9 +59,7 @@ export function SquareBaseConfig({
 }: SquareBaseConfigProps) {
   const snapshot = params.squareBaseSnapshot;
   const selectStandard = (standardId: string) => {
-    const standard = SQUARE_BASE_STANDARDS.find(
-      (entry) => entry.standardId === standardId,
-    );
+    const standard = findSquareBaseStandard(standardId);
     if (!standard) return;
     updateParams((previous) => ({
       ...previous,
@@ -109,6 +107,9 @@ export function SquareBaseConfig({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="bg-[#16140f] border-[#2e2a24]">
+                {!findSquareBaseStandard(params.squareBaseStandardId) && (
+                  <SelectItem value={params.squareBaseStandardId}>文件规格 · {snapshot.name}</SelectItem>
+                )}
                 {SQUARE_BASE_STANDARDS.map((standard) => (
                   <SelectItem key={standard.standardId} value={standard.standardId}>
                     {standard.name}

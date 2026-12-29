@@ -265,6 +265,17 @@ export function findRoundBaseStandard(id: unknown) {
     : undefined;
 }
 
+function embeddedBaseProfile<T extends RoundBaseStandard | SquareBaseStandard>(
+  id: string | undefined,
+  profile: T | undefined,
+  dimensions: (keyof T)[],
+) {
+  if (!profile || typeof profile.standardId !== "string" || !profile.standardId.trim()
+    || (id !== undefined && profile.standardId !== id)
+    || typeof profile.name !== "string" || !profile.name.trim()) return undefined;
+  return dimensions.every((field) => Number.isFinite(profile[field])) ? profile : undefined;
+}
+
 function normalizeRoundBaseSnapshot(
   value: Partial<RoundBaseProfileSnapshot> | undefined,
   selected: RoundBaseStandard,
@@ -329,9 +340,13 @@ export function normalizeBaseConverterParams(
   const targetStandard = findTargetBaseStandard(params.targetStandardId) ?? DEFAULT_TARGET;
   const roundBaseStandard = findRoundBaseStandard(params.roundBaseStandardId)
     ?? findRoundBaseStandard(params.roundBaseSnapshot?.standardId)
+    ?? embeddedBaseProfile(params.roundBaseStandardId, params.roundBaseSnapshot,
+      ["nominalDiameter", "height", "topInset"])
     ?? DEFAULT_ROUND_BASE;
   const squareBaseStandard = findSquareBaseStandard(params.squareBaseStandardId)
     ?? findSquareBaseStandard(params.squareBaseSnapshot?.standardId)
+    ?? embeddedBaseProfile(params.squareBaseStandardId, params.squareBaseSnapshot,
+      ["width", "depth", "height", "topInset", "cornerRadius"])
     ?? DEFAULT_SQUARE_BASE;
 
   const magnetPostHoles = resolveImportedMagnetHoleLayout(params.magnetPostHoles, "magnetPostHoles");

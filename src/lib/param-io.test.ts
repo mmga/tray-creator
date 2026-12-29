@@ -217,6 +217,31 @@ describe("param-io", () => {
       "base-converter").roundBaseSnapshot).toEqual(BASE_CONVERTER_DEFAULTS.roundBaseSnapshot);
   });
 
+  it.each([
+    ["plain", "circle"], ["plain", "square"], ["push-fit", "square"],
+  ] as const)("目录缺失时 %s/%s 保留完整的圆、方规格，缺少当前尺寸则拒绝", (generationKind, plainBaseShape) => {
+    const roundBaseStandardId = "retired-round";
+    const squareBaseStandardId = "retired-square";
+    const params = {
+      ...BASE_CONVERTER_DEFAULTS, generationKind, plainBaseShape,
+      roundBaseStandardId, squareBaseStandardId,
+      roundBaseSnapshot: {
+        standardId: roundBaseStandardId, name: "旧圆盘", nominalDiameter: 37, height: 4.6, topInset: 1.4,
+      },
+      squareBaseSnapshot: {
+        standardId: squareBaseStandardId, name: "旧矩形", width: 27, depth: 45, height: 4.2, topInset: 1.2, cornerRadius: 1.4,
+      },
+    };
+    const file = { version: 2, mode: "base-converter", params };
+    expect(parseParamFileObject(file, "base-converter")).toEqual(params);
+    const square = generationKind === "plain" && plainBaseShape === "square";
+    const incomplete = square
+      ? { ...params, squareBaseSnapshot: { ...params.squareBaseSnapshot, width: undefined } }
+      : { ...params, roundBaseSnapshot: { ...params.roundBaseSnapshot, nominalDiameter: null } };
+    expect(() => parseParamFileObject({ ...file, params: incomplete }, "base-converter"))
+      .toThrow(square ? "squareBaseStandardId" : "roundBaseStandardId");
+  });
+
   it("migrates legacy base converter ids into a reported geometry snapshot", () => {
     const preparation = prepareParamFileObject({
       version: 1,
