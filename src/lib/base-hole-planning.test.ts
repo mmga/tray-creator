@@ -90,6 +90,8 @@ describe("Base-hole Construction Plan Interface", () => {
     expect(resolveMagneticBaseHolePreset("circle", 25, 25, "25")).toBe("25");
     expect(resolveMagneticBaseHolePreset("rectangle", 25, 50)).toBe("20");
     expect(resolveMagneticBaseHolePreset("rectangle", 25, 50, "25")).toBe("25");
+    expect(resolveMagneticBaseHolePreset("ellipse", 60, 25)).toBe("20");
+    expect(resolveMagneticBaseHolePreset("ellipse", 25, 60, "25")).toBe("25");
     expect(resolveMagneticBaseHolePreset("circle", 32, 32)).toBe("25");
     expect(resolveMagneticBaseHolePreset("circle", 59, 59)).toBe("25");
     expect(resolveMagneticBaseHolePreset("circle", 60, 60)).toBe("40");

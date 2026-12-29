@@ -42,6 +42,7 @@ import {
 import {
   MAGNET_POST_HOLE_LIMITS,
   resolveLargestMagneticBaseHolePreset,
+  SMALL_BASE_HOLE_SIZE_LABEL,
 } from "@/lib/base-hole-config";
 import {
   CUSTOM_BOTTOM_HOLLOWING_LIMITS,
@@ -224,14 +225,14 @@ function normalizeReportedBaseHoleParams(
     if (previousSmallBaseHoleSize === undefined) {
       recordDefault(recorder, {
         path: "smallBaseHoleSize",
-        label: "25mm 小尺寸铁片",
+        label: SMALL_BASE_HOLE_SIZE_LABEL,
         normalizedValue: normalized.smallBaseHoleSize,
         reason: "旧文件未记录小尺寸铁片规格",
       });
     } else {
       recordValueAdjustment(recorder, {
         path: "smallBaseHoleSize",
-        label: "25mm 小尺寸铁片",
+        label: SMALL_BASE_HOLE_SIZE_LABEL,
         previousValue: previousSmallBaseHoleSize,
         normalizedValue: normalized.smallBaseHoleSize,
         reason: "小尺寸铁片规格无效，已恢复为 20mm 小铁片",

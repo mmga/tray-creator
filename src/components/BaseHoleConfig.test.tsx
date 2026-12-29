@@ -87,12 +87,12 @@ describe("BaseHoleConfig", () => {
       />,
     );
 
-    expect(screen.getByLabelText("25mm 小尺寸铁片")).toHaveValue("20");
-    expect(screen.getByRole("option", { name: "标准25铁片" })).toBeInTheDocument();
+    const selector = screen.getByRole("combobox", { name: "25 mm 底盘的磁片规格" });
+    expect(selector).toHaveValue("20");
+    expect(selector).toHaveAccessibleDescription(/圆形直径、椭圆短轴或矩形短边/);
+    expect(screen.getByRole("option", { name: "25 mm 磁片" })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("25mm 小尺寸铁片"), {
-      target: { value: "25" },
-    });
+    fireEvent.change(selector, { target: { value: "25" } });
     expect(updateParam).toHaveBeenCalledWith("smallBaseHoleSize", "25");
   });
 });

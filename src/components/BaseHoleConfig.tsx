@@ -7,7 +7,10 @@ import {
   getBaseHolePreset,
 } from "@/lib/config";
 import {
+  getBaseHoleSectionSummary,
   MAGNET_POST_HOLE_LIMITS,
+  MAGNETIC_CAVITY_SLICE_HINT,
+  SMALL_BASE_HOLE_SIZE_LABEL,
 } from "@/lib/base-hole-config";
 import {
   getRequiredBaseHoleSupportingThickness,
@@ -20,7 +23,6 @@ import type {
 } from "@/types/tray";
 import { AlertTriangle, Circle } from "lucide-react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import { getBaseHoleSectionSummary, MAGNETIC_CAVITY_SLICE_HINT } from "@/lib/base-hole-config";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import type { ReactNode } from "react";
 
@@ -156,10 +158,11 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
                   htmlFor="base-hole-small-size"
                   className="text-xs font-semibold text-muted-foreground"
                 >
-                  25mm 小尺寸铁片
+                  {SMALL_BASE_HOLE_SIZE_LABEL}
                 </label>
                 <select
                   id="base-hole-small-size"
+                  aria-describedby="base-hole-small-size-hint"
                   value={smallBaseHoleSize}
                   onChange={(event) => updateParam(
                     "smallBaseHoleSize",
@@ -167,11 +170,11 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
                   )}
                   className="w-full rounded-sm border border-[#2e2a24] bg-[#1c1a16] px-3 py-2 text-xs text-foreground outline-none transition-colors focus:border-primary/60"
                 >
-                  <option value="20">小铁片（20）</option>
-                  <option value="25">标准25铁片</option>
+                  <option value="20">20 mm 磁片</option>
+                  <option value="25">25 mm 磁片</option>
                 </select>
-                <p className="text-[11px] text-muted-foreground/70">
-                  仅影响名义 25mm 的圆形或矩形小底盘。
+                <p id="base-hole-small-size-hint" className="text-[11px] text-muted-foreground/70">
+                  仅当圆形直径、椭圆短轴或矩形短边的名义尺寸为 25 mm 时生效。
                 </p>
               </div>
               {selectedSlotMatch ? (

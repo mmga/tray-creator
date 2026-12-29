@@ -13,6 +13,8 @@ export const BASE_HOLE_PARAM_DEFAULTS = {
   smallBaseHoleSize: "20" as SmallBaseHolePresetKey,
 } as const satisfies Omit<BaseHoleParams, "baseHoleStructure">;
 
+export const SMALL_BASE_HOLE_SIZE_LABEL = "25 mm 底盘的磁片规格";
+
 export const MAGNETIC_CAVITY_SLICE_HINT =
   "磁吸孔是封闭腔。请在切片预览中确认腔内无支撑。如需预埋磁片，请在首层封顶走线前安排暂停。";
 
