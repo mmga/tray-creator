@@ -390,6 +390,30 @@ describe("local drafts", () => {
     expect(getDraft("grid", item.id)?.paramFile.params.rows).toBe(4);
   });
 
+  it("同模式索引重复时只展示一个入口，禁止一并删除、覆盖或备份", () => {
+    const { item } = createDraft("保留", "grid", createGridParams());
+    localStorage.setItem(indexKey, JSON.stringify([item, { ...item, title: "同编号" }]));
+    const before = { ...localStorage };
+    expect(listDrafts("grid")).toHaveLength(1);
+    expect(() => deleteDraft("grid", item)).toThrow(/索引/);
+    expect(() => updateDraft("grid", item.id, "", createGridParams())).toThrow(/索引/);
+    expect(() => buildDraftBackup("grid")).toThrow(/索引/);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it("同编号的当前阶梯和历史记录内容不同时不擅自选择或清理", () => {
+    const { item, paramFile } = createDraft("保留", "stepped", createSteppedParams());
+    const oldKey = `tray-creator:drafts:stepped-cad:${item.id}:v1`;
+    const legacy = { ...paramFile, mode: "stepped-cad", params: { ...paramFile.params, trayWidth: 148 } };
+    localStorage.setItem(oldKey, JSON.stringify({ storageVersion: 1, item, paramFile: legacy }));
+    const before = { ...localStorage };
+    expect(() => getDraft("stepped", item.id)).toThrow(/编号冲突/);
+    expect(() => renameDraft("stepped", item, "改名")).toThrow(/编号冲突/);
+    expect(() => deleteDraft("stepped", item)).toThrow(/编号冲突/);
+    expect(() => buildDraftBackup("stepped")).toThrow(/编号冲突/);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
   it("拒绝备份缺失的记录，索引损坏时不覆盖旧数据", () => {
     const first = createDraft("保留", "grid", createGridParams());
     const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));

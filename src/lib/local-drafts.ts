@@ -61,11 +61,16 @@ function getCompatibleDraftRecordKeys(mode: DraftMode, id: string): string[] {
 }
 
 function findStoredDraftRecord(mode: DraftMode, id: string) {
+  let stored: string | null = null;
   for (const key of getCompatibleDraftRecordKeys(mode, id)) {
     const raw = getItemOrThrow(key);
-    if (raw !== null) return raw;
+    if (raw === null) continue;
+    if (stored !== null && stored !== raw) {
+      throw new Error("阶梯草稿编号冲突，已保留不同版本的记录。请从原备份恢复。");
+    }
+    stored = raw;
   }
-  return null;
+  return stored;
 }
 
 export const MAX_DRAFTS_PER_MODE = 30;
@@ -126,17 +131,24 @@ function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (Array.isArray(parsed)) {
+      const seen = new Set<string>();
       const items = parsed
         .map(item => item && typeof item === "object"
           ? normalizeListItem(item as UnknownDraftListItem, undefined, readRecordSummary)
           : null)
-        .filter((item): item is AnyDraftListItem => item !== null);
+        .filter((item): item is AnyDraftListItem => {
+          if (!item) return false;
+          const key = draftRecordKey(item.mode, item.id);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
       if (!strict || items.length === parsed.length) return items;
     }
   } catch {
     // 展示列表时容忍损坏，写入和整批备份必须保留完整索引。
   }
-  if (strict) throw new Error("草稿索引损坏，已停止操作以保留原数据");
+  if (strict) throw new Error("草稿索引损坏或编号重复，已停止操作以保留原数据");
   return [];
 }
 
@@ -450,6 +462,8 @@ export function renameDraft<M extends DraftMode>(
 export function deleteDraft(mode: DraftMode, shown: DraftRevision): void {
   const index = readUnchangedDraftIndex(mode, shown);
   const { id } = shown;
+  // 删除会清理历史键，不能同时删掉同编号的另一份设计。
+  if (mode === "stepped") findStoredDraftRecord(mode, id);
   index.items = index.items.filter(item => item.mode !== mode || item.id !== id);
   commitDraftChanges(index, new Map(getCompatibleDraftRecordKeys(mode, id).map(key => [key, null])), "删除");
 }
