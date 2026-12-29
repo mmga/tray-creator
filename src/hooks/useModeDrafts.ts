@@ -104,7 +104,9 @@ export function useModeDrafts<M extends DraftMode>({
     }
 
     try {
-      const { item } = updateDraft(currentDraftId, "", captureModeParamSnapshot(mode, params));
+      const { item } = updateDraft(
+        currentDraftId, "", captureModeParamSnapshot(mode, params), draftSession.boundSnapshot,
+      );
       setDraftSession(bindDraftSession(currentDraftId, serializedParams));
       toast("success", `草稿「${item.title}」已更新`);
     } catch (error) {
@@ -113,7 +115,7 @@ export function useModeDrafts<M extends DraftMode>({
         `保存失败：${error instanceof Error ? error.message : String(error)}`,
       );
     }
-  }, [currentDraftId, mode, params, serializedParams, toast]);
+  }, [currentDraftId, draftSession.boundSnapshot, mode, params, serializedParams, toast]);
 
   const saveAsNewDraft = useCallback(
     (title?: string) => {

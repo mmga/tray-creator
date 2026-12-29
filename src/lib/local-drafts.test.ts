@@ -12,6 +12,7 @@ import type {
 } from "@/types/custom-tray";
 import type { TrayParams } from "@/types/tray";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
+import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import type { DraftParamsByMode } from "@/lib/draft-summary";
 import type { DraftMode } from "@/lib/local-drafts";
 
@@ -194,13 +195,22 @@ describe("local drafts", () => {
     expect({ ...localStorage }).toEqual(before);
   });
 
-  it.each([
+  const modeSamples = [
     ["grid", createGridParams()],
     ["custom", createCustomParams()],
     ["stepped", createSteppedParams()],
     ["base-converter", BASE_CONVERTER_DEFAULTS],
     ["storage-stepped", createDefaultStorageSteppedParams("standard")],
-  ] as const)("备份和恢复 %s，仅追加新编号和本地重算的摘要", (mode, params) => {
+  ] as const;
+
+  it.each(modeSamples)("%s 新建后可以直接更新，读取补全的默认值不触发冲突", (mode, params) => {
+    const snapshot = captureModeParamSnapshot(mode, params);
+    const { item } = createDraftFromSnapshot("原件", snapshot);
+    const bound = serializeCurrentParamArtifact(snapshot);
+    expect(updateDraftFromSnapshot(item.id, "", snapshot, bound).item.id).toBe(item.id);
+  });
+
+  it.each(modeSamples)("备份和恢复 %s，仅追加新编号和本地重算的摘要", (mode, params) => {
     const original = createDraft("模型 A", mode, params);
     const backup = buildDraftBackup(mode);
     expect(backup.drafts).toHaveLength(1);

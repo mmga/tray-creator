@@ -44,6 +44,40 @@ describe("草稿绑定与编辑快照", () => {
     expect(getDraft("grid", id)?.paramFile.params.rows).toBe(5);
   });
 
+  it("另一窗口已保存新参数时阻止旧页覆盖，旧页仍能另存并继续更新", () => {
+    const first = setup();
+    const other = setup();
+    act(() => first.result.current.saveAsNewDraft("共享"));
+    const id = first.result.current.currentDraftId!;
+    const prepared = other.result.current.prepareDraftLoad(id)!;
+    act(() => other.result.current.commitLoadedDraftBinding(prepared));
+    first.rerender(4);
+    other.rerender(6);
+    act(() => first.result.current.saveCurrentDraft());
+    const latest = { ...localStorage };
+    act(() => other.result.current.saveCurrentDraft());
+    expect({ ...localStorage }).toEqual(latest);
+    expect(other.result.current.hasUnsavedChanges).toBe(true);
+    expect(getDraft("grid", id)?.paramFile.params.rows).toBe(4);
+    act(() => other.result.current.saveAsNewDraft("另一版"));
+    other.rerender(7);
+    act(() => other.result.current.saveCurrentDraft());
+    expect(getDraft("grid", other.result.current.currentDraftId!)?.paramFile.params.rows).toBe(7);
+    expect(getDraft("grid", id)?.paramFile.params.rows).toBe(4);
+    expect(other.result.current.hasUnsavedChanges).toBe(false);
+  });
+
+  it("仅在其他窗口改名时保留新名称并允许更新内容", () => {
+    const { result, rerender } = setup();
+    act(() => result.current.saveAsNewDraft("原名"));
+    const id = result.current.currentDraftId!;
+    act(() => result.current.renameDraftItem(id, "新名"));
+    rerender(3);
+    act(() => result.current.saveCurrentDraft());
+    expect(getDraft("grid", id)).toMatchObject({ item: { title: "新名" }, paramFile: { params: { rows: 3 } } });
+    expect(result.current.hasUnsavedChanges).toBe(false);
+  });
+
   it("恢复副本不切换当前草稿，只有明确加载才绑定新编号", () => {
     const { result, rerender } = setup();
     act(() => result.current.saveAsNewDraft("模板"));

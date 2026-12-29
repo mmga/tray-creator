@@ -20,7 +20,11 @@ import {
   type ModeParamSnapshot,
 } from "@/lib/mode-param-snapshot";
 import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
-import { buildCurrentParamArtifact, type CurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
+import {
+  buildCurrentParamArtifact,
+  serializeCurrentParamArtifact,
+  type CurrentParamArtifact,
+} from "@/lib/current-param-artifact-encoder";
 
 export type { DraftMode } from "@/lib/draft-legacy-normalize";
 export type { DraftListItemCompatibilityByMode } from "@/lib/draft-legacy-normalize";
@@ -274,9 +278,11 @@ function commitDraftChanges(
   }
 }
 
-function saveExistingDraft<M extends DraftMode>(record: DraftRecord<M>): DraftRecord<M> {
+function saveExistingDraft<M extends DraftMode>(
+  record: DraftRecord<M>,
+  index: ReturnType<typeof readDraftIndex>,
+): DraftRecord<M> {
   const { mode, id } = record.item;
-  const index = readDraftIndex();
   const position = index.items.findIndex(entry => entry.mode === mode && entry.id === id);
   if (position < 0) throw new Error("草稿不在索引中，请重新打开草稿管理后再试");
   index.items[position] = record.item as AnyDraftListItem;
@@ -406,10 +412,23 @@ export function updateDraft<M extends DraftMode>(
   id: string,
   title: string,
   snapshot: ModeParamSnapshot<M>,
+  boundSnapshot?: string | null,
 ): DraftRecord<M> {
   const { mode, params } = snapshot;
+  const index = readDraftIndex();
   const existing = getDraftInternal(mode, id);
   if (!existing) throw new Error(`草稿不存在: ${id}`);
+
+  if (boundSnapshot != null) {
+    const stored = serializeCurrentParamArtifact(existing.paramFile);
+    if (boundSnapshot !== stored) {
+      // 读回时可能补齐槽位快照等默认值，按相同规则复核，避免误报。
+      const bound = readDraftParamArtifact(JSON.parse(boundSnapshot), mode);
+      if (serializeCurrentParamArtifact({ mode, params: bound }) !== stored) {
+        throw new Error("其他页面已更新这份草稿，当前编辑已保留。请在草稿列表中「另存新草稿」或重新加载。");
+      }
+    }
+  }
 
   const now = new Date().toISOString();
   const cleanTitle = title.trim() || existing.item.title;
@@ -421,7 +440,7 @@ export function updateDraft<M extends DraftMode>(
     now,
   );
 
-  return saveExistingDraft(buildRecord(mode, updatedItem, params));
+  return saveExistingDraft(buildRecord(mode, updatedItem, params), index);
 }
 
 export function renameDraft<M extends DraftMode>(
@@ -429,6 +448,7 @@ export function renameDraft<M extends DraftMode>(
   id: string,
   title: string,
 ): DraftRecord<M> {
+  const index = readDraftIndex();
   const existing = getDraftInternal(mode, id);
   if (!existing) throw new Error(`草稿不存在: ${id}`);
 
@@ -441,7 +461,7 @@ export function renameDraft<M extends DraftMode>(
     updatedAt: new Date().toISOString(),
   };
 
-  return saveExistingDraft(buildRecord(mode, updatedItem, existing.paramFile.params));
+  return saveExistingDraft(buildRecord(mode, updatedItem, existing.paramFile.params), index);
 }
 
 export function deleteDraft<M extends DraftMode>(mode: M, id: string): void {
