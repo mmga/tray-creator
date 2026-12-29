@@ -1,6 +1,7 @@
 "use client";
 
 import { ResultSummary } from "@/components/ResultSummary";
+import { formatGridLayout } from "@/lib/grid-layout-math";
 import type {
   TrayResultProjection,
   TrayResultWeight,
@@ -33,7 +34,7 @@ function modeSpecificMetrics(result: TrayResultProjection) {
     case "grid":
       return (
         <>
-          <ResultMetric label="行列" value={`${result.columns} × ${result.rows}`} />
+          <ResultMetric label="网格排布" value={formatGridLayout(result)} />
           <ResultMetric label="占地面积" value={`${result.footprintArea.toFixed(0)} mm²`} />
         </>
       );

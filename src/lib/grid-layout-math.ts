@@ -12,6 +12,10 @@ import {
   type BoxValidationResult,
 } from "@/lib/stackable-box";
 
+export function formatGridLayout({ rows, columns }: Pick<TrayParams, "rows" | "columns">) {
+  return `${rows} 行 × ${columns} 列`;
+}
+
 /** 仅底板保留磁片排布的行列，但不切托盘凹槽。 */
 export function getGridSlotCount(params: TrayParams) {
   return params.basePlateOnly ? 0 : params.rows * params.columns;

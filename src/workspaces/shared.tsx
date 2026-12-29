@@ -13,6 +13,7 @@ import { useModeDrafts } from "@/hooks/useModeDrafts";
 import type { UseModeDraftsOptions } from "@/hooks/useModeDrafts";
 import type { PreparedDraftLoad } from "@/hooks/useModeDrafts";
 import type { AnyDraftListItem, DraftMode } from "@/lib/local-drafts";
+import { formatGridLayout } from "@/lib/grid-layout-math";
 
 const DraftManagerDialog = lazy(async () => {
   const importedModule = await import("@/components/DraftManagerDialog");
@@ -25,7 +26,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
       return (
         <>
           <span>{item.kind === "box" ? "盒体" : "托盘"}</span>
-          <span>{item.rows}×{item.columns}</span>
+          <span>{formatGridLayout(item)}</span>
           <span>{item.baseSizeLabel}</span>
           <span>
             {item.trayWidth.toFixed(0)}×{item.trayDepth.toFixed(0)}

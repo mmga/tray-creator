@@ -425,7 +425,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(screen.queryByRole("heading", { name: "高级设置" })).toBeNull();
     expect(directoryLabels(await openParameterDirectory())).toEqual([
       "堆叠盒体 · 普通托盘 · 关闭",
-      "布局 · 2×5 / ⌀32mm / 槽距5mm",
+      "布局 · 5 行 × 2 列 / ⌀32mm / 槽距5mm",
       "结构模式 · 完整圆槽",
       "制造结构 · 底厚 3 mm · 槽深 3 mm",
       "底板孔位 · 磁吸孔 标准磁片",

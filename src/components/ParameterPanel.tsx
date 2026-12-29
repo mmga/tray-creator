@@ -37,6 +37,7 @@ import { StackableBoxConfig } from "@/components/StackableBoxConfig";
 import { projectGridTrayResult } from "@/lib/tray-result-projection";
 import {
   calculateGridBoxRequiredOuterSize,
+  formatGridLayout,
   validateGridBox,
 } from "@/lib/grid-layout-math";
 import {
@@ -180,7 +181,7 @@ export default function ParameterPanel({
     {
       id: "layout",
       label: "布局",
-      summary: `${params.columns}×${params.rows} / ${isRectangularSlot
+      summary: `${formatGridLayout(params)} / ${isRectangularSlot
         ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm`
         : `⌀${params.holeDiameter}mm`} / ${spacingSummary}`,
       collapsible: true,
@@ -282,7 +283,7 @@ export default function ParameterPanel({
       <div className="iron-panel rounded-sm p-4">
         <SectionHeader icon={Layout} title="布局" collapsible defaultOpen={true}
           sectionId="layout"
-          summary={`${params.columns}×${params.rows} / ${structureModeLabel} / ${isRectangularSlot ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm` : `⌀${params.holeDiameter}mm`} / ${spacingSummary} / ${boundarySummary}`}>
+          summary={`${formatGridLayout(params)} / ${structureModeLabel} / ${isRectangularSlot ? `${slotGeometry.baseWidth}×${slotGeometry.baseHeight}mm` : `⌀${params.holeDiameter}mm`} / ${spacingSummary} / ${boundarySummary}`}>
           <div className="space-y-4">
             {/* 底座预设 */}
             <div className="space-y-1.5">

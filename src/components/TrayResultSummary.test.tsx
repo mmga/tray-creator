@@ -98,7 +98,7 @@ describe("TrayResultSummary", () => {
 
     expect(screen.getByText("耗材参考")).toBeInTheDocument();
     expect(screen.getByText("待锻造")).toBeInTheDocument();
-    expect(screen.getByText("3 × 2")).toBeInTheDocument();
+    expect(screen.getByText("2 行 × 3 列")).toBeInTheDocument();
   });
 
   it("阶梯模式展示分组详情和超尺寸提示", () => {

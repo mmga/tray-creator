@@ -47,6 +47,23 @@ describe("useWorkspaceDraftSupport", () => {
     getDraftListMock.mockReturnValue([]);
   });
 
+  it("网格草稿沿用参数和结果的行列顺序", async () => {
+    draftDialogState.open = true;
+    const summary = {
+      mode: "grid", kind: "tray", rows: 4, columns: 5, structureMode: "full",
+      baseSizeLabel: "25mm", trayWidth: 145, trayDepth: 116.6,
+    } as const;
+    getDraftListMock.mockReturnValue([{
+      ...summary, summary, id: "grid", title: "网格", createdAt: "2026-10-11", updatedAt: "2026-10-11",
+    }]);
+    const { result } = renderHook(() => useWorkspaceDraftSupport({
+      mode: "grid", params: DEFAULT_TRAY_PARAMS, requestDraftLoad: vi.fn(),
+    }));
+    act(() => result.current.draftActions.onOpenDraftDialog());
+    render(result.current.overlays);
+    expect(await screen.findByText("4 行 × 5 列")).toBeInTheDocument();
+  });
+
   it.each([1, 0])("直边草稿槽位数 %s 时区分失败与合法空布局", async slotCount => {
     draftDialogState.open = true;
     getDraftListMock.mockReturnValue([{
