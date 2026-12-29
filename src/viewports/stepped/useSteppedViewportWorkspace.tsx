@@ -117,7 +117,6 @@ export function useSteppedViewportWorkspace({
         })}
         commands={{
           updateSlotPosition: model.updateSlotPosition,
-          removeSlot: model.removeSlot,
           removeSlots: model.removeSlots,
           updateSlotRotation: model.updateSlotRotation,
           updateMultipleSlots: model.updateMultipleSlots,

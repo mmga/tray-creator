@@ -19,7 +19,7 @@ function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>, bound
   };
   const commands = {
     undo: vi.fn(),
-    selectionChanged: vi.fn(), updateSlotPosition: vi.fn(), removeSlot: vi.fn(),
+    selectionChanged: vi.fn(), updateSlotPosition: vi.fn(), removeSlots: vi.fn(),
     saveSnapshot: vi.fn(), updateMultipleSlots: vi.fn(), liveUpdateMultipleSlots: vi.fn(),
     beginContinuousEdit: vi.fn(), cancelContinuousEdit: vi.fn(), commitContinuousEdit: vi.fn(),
   };

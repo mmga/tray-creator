@@ -88,7 +88,6 @@ export type SteppedViewportModel = Pick<
   | "workingContouredFootprintState"
   | "contouredFootprintState"
   | "updateSlotPosition"
-  | "removeSlot"
   | "removeSlots"
   | "updateSlotRotation"
   | "updateMultipleSlots"

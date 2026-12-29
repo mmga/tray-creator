@@ -33,7 +33,6 @@ function dispatchKeyboardEvent(
 describe("useCanvasKeyboard", () => {
   const onUpdateSlot = vi.fn();
   const onUpdateSlots = vi.fn();
-  const onRemoveSlot = vi.fn();
   const onRemoveSlots = vi.fn();
   const onDuplicateSlots = vi.fn();
   const onUndo = vi.fn();
@@ -50,7 +49,6 @@ describe("useCanvasKeyboard", () => {
   beforeEach(() => {
     onUpdateSlot.mockReset();
     onUpdateSlots.mockReset();
-    onRemoveSlot.mockReset();
     onRemoveSlots.mockReset();
     onDuplicateSlots.mockReset();
     onUndo.mockReset();
@@ -74,7 +72,7 @@ describe("useCanvasKeyboard", () => {
         slotsRef,
         onUpdateSlot,
         onUpdateSlots,
-        onRemoveSlot,
+        onRemoveSlots,
         onDuplicateSlots,
         onUndo,
         setSelectedIds,
@@ -113,7 +111,7 @@ describe("useCanvasKeyboard", () => {
     });
 
     expect(onUpdateSlots).toHaveBeenCalledTimes(1);
-    expect(onRemoveSlot).not.toHaveBeenCalled();
+    expect(onRemoveSlots).not.toHaveBeenCalled();
     act(() => {
       dispatchKeyboardEvent("keydown", { code: "ArrowUp", shiftKey: true });
       dispatchKeyboardEvent("keydown", { code: "ArrowLeft", altKey: true });
@@ -133,7 +131,7 @@ describe("useCanvasKeyboard", () => {
     const onRedo = vi.fn();
     let busy = false;
     renderHook(() => useCanvasKeyboard({
-      selectedIdsRef, slotsRef, onUpdateSlot, onRemoveSlot, onUndo, onRedo,
+      selectedIdsRef, slotsRef, onUpdateSlot, onRemoveSlots, onUndo, onRedo,
       setSelectedIds, setIsRotating, setIsSpacePressed, setIsPanning, setShowHints,
       isPointerBusy: () => busy,
     }));
@@ -154,7 +152,7 @@ describe("useCanvasKeyboard", () => {
 
   it("拖动时保留取消和撤销，阻止同时移动、删除或打开帮助", () => {
     renderHook(() => useCanvasKeyboard({
-      selectedIdsRef, slotsRef, onUpdateSlot, onUpdateSlots, onRemoveSlot, onRemoveSlots,
+      selectedIdsRef, slotsRef, onUpdateSlot, onUpdateSlots, onRemoveSlots,
       onUndo, onCancelInteraction, setSelectedIds, setIsRotating, setIsSpacePressed,
       setIsPanning, setShowHints, isPointerBusy: () => true,
     }));
@@ -179,7 +177,6 @@ describe("useCanvasKeyboard", () => {
         slotsRef,
         onUpdateSlot,
         onUpdateSlots,
-        onRemoveSlot,
         onRemoveSlots,
         onDuplicateSlots,
         onUndo,
@@ -205,7 +202,7 @@ describe("useCanvasKeyboard", () => {
     expect(setSelectedIds).toHaveBeenCalledWith(new Set(["copy-1", "copy-2"]));
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onRemoveSlots).toHaveBeenCalledWith(["slot-1", "slot-2"]);
-    expect(onRemoveSlot).not.toHaveBeenCalled();
+    expect(onRemoveSlots).toHaveBeenCalledTimes(1);
     expect(onCancelInteraction).toHaveBeenCalledTimes(1);
     expect(setSelectedIds).toHaveBeenCalledWith(new Set());
     expect(setIsRotating).toHaveBeenCalledWith(false);
@@ -221,7 +218,7 @@ describe("useCanvasKeyboard", () => {
           selectedIdsRef,
           slotsRef,
           onUpdateSlot,
-          onRemoveSlot,
+          onRemoveSlots,
           onDuplicateSlots,
           onUndo,
           setSelectedIds,
@@ -280,7 +277,7 @@ describe("useCanvasKeyboard", () => {
         selectedIdsRef,
         slotsRef,
         onUpdateSlot,
-        onRemoveSlot,
+        onRemoveSlots,
         onDuplicateSlots,
         setSelectedIds,
         setIsRotating,
@@ -305,7 +302,7 @@ describe("useCanvasKeyboard", () => {
 
 describe("useCanvasKeyboard 磁铁编辑状态", () => {
   it("编辑磁铁槽时删除键只删除当前磁铁，不删除所属槽位", () => {
-    const onRemoveSlot = vi.fn();
+    const onRemoveSlots = vi.fn();
     const onRemoveMagnet = vi.fn();
     const selectedIdsRef = { current: new Set(["slot-1"]) };
     const selectedMagnetRef = { current: { slotId: "slot-1", magnetId: "magnet-1" } };
@@ -316,7 +313,7 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
         selectedMagnetRef: selectedMagnetRef as never,
         onRemoveMagnet,
         onUpdateSlot: vi.fn(),
-        onRemoveSlot,
+        onRemoveSlots,
         setSelectedIds: vi.fn(),
         setIsRotating: vi.fn(),
         setIsSpacePressed: vi.fn(),
@@ -326,7 +323,7 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
     );
     fireEvent.keyDown(window, { code: "Delete", key: "Delete" });
     expect(onRemoveMagnet).toHaveBeenCalledWith("slot-1", "magnet-1");
-    expect(onRemoveSlot).not.toHaveBeenCalled();
+    expect(onRemoveSlots).not.toHaveBeenCalled();
   });
 
   it("方向键微调当前磁铁而不是槽位", () => {
@@ -342,7 +339,7 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
         onNudgeMagnet,
         onRemoveMagnet: vi.fn(),
         onUpdateSlot,
-        onRemoveSlot: vi.fn(),
+        onRemoveSlots: vi.fn(),
         setSelectedIds: vi.fn(),
         setIsRotating: vi.fn(),
         setIsSpacePressed: vi.fn(),
@@ -366,7 +363,7 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
         selectedMagnetRef: { current: { slotId: "slot-1", magnetId: "magnet-1" } } as never,
         onRemoveMagnet,
         onUpdateSlot: vi.fn(),
-        onRemoveSlot: vi.fn(),
+        onRemoveSlots: vi.fn(),
         setSelectedIds: vi.fn(),
         setIsRotating: vi.fn(),
         setIsSpacePressed: vi.fn(),
@@ -392,7 +389,7 @@ describe("useCanvasKeyboard 磁铁编辑状态", () => {
         onClearMagnetSelection,
         onRemoveMagnet: vi.fn(),
         onUpdateSlot: vi.fn(),
-        onRemoveSlot: vi.fn(),
+        onRemoveSlots: vi.fn(),
         setSelectedIds: vi.fn(),
         setIsRotating: vi.fn(),
         setIsSpacePressed: vi.fn(),

@@ -8,7 +8,7 @@ import {
   duplicateCustomSlots,
   expandCustomBoxToFit,
   insertCustomSlots,
-  removeCustomSlot,
+  removeCustomSlots,
   trimCustomBaseplate,
   updateCustomLayoutParam,
   updateCustomSlotPosition,
@@ -161,7 +161,7 @@ describe("custom layout actions", () => {
     const applied = applyCustomSlotUpdates(rotated, [
       { id: "slot-1", x: 40, y: 50, rotation: 90 },
     ]);
-    const removed = removeCustomSlot(applied, "slot-2");
+    const removed = removeCustomSlots(applied, ["slot-2"]);
 
     expect(applied.slots[0]).toMatchObject({ x: 40, y: 50, rotation: 90 });
     expect(removed.slots.map((slot) => slot.id)).toEqual(["slot-1"]);
@@ -457,10 +457,33 @@ describe("底部镂空与槽位生命周期", () => {
     expect(zeroCopy.params.bottomHollowing!.magnetsBySlotId[zeroCopy.newIds[0]]).toEqual([]);
   });
 
+  it("批量删除只清理选中槽位的普通和镂空编排，保留显式零孔和原快照", () => {
+    const params = withSlot(withSlot(withSlot(enabledParams)));
+    const [a, b, c] = params.slots.map(slot => slot.id);
+    const pattern = { diameter: 4, depth: 1.5, holes: [] };
+    const layout = {
+      schemaVersion: 1 as const,
+      defaultPattern: pattern,
+      overridesByTargetId: { [a]: pattern, [b]: pattern, [c]: pattern },
+    };
+    params.magnetPostHoles = layout;
+    params.bottomHollowing!.magnetPostHoles = layout;
+    params.bottomHollowing!.magnetsBySlotId[b] = [];
+    const original = structuredClone(params);
+
+    const next = removeCustomSlots(params, [c, a, a]);
+    expect(next.slots).toEqual([params.slots[1]]);
+    expect(next.bottomHollowing!.magnetsBySlotId).toEqual({ [b]: [] });
+    expect(next.bottomHollowing!.magnetPostHoles!.overridesByTargetId).toEqual({ [b]: pattern });
+    expect(next.magnetPostHoles!.overridesByTargetId).toEqual({ [b]: pattern });
+    expect(params).toEqual(original);
+    expect(removeCustomSlots(params, [])).toBe(params);
+  });
+
   it("删除槽位清理关联磁铁数据", () => {
     const params = withSlot(enabledParams);
     const slotId = params.slots[0].id;
-    const removed = removeCustomSlot(params, slotId);
+    const removed = removeCustomSlots(params, [slotId]);
     expect(removed.bottomHollowing!.magnetsBySlotId[slotId]).toBeUndefined();
   });
 

@@ -339,7 +339,6 @@ interface TestLayoutCanvasProps {
   isActive?: boolean;
   params: CustomLayoutParams | SteppedLayoutParams;
   onUpdateSlot: (id: string, x: number, y: number) => void;
-  onRemoveSlot: (id: string) => void;
   onResizeTray?: (width: number, depth: number) => void;
   onUpdateSlotRotation?: (id: string, rotation: number) => void;
   onUpdateMultipleSlots?: (updates: CanvasSlotUpdate[]) => void;
@@ -369,7 +368,6 @@ function TestLayoutCanvas({
   isActive,
   params,
   onUpdateSlot,
-  onRemoveSlot,
   onUpdateSlotRotation,
   onUpdateMultipleSlots,
   onLiveUpdateMultipleSlots,
@@ -422,7 +420,7 @@ function TestLayoutCanvas({
       }}
       commands={{
         updateSlotPosition: onUpdateSlot,
-        removeSlot: onRemoveSlot,
+        removeSlots: vi.fn(),
         updateSlotRotation: onUpdateSlotRotation,
         updateMultipleSlots: onUpdateMultipleSlots,
         liveUpdateMultipleSlots: onLiveUpdateMultipleSlots,
@@ -496,7 +494,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
@@ -520,7 +517,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
@@ -539,7 +535,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams({ slots: [] })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
@@ -560,7 +555,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -586,7 +580,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           boundarySpacing: 18,
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -627,7 +620,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
         isActive={true}
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onEditInteractionChange={onEditInteractionChange}
       />,
     );
@@ -649,7 +641,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
         isActive={false}
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onEditInteractionChange={onEditInteractionChange}
       />,
     );
@@ -693,7 +684,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -726,7 +716,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
         focusedGroupId="group-1"
         outlinePreview={outlinePreview}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -803,7 +792,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -819,7 +807,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -905,7 +892,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
       />,
@@ -990,7 +976,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
       />,
     );
@@ -1072,7 +1057,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
       />,
     );
@@ -1122,7 +1106,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
 
   it("重做只在当前画布有记录时开放，点击后焦点回到画布", () => {
     const props = {
-      params: createCustomParams(), onUpdateSlot: vi.fn(), onRemoveSlot: vi.fn(),
+      params: createCustomParams(), onUpdateSlot: vi.fn(),
       onUndo: vi.fn(), onRedo: vi.fn(),
     };
     const { container, rerender } = render(<TestLayoutCanvas {...props} />);
@@ -1142,7 +1126,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -1191,7 +1174,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
     const svg = container.querySelector("svg");
@@ -1235,7 +1217,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams({ sideBevelWidth: 3 })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -1249,7 +1230,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
     const params = createCustomParams();
     params.slots[0].x = 100.123;
     params.slots[0].y = 120.035;
-    render(<TestLayoutCanvas params={params} onUpdateSlot={vi.fn()} onRemoveSlot={vi.fn()} />);
+    render(<TestLayoutCanvas params={params} onUpdateSlot={vi.fn()} />);
     const svg = screen.getByLabelText("凹槽布局画布");
     const slot = screen.getByTestId("canvas-slot-slot-1");
     const start = { pointerType: "mouse", pointerId: 1, clientX: 100, clientY: 120 };
@@ -1282,7 +1263,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
         onSaveSnapshot={onSaveSnapshot}
       />,
@@ -1307,7 +1287,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
         onSaveSnapshot={onSaveSnapshot}
       />,
@@ -1344,7 +1323,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
       />,
     );
 
@@ -1376,7 +1354,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSelectionChange={onSelectionChange}
       />,
     );
@@ -1466,7 +1443,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
         })}
         slotMoveScopeResolver={slotMoveScopeResolver}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
       />,
@@ -1518,7 +1494,6 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
           ],
         })}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         onSaveSnapshot={onSaveSnapshot}
         onEditInteractionChange={onEditInteractionChange}
       />,
@@ -1661,7 +1636,6 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
       <TestLayoutCanvas
         params={params}
         onUpdateSlot={onUpdateSlot}
-        onRemoveSlot={vi.fn()}
         onSaveSnapshot={onSaveSnapshot}
         bottomHollowing={createHollowingDisplay(rotation)}
         magnetEditing={{
@@ -1714,7 +1688,6 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         bottomHollowing={createHollowingDisplay()}
         magnetEditing={magnetEditing}
       />,
@@ -1739,7 +1712,6 @@ describe("LayoutCanvas 底部镂空磁铁编辑", () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         bottomHollowing={null}
         magnetEditing={{
           selected: null,
@@ -1779,7 +1751,6 @@ describe("LayoutCanvas 镂空叠层层级", () => {
       <TestLayoutCanvas
         params={createCustomParams()}
         onUpdateSlot={vi.fn()}
-        onRemoveSlot={vi.fn()}
         bottomHollowing={hollowing}
         magnetEditing={{
           selected: null,

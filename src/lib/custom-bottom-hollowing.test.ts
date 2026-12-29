@@ -16,7 +16,7 @@ import {
   planCustomBottomHollowing,
   polygonSignedArea,
   removeBottomHollowingMagnet,
-  removeBottomHollowingSlot,
+  pruneBottomHollowingSlots,
   resolveSlotMagnetPlacements,
   setBottomHollowingEnabled,
   updateBottomHollowingMagnetOffset,
@@ -130,7 +130,7 @@ describe("底部镂空参数语义", () => {
       hollowingParams([circleSlot("a", 100, 100)], { enabled: false }),
       idFactory,
     );
-    const removed = removeBottomHollowingSlot(params, "a");
+    const removed = pruneBottomHollowingSlots({ ...params, slots: [] });
     expect(getBottomHollowingConfig(removed).magnetsBySlotId.a).toBeUndefined();
 
     const disabled = setBottomHollowingEnabled(params, false, idFactory);

@@ -17,7 +17,7 @@ import {
   type CircleSlotConfig,
   type EllipseSlotConfig,
   insertCustomSlots,
-  removeCustomSlot,
+  removeCustomSlots,
   trimCustomBaseplate,
   updateCustomLayoutParam,
   updateCustomSlotPosition,
@@ -92,6 +92,7 @@ interface UseCustomLayoutReturn {
     circleConfig?: CircleSlotConfig,
   ) => void;
   removeSlot: (id: string) => void;
+  removeSlots: (ids: string[]) => void;
   updateSlotPosition: (id: string, x: number, y: number) => void;
   updateMultipleSlots: (
     updates: { id: string; x: number; y: number; rotation?: number }[],
@@ -384,12 +385,13 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     [applyChange],
   );
 
-  const removeSlot = useCallback(
-    (id: string) => {
-      applyChange((prev) => removeCustomSlot(prev, id));
+  const removeSlots = useCallback(
+    (ids: string[]) => {
+      applyChange((prev) => removeCustomSlots(prev, ids));
     },
     [applyChange],
   );
+  const removeSlot = useCallback((id: string) => removeSlots([id]), [removeSlots]);
 
   const updateSlotPosition = useCallback(
     (id: string, x: number, y: number) => {
@@ -492,6 +494,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     updateParam,
     addSlot,
     removeSlot,
+    removeSlots,
     updateSlotPosition,
     updateMultipleSlots,
     updateMultipleSlotsLive,

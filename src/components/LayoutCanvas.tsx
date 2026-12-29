@@ -86,7 +86,6 @@ export default function LayoutCanvas({
 }: LayoutCanvasProps) {
   const {
     updateSlotPosition,
-    removeSlot,
     removeSlots,
     updateSlotRotation,
     updateMultipleSlots,
@@ -495,7 +494,6 @@ export default function LayoutCanvas({
     slotsRef,
     onUpdateSlot: updateSlotPosition,
     onUpdateSlots: handleUpdateSlots,
-    onRemoveSlot: removeSlot,
     onRemoveSlots: removeSlots,
     onDuplicateSlots: duplicateSlots,
     onUndo: () => restoreCanvasHistory(undo),

@@ -73,8 +73,7 @@ export interface LayoutEditorViewportModel {
 
 export interface LayoutEditorViewportCommands {
   updateSlotPosition: (id: string, x: number, y: number) => void;
-  removeSlot: (id: string) => void;
-  removeSlots?: (ids: string[]) => void;
+  removeSlots: (ids: string[]) => void;
   updateSlotRotation?: (id: string, rotation: number) => void;
   updateMultipleSlots?: (updates: CanvasSlotUpdate[]) => void;
   liveUpdateMultipleSlots?: (updates: CanvasSlotUpdate[]) => void;

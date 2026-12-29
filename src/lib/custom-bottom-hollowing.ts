@@ -919,18 +919,6 @@ export function setBottomHollowingEnabled(
   return enabled ? initializeBottomHollowingSlots(next, idFactory) : next;
 }
 
-/** 删除槽位时清理关联编排；关闭功能不删除数据。 */
-export function removeBottomHollowingSlot(
-  params: CustomLayoutParams,
-  slotId: string,
-): CustomLayoutParams {
-  const config = getBottomHollowingConfig(params);
-  if (!hasExplicitMagnetPlacements(config, slotId)) return params;
-  const next = cloneBottomHollowingConfig(config);
-  delete next.magnetsBySlotId[slotId];
-  return withBottomHollowing(params, next);
-}
-
 /** 清理引用已不存在槽位的孤立映射。 */
 export function pruneBottomHollowingSlots(
   params: CustomLayoutParams,

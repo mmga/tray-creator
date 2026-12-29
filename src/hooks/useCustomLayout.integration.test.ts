@@ -96,6 +96,25 @@ describe("useCustomLayout", () => {
     expect(result.current.canRedo).toBe(false);
   });
 
+  it("批量删除只提交一次，撤销和重做一次恢复整组选区，未命中不占历史", () => {
+    randomIdFactoryMock.createId.mockReturnValueOnce("a").mockReturnValueOnce("b");
+    const { result } = renderHook(() => useCustomLayout());
+    act(() => {
+      result.current.addSlot(25);
+      result.current.addSlot(32);
+    });
+    const { params, transactionRevision } = result.current;
+    act(() => result.current.removeSlots(["a", "b"]));
+    expect(result.current.params.slots).toEqual([]);
+    expect(result.current.transactionRevision).toBe(transactionRevision + 1);
+    act(() => result.current.undo());
+    expect(result.current.params).toEqual(params);
+    act(() => result.current.removeSlots(["已不存在"]));
+    expect(result.current.canRedo).toBe(true);
+    act(() => result.current.redo());
+    expect(result.current.params.slots).toEqual([]);
+  });
+
   it("adds, inserts, duplicates, trims, and removes slots", () => {
     randomIdFactoryMock.createId
       .mockReturnValueOnce("slot-1")

@@ -88,7 +88,7 @@ export function useCustomViewportWorkspace({
         model={viewportModel}
         commands={{
           updateSlotPosition: model.updateSlotPosition,
-          removeSlot: model.removeSlot,
+          removeSlots: model.removeSlots,
           updateSlotRotation: model.updateSlotRotation,
           updateMultipleSlots: model.updateMultipleSlots,
           liveUpdateMultipleSlots: model.updateMultipleSlotsLive,

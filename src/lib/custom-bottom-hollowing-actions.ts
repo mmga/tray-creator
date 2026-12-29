@@ -14,7 +14,6 @@ import {
   isBottomHollowingEnabled,
   mirrorMagnetPlacements,
   removeBottomHollowingMagnet,
-  removeBottomHollowingSlot,
   resolveSlotMagnetPlacements,
   setBottomHollowingEnabled,
   updateBottomHollowingMagnetOffset,
@@ -115,14 +114,6 @@ export function getSlotMagnetPlacements(
   slotId: string,
 ): CustomMagnetPlacement[] {
   return resolveSlotMagnetPlacements(getBottomHollowingConfig(params), slotId);
-}
-
-/** 删除槽位：同时清理关联磁铁数据（同一事务）。 */
-export function cleanupBottomHollowingForSlot(
-  params: CustomLayoutParams,
-  slotId: string,
-): CustomLayoutParams {
-  return removeBottomHollowingSlot(params, slotId);
 }
 
 /** 普通复制与对齐复制：深复制编排、替换槽位键、分配新磁铁 ID。 */

@@ -43,7 +43,6 @@ export type StorageSteppedViewportModel = Pick<
   | "persistedParams"
   | "currentStepIndex"
   | "updateSlotPosition"
-  | "removeSlot"
   | "removeSlots"
   | "updateSlotRotation"
   | "updateMultipleSlots"
@@ -113,7 +112,6 @@ export function useStorageSteppedViewportWorkspace({
         })}
         commands={{
           updateSlotPosition: model.updateSlotPosition,
-          removeSlot: model.removeSlot,
           removeSlots: model.removeSlots,
           updateSlotRotation: model.updateSlotRotation,
           updateMultipleSlots: model.updateMultipleSlots,

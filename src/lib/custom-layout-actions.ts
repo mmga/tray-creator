@@ -3,7 +3,6 @@ import {
   applyFreeSlotUpdates,
   duplicateFreeSlots,
   insertFreeSlots,
-  removeFreeSlot,
   trimFreeSlotBaseplate,
   updateFreeSlotPosition,
   updateFreeSlotRotation,
@@ -13,8 +12,8 @@ import {
   createFreeSlotInstance,
   type CircleSlotInstanceConfig,
 } from "@/lib/slot-instance-factory";
+import { pruneBottomHollowingSlots } from "@/lib/custom-bottom-hollowing";
 import {
-  cleanupBottomHollowingForSlot,
   copyBottomHollowingForSlot,
   copyMirroredBottomHollowingForSlot,
   initializeBottomHollowingForSlot,
@@ -156,12 +155,15 @@ export function addCustomSlot(
   );
 }
 
-export function removeCustomSlot(
+export function removeCustomSlots(
   params: CustomLayoutParams,
-  id: string,
+  ids: readonly string[],
 ): CustomLayoutParams {
-  const next = cleanupBottomHollowingForSlot(removeFreeSlot(params, id), id);
-  return editSharedLayouts(next, (layout) => pruneMagnetHoleTargets(layout, next.slots.map((slot) => slot.id)));
+  const removed = new Set(ids);
+  const slots = params.slots.filter((slot) => !removed.has(slot.id));
+  if (slots.length === params.slots.length) return params;
+  const next = pruneBottomHollowingSlots({ ...params, slots });
+  return editSharedLayouts(next, (layout) => pruneMagnetHoleTargets(layout, slots.map((slot) => slot.id)));
 }
 
 export function updateCustomSlotPosition(

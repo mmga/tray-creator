@@ -15,8 +15,7 @@ interface UseCanvasKeyboardOptions {
   onClearMagnetSelection?: () => void;
   onUpdateSlot: (id: string, x: number, y: number) => void;
   onUpdateSlots?: (updates: { id: string; x: number; y: number }[]) => void;
-  onRemoveSlot: (id: string) => void;
-  onRemoveSlots?: (ids: string[]) => void;
+  onRemoveSlots: (ids: string[]) => void;
   onDuplicateSlots?: (ids: string[]) => string[] | void;
   onUndo?: () => void;
   onRedo?: () => void;
@@ -69,7 +68,6 @@ export function useCanvasKeyboard({
   onClearMagnetSelection,
   onUpdateSlot,
   onUpdateSlots,
-  onRemoveSlot,
   onRemoveSlots,
   onDuplicateSlots,
   onUndo,
@@ -196,9 +194,7 @@ export function useCanvasKeyboard({
       }
       if (selectedIdsRef.current.size > 0) {
         event.preventDefault();
-        const ids = Array.from(selectedIdsRef.current);
-        if (onRemoveSlots) onRemoveSlots(ids);
-        else ids.forEach((id) => onRemoveSlot(id));
+        onRemoveSlots(Array.from(selectedIdsRef.current));
         setSelectedIds(new Set());
       }
     }

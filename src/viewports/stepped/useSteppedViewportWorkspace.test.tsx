@@ -20,7 +20,6 @@ describe("useSteppedViewportWorkspace", () => {
       workingContouredFootprintState: { status: "inactive" },
       contouredFootprintState: { status: "inactive" },
       updateSlotPosition: vi.fn(),
-      removeSlot: vi.fn(),
       removeSlots: vi.fn(),
       updateSlotRotation: vi.fn(),
       updateMultipleSlots: vi.fn(),
