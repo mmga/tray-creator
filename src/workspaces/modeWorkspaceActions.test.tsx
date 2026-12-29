@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useStlExport } from "@/workspaces/draft-action-area";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
@@ -104,6 +105,32 @@ describe("Mode Workspace Draft Action Area", () => {
     commitLoadedDraftBindingMock.mockReset();
     requestResetMock.mockReset();
     requestDraftLoadMock.mockReset();
+  });
+
+  it("按设计版本和托盘去重，旧请求结束不解锁新版，失败可重试", async () => {
+    const old = Promise.withResolvers<void>();
+    const next = Promise.withResolvers<void>();
+    const run = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
+    const { result, rerender } = renderHook(({ revision, id }) => useStlExport(revision, run, id), {
+      initialProps: { revision: 1, id: "tray-1" },
+    });
+    act(() => { void result.current.run(); });
+    rerender({ revision: 1, id: "tray-2" });
+    expect(result.current.availability(null).state).toBe("available");
+    rerender({ revision: 1, id: "tray-1" });
+    expect(result.current.availability(null).state).toBe("busy");
+    rerender({ revision: 2, id: "tray-1" });
+    let exporting!: Promise<void>;
+    act(() => { exporting = result.current.run(); });
+    await act(async () => old.resolve());
+    expect(result.current.availability(null).state).toBe("busy");
+    await act(async () => {
+      next.reject(new Error("下载失败"));
+      await expect(exporting).rejects.toThrow("下载失败");
+    });
+    expect(result.current.availability(null).state).toBe("available");
+    await act(() => result.current.run());
+    expect(run).toHaveBeenCalledTimes(3);
   });
 
   it("grid 仅在活动面板挂载后启用自动预览，并路由重置与导入", async () => {
@@ -493,8 +520,8 @@ describe("Mode Workspace Draft Action Area", () => {
       setParams: vi.fn(),
       effectiveDimensions: { width: 120, depth: 140 },
       handleGenerate: vi.fn(),
-      handleExportSTL: vi.fn(),
-      handleExportSplitParts: vi.fn(),
+      handleExportSTL: vi.fn(async () => {}),
+      handleExportSplitParts: vi.fn(async () => {}),
       isGenerating: false,
       isPreviewStale: false,
     };
@@ -523,6 +550,8 @@ describe("Mode Workspace Draft Action Area", () => {
       "true",
     );
     fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
+    fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
+    fireEvent.click(screen.getByRole("button", { name: "分件导出" }));
     fireEvent.click(screen.getByRole("button", { name: "分件导出" }));
 
     expect(model.handleExportSTL).toHaveBeenCalledTimes(1);

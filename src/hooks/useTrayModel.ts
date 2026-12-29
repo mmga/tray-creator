@@ -68,7 +68,7 @@ interface UseTrayModelReturn {
   blockingReason: string | null;
   handleGenerate: () => void;
   cancelGeneration: () => void;
-  handleExportSTL: () => void;
+  handleExportSTL: () => Promise<void>;
 }
 
 function getGridBaseHolePlan(params: TrayParams, boxValid = true) {

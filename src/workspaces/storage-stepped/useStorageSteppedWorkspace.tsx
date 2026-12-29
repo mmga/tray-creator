@@ -8,7 +8,7 @@ import type { UseStorageSteppedReturn } from "@/hooks/useStorageStepped";
 import { useWorkspaceDraftSupport } from "@/workspaces/shared";
 import type { ModeWorkspace } from "@/workspaces/types";
 import {
-  modelExportAvailability,
+  useStlExport,
   modelGenerationAvailability,
   type StorageSteppedDraftActionAreaAdapter,
   type DraftActionResult,
@@ -75,8 +75,11 @@ export function useStorageSteppedWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, model, resetInteractionState]);
 
+  const currentTrayPartId = storageSteppedTrayPartId(model.currentStepIndex);
+  const body = useStlExport(model.transactionRevision, model.handleExportBody);
+  const tray = useStlExport(model.transactionRevision, model.handleExportCurrentTray, currentTrayPartId);
+  const all = useStlExport(model.transactionRevision, model.handleExportAll);
   const actions = useMemo(() => {
-    const currentTrayPartId = storageSteppedTrayPartId(model.currentStepIndex);
     const adapter: StorageSteppedDraftActionAreaAdapter = {
       kind: "storage-stepped",
       state: {
@@ -88,14 +91,10 @@ export function useStorageSteppedWorkspace({
           model.isGenerating,
           model.getPartBlockingReason("body"),
         ),
-        exportWhole: modelExportAvailability(model.blockingReason),
-        exportBody: modelExportAvailability(
-          model.getPartBlockingReason("body"),
-        ),
-        exportTray: modelExportAvailability(
-          model.getPartBlockingReason(currentTrayPartId),
-        ),
-        exportAll: modelExportAvailability(model.blockingReason),
+        exportWhole: all.availability(model.blockingReason),
+        exportBody: body.availability(model.getPartBlockingReason("body")),
+        exportTray: tray.availability(model.getPartBlockingReason(currentTrayPartId)),
+        exportAll: all.availability(model.blockingReason),
         preview: { kind: "manual" },
       },
       async perform(intent) {
@@ -109,13 +108,13 @@ export function useStorageSteppedWorkspace({
               break;
             case "export-whole":
             case "export-all":
-              await model.handleExportAll();
+              await all.run();
               break;
             case "export-body":
-              await model.handleExportBody();
+              await body.run();
               break;
             case "export-tray":
-              await model.handleExportCurrentTray();
+              await tray.run();
               break;
             case "save-draft":
               draftActions.onSaveDraft();
@@ -145,7 +144,7 @@ export function useStorageSteppedWorkspace({
       },
     };
     return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "storage-stepped", params: model.persistedParams }} />;
-  }, [draftActions, model, onRequestParamImport, onRequestReset]);
+  }, [body, tray, all, currentTrayPartId, draftActions, model, onRequestParamImport, onRequestReset]);
 
   const panel = useMemo(
     () => (

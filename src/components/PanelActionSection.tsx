@@ -39,6 +39,14 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   const issue = sidebar?.issue ?? null;
   const { state } = adapter;
   const generating = state.generate.state === "busy";
+  const exports = [state.exportWhole];
+  if (adapter.kind === "stepped") exports.push(adapter.state.exportSplit);
+  if (adapter.kind === "storage-stepped") exports.push(adapter.state.exportBody, adapter.state.exportTray, adapter.state.exportAll);
+  const pending = exports.find(action => action.state === "busy");
+  const exporting = Boolean(pending);
+  const exportLabel = pending
+    ? <><Loader2 className="size-4 animate-spin" />{pending.label}</>
+    : <><Download className="size-4" />导出</>;
   const generationTitle = state.generate.state === "blocked"
     ? state.generate.reason
     : generating ? "停止当前建模，同时取消等待本次建模的 STL 导出" : undefined;
@@ -68,7 +76,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   };
 
   function showHoleSummary() {
-    if (!magnetHoles || isDisabled(state.exportWhole)) return;
+    if (!magnetHoles || state.exportWhole.state === "blocked") return;
     try {
       setHoleSummary(summarizeMagnetHoles(magnetHoles));
     } catch (error) {
@@ -130,7 +138,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
 
         {adapter.kind === "stepped" || adapter.kind === "storage-stepped" || stepSnapshot ? (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button className="h-11 min-w-0 bg-[#2a3528] px-2 text-xs text-[#8cb880] border border-[#4a6741] hover:bg-[#354530]"><Download className="size-4" />导出</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button aria-busy={exporting} className="h-11 min-w-0 bg-[#2a3528] px-2 text-xs text-[#8cb880] border border-[#4a6741] hover:bg-[#354530]">{exportLabel}</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top">
               <DropdownMenuLabel>导出模型</DropdownMenuLabel>
               <DropdownMenuItem disabled={isDisabled(state.exportWhole)} title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined} onSelect={() => void perform({ type: "export-whole" })}><Download className="size-4" />完整 STL</DropdownMenuItem>
@@ -147,7 +155,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Button title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined} disabled={isDisabled(state.exportWhole)} onClick={() => void perform({ type: "export-whole" })} className="h-11 min-w-0 bg-[#2a3528] px-2 text-xs font-semibold tracking-wider text-[#8cb880] border border-[#4a6741] hover:bg-[#354530]"><Download className="size-4" />导出</Button>
+          <Button aria-busy={exporting} title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined} disabled={isDisabled(state.exportWhole)} onClick={() => void perform({ type: "export-whole" })} className="h-11 min-w-0 bg-[#2a3528] px-2 text-xs font-semibold tracking-wider text-[#8cb880] border border-[#4a6741] hover:bg-[#354530]">{exportLabel}</Button>
         )}
 
         <DropdownMenu>
@@ -160,7 +168,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
             <DropdownMenuSeparator />
             {magnetHoles && (
               <DropdownMenuItem
-                disabled={isDisabled(state.exportWhole)}
+                disabled={state.exportWhole.state === "blocked"}
                 title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined}
                 onSelect={showHoleSummary}
               >

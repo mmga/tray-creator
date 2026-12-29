@@ -10,7 +10,7 @@ import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { BaseConverterParams } from "@/types/custom-tray";
 import { normalizeBaseConverterParams, validateBaseConverterParams } from "@/lib/base-converter-config";
 import {
-  modelExportAvailability,
+  useStlExport,
   modelGenerationAvailability,
   type AutomaticDraftActionAreaAdapter,
   type DraftActionResult,
@@ -39,7 +39,7 @@ interface BaseConverterActionAreaProps {
   needsPreview: boolean;
   onGenerate: () => void;
   onCancelGeneration: () => void;
-  onExportSTL: () => void;
+  stl: ReturnType<typeof useStlExport>;
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
   draftActions: WorkspaceDraftActions;
@@ -51,7 +51,7 @@ function BaseConverterActionArea({
   needsPreview,
   onGenerate,
   onCancelGeneration,
-  onExportSTL,
+  stl,
   onReset,
   onRequestParamImport,
   draftActions,
@@ -73,7 +73,7 @@ function BaseConverterActionArea({
       hasUnsavedChanges: draftActions.hasUnsavedChanges,
       stale: false,
       generate: modelGenerationAvailability(isGenerating, blockingReason),
-      exportWhole: modelExportAvailability(blockingReason),
+      exportWhole: stl.availability(blockingReason),
       preview: { kind: "automatic", enabled: autoPreview },
     },
     async perform(intent) {
@@ -81,7 +81,7 @@ function BaseConverterActionArea({
         switch (intent.type) {
           case "generate": onGenerate(); break;
           case "cancel-generation": onCancelGeneration(); break;
-          case "export-whole": onExportSTL(); break;
+          case "export-whole": await stl.run(); break;
           case "save-draft": draftActions.onSaveDraft(); break;
           case "open-drafts": draftActions.onOpenDraftDialog(); break;
           case "export-params": downloadParamFile(captureModeParamSnapshot("base-converter", params)); break;
@@ -97,7 +97,7 @@ function BaseConverterActionArea({
         };
       }
     },
-  }), [autoPreview, blockingReason, draftActions, isGenerating, onCancelGeneration, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
+  }), [autoPreview, blockingReason, draftActions, isGenerating, onCancelGeneration, stl, onGenerate, onRequestParamImport, onReset, params]);
 
   return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "base-converter", params }} />;
 }
@@ -169,6 +169,7 @@ export function useBaseConverterWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, model]);
 
+  const stl = useStlExport(model.transactionRevision, model.handleExportSTL);
   const needsPreview = !model.threeGeometry || model.isPreviewStale;
   const actions = useMemo(() => (
     <BaseConverterActionArea
@@ -177,12 +178,12 @@ export function useBaseConverterWorkspace({
       needsPreview={needsPreview}
       onGenerate={model.handleGenerate}
       onCancelGeneration={model.cancelGeneration}
-      onExportSTL={model.handleExportSTL}
+      stl={stl}
       onReset={onRequestReset}
       onRequestParamImport={onRequestParamImport}
       draftActions={draftActions}
     />
-  ), [draftActions, model.cancelGeneration, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, needsPreview, onRequestParamImport, onRequestReset]);
+  ), [draftActions, model.cancelGeneration, stl, model.handleGenerate, model.isGenerating, model.params, needsPreview, onRequestParamImport, onRequestReset]);
 
   const panel = (
     <BaseConverterPanel

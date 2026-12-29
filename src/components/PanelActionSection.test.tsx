@@ -52,6 +52,28 @@ describe("PanelActionSection", () => {
     expect(perform).toHaveBeenCalledExactlyOnceWith({ type: "cancel-generation" });
   });
 
+  it("导出期间只禁用当前目标，保留取消锻造、分件与磁孔清单", async () => {
+    const adapter: SteppedDraftActionAreaAdapter = {
+      kind: "stepped", perform: vi.fn(async () => success),
+      state: {
+        currentDraftId: null, hasUnsavedChanges: false, stale: false,
+        generate: { state: "busy", label: "取消锻造" }, preview: { kind: "manual" },
+        exportWhole: { state: "busy", label: "导出中" }, exportSplit: { state: "available" },
+      },
+    };
+    const plan = planGridTrayConstruction(DEFAULT_TRAY_PARAMS).baseHoles;
+    render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", slotCount: 10, plan }} />);
+    expect(screen.getByRole("button", { name: "取消锻造" })).toBeEnabled();
+    const trigger = screen.getByRole("button", { name: "导出中" });
+    expect(trigger).toHaveAttribute("aria-busy", "true");
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "完整 STL" })).toHaveAttribute("data-disabled");
+    fireEvent.click(screen.getByRole("menuitem", { name: "分件 STL" }));
+    expect(adapter.perform).toHaveBeenCalledExactlyOnceWith({ type: "export-split" });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole("menuitem", { name: "磁孔清单" })).not.toHaveAttribute("data-disabled");
+  });
+
   it("阶梯分件能力将导出收拢为菜单，并直接消费分件 Availability", async () => {
     const adapter: SteppedDraftActionAreaAdapter = {
       kind: "stepped",

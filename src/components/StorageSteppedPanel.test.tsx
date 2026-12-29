@@ -30,7 +30,6 @@ function createModel(params: StorageSteppedParams = createDefaultStorageSteppedP
     volume: 0,
     workerErrors: {},
     isGenerating: false,
-    isExporting: false,
     isPreviewStale: false,
     canUndo: false,
     canRedo: false,

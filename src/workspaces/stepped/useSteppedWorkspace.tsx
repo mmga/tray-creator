@@ -16,7 +16,7 @@ import { migrateLegacyMagnetPostHoles } from "@/lib/magnet-post-hole-migration";
 import { prepareSteppedMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
 import { downloadParamFile } from "@/lib/param-download";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import { available, modelExportAvailability, modelGenerationAvailability, type DraftActionResult, type SteppedDraftActionAreaAdapter } from "@/workspaces/draft-action-area";
+import { useStlExport, modelGenerationAvailability, type DraftActionResult, type SteppedDraftActionAreaAdapter } from "@/workspaces/draft-action-area";
 
 const SteppedLayoutPanel = dynamic(() =>
   import("@/components/SteppedPanel").then((mod) => mod.SteppedLayoutPanel), {
@@ -90,6 +90,8 @@ export function useSteppedWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, model, resetInteractionState]);
 
+  const whole = useStlExport(model.transactionRevision, model.handleExportSTL);
+  const split = useStlExport(model.transactionRevision, model.handleExportSplitParts);
   const actions = useMemo(
     () => {
       const canExportSplit = persistedParams.enableSplitAssembly && persistedParams.groups.length >= 2 && persistedParams.slots.length > 0;
@@ -100,14 +102,10 @@ export function useSteppedWorkspace({
           hasUnsavedChanges: draftActions.hasUnsavedChanges,
           stale: model.isPreviewStale,
           generate: modelGenerationAvailability(model.isGenerating, model.blockingReason),
-          exportWhole: modelExportAvailability(model.blockingReason),
-          exportSplit: model.blockingReason
-            ? { state: "blocked", reason: model.blockingReason }
-            : canExportSplit
-              ? available
-              : { state: "blocked", reason: persistedParams.enableSplitAssembly
-                ? "至少需要两个分组且存在凹槽"
-                : "请先启用分件与装配" },
+          exportWhole: whole.availability(model.blockingReason),
+          exportSplit: split.availability(model.blockingReason ?? (canExportSplit
+            ? null
+            : persistedParams.enableSplitAssembly ? "至少需要两个分组且存在凹槽" : "请先启用分件与装配")),
           preview: { kind: "manual" },
         },
         async perform(intent) {
@@ -115,8 +113,8 @@ export function useSteppedWorkspace({
             switch (intent.type) {
               case "generate": model.handleGenerate(); break;
               case "cancel-generation": model.cancelGeneration(); break;
-              case "export-whole": model.handleExportSTL(); break;
-              case "export-split": model.handleExportSplitParts(); break;
+              case "export-whole": await whole.run(); break;
+              case "export-split": await split.run(); break;
               case "save-draft": draftActions.onSaveDraft(); break;
               case "open-drafts": draftActions.onOpenDraftDialog(); break;
               case "export-params": downloadParamFile(captureModeParamSnapshot("stepped", persistedParams)); break;
@@ -158,7 +156,7 @@ export function useSteppedWorkspace({
         }} />
       </>;
     },
-    [covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, onLocateSlots],
+    [whole, split, covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, onLocateSlots],
   );
 
   const panel = useMemo(

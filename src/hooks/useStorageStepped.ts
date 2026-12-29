@@ -116,7 +116,6 @@ export interface UseStorageSteppedReturn {
   parts: StorageSteppedViewPart[];
   missingPartLabels: string[];
   isGenerating: boolean;
-  isExporting: boolean;
   isPreviewStale: boolean;
   volume: number;
   workerErrors: Record<string, string>;
@@ -214,7 +213,6 @@ export function useStorageStepped(
   const [partsById, setPartsById] = useState<Record<string, CachedPart>>({});
   const [workerErrors, setWorkerErrors] = useState<Record<string, string>>({});
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [requestedStepIndex, setCurrentStepIndexState] = useState(0);
   const generationRef = useRef<AbortController | null>(null);
   const [liftedStepIndex, setLiftedStepIndex] = useState<number | null>(null);
@@ -729,7 +727,6 @@ export function useStorageStepped(
         toast("error", "后台建模 Worker 当前不可用");
         return;
       }
-      setIsExporting(true);
       try {
         await operation();
         toast("success", "已触发模型文件下载");
@@ -738,8 +735,6 @@ export function useStorageStepped(
           "error",
           `导出失败：${error instanceof Error ? error.message : "未知错误"}`,
         );
-      } finally {
-        setIsExporting(false);
       }
     },
     [toast, workerPort],
@@ -803,7 +798,6 @@ export function useStorageStepped(
     parts,
     missingPartLabels,
     isGenerating,
-    isExporting,
     isPreviewStale,
     volume,
     workerErrors,

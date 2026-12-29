@@ -6,7 +6,7 @@ import { PanelActionSection } from "@/components/PanelActionSection";
 import type { MagnetHoleSource } from "@/lib/magnet-hole-summary";
 import { useAutoPreview } from "@/hooks/useAutoPreview";
 import { useWorkspaceDraftSupport, type WorkspaceDraftActions } from "@/workspaces/shared";
-import { modelExportAvailability, modelGenerationAvailability, type AutomaticDraftActionAreaAdapter, type DraftActionResult } from "@/workspaces/draft-action-area";
+import { useStlExport, modelGenerationAvailability, type AutomaticDraftActionAreaAdapter, type DraftActionResult } from "@/workspaces/draft-action-area";
 import { downloadParamFile } from "@/lib/param-download";
 import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { ModeWorkspace } from "@/workspaces/types";
@@ -43,7 +43,7 @@ interface CustomDraftActionAreaProps {
   blockingReason: string | null;
   onGenerate: () => void;
   onCancelGeneration: () => void;
-  onExportSTL: () => void;
+  stl: ReturnType<typeof useStlExport>;
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
   draftActions: WorkspaceDraftActions;
@@ -58,7 +58,7 @@ function CustomDraftActionArea({
   blockingReason,
   onGenerate,
   onCancelGeneration,
-  onExportSTL,
+  stl,
   onReset,
   onRequestParamImport,
   draftActions,
@@ -79,7 +79,7 @@ function CustomDraftActionArea({
       hasUnsavedChanges: draftActions.hasUnsavedChanges,
       stale: isPreviewStale,
       generate: modelGenerationAvailability(isGenerating, blockingReason),
-      exportWhole: modelExportAvailability(blockingReason),
+      exportWhole: stl.availability(blockingReason),
       preview: { kind: "automatic", enabled: autoPreview },
     },
     async perform(intent) {
@@ -87,7 +87,7 @@ function CustomDraftActionArea({
         switch (intent.type) {
           case "generate": onGenerate(); break;
           case "cancel-generation": onCancelGeneration(); break;
-          case "export-whole": onExportSTL(); break;
+          case "export-whole": await stl.run(); break;
           case "save-draft": draftActions.onSaveDraft(); break;
           case "open-drafts": draftActions.onOpenDraftDialog(); break;
           case "export-params": downloadParamFile(captureModeParamSnapshot("custom", params)); break;
@@ -100,7 +100,7 @@ function CustomDraftActionArea({
         return { status: "error", message: `操作失败：${error instanceof Error ? error.message : "未知错误"}` };
       }
     },
-  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onCancelGeneration, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
+  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onCancelGeneration, stl, onGenerate, onRequestParamImport, onReset, params]);
 
   return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "custom", params }} magnetHoles={magnetHoles} />;
 }
@@ -147,6 +147,7 @@ export function useCustomWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, closePatterns, model]);
 
+  const stl = useStlExport(model.transactionRevision, model.handleExportSTL);
   const needsPreview = !model.threeGeometry || model.isPreviewStale;
   const actions = useMemo(
     () => (
@@ -160,7 +161,7 @@ export function useCustomWorkspace({
         blockingReason={blockingReason}
         onGenerate={model.handleGenerate}
         onCancelGeneration={model.cancelGeneration}
-        onExportSTL={model.handleExportSTL}
+        stl={stl}
         onReset={onRequestReset}
         onRequestParamImport={onRequestParamImport}
         draftActions={draftActions}
@@ -170,7 +171,7 @@ export function useCustomWorkspace({
       draftActions,
       model.baseHolePlan,
       model.committedBottomHollowing,
-      model.handleExportSTL,
+      stl,
       model.handleGenerate,
       model.cancelGeneration,
       blockingReason,
