@@ -1095,6 +1095,35 @@ describe("CustomPanel", { timeout: 15000 }, () => {
     expect(screen.queryByText("50.0 mm")).not.toBeInTheDocument();
   });
 
+  it("自动外缘零边距提示当前间距控件，排除固定外形、圆角外扩和空盘", () => {
+    const params = { ...CUSTOM_LAYOUT_DEFAULTS, spacing: 0, baseHoleStructure: "none" as const,
+      slots: [{ id: "a", x: 40, y: 40, width: 25, height: 25, shape: "circle" as const, rotation: 0 }] };
+    const props = { effectiveDimensions: { width: 30, depth: 30 }, updateParam: vi.fn(),
+      onAddSlot: vi.fn(), isGenerating: false, volume: 0, actions: <ActiveParameterIssue /> };
+    const { rerender } = render(<CustomPanel {...props} params={params} />);
+    const issue = screen.getByTestId("active-parameter-issue");
+    expect(issue).toHaveAttribute("data-section", "custom-margin");
+    expect(issue).toHaveAttribute("data-severity", "warning");
+    expect(issue).toHaveTextContent("增大「凹槽间距」");
+    const independent = { ...params, boundarySpacingIndependent: true, boundarySpacing: 0, spacing: 3 };
+    const polygon = { ...independent, footprintStyle: "polygonal" as const };
+    for (const next of [independent, { ...independent, footprintStyle: "contoured" as const },
+      { ...polygon, cornerRadius: 0 }, { ...polygon, polygonCornerStyle: "tangent" as const }]) {
+      rerender(<CustomPanel {...props} params={next} />);
+      expect(issue).toHaveTextContent("增大「边界间距」");
+    }
+    for (const next of [polygon, { ...params, slots: [] }, { ...params, traySizingMode: "fixed" as const },
+      { ...params, boundarySpacingIndependent: true }, { ...params, spacing: 2 },
+      { ...params, stackableBox: { ...params.stackableBox!, enabled: true } }]) {
+      rerender(<CustomPanel {...props} params={next} />);
+      expect(issue).toBeEmptyDOMElement();
+    }
+    rerender(<CustomPanel {...props} params={params}
+      baseHoleFitViolations={[{ kind: "magnetic-base-hole-fit", slotIds: [], message: "侧壁不足" }]} />);
+    expect(issue).toHaveAttribute("data-section", "base-holes");
+    expect(props.updateParam).not.toHaveBeenCalled();
+  });
+
   it("routes custom layout parameter controls", () => {
     const updateParam = vi.fn();
 

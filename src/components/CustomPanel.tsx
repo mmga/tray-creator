@@ -215,6 +215,11 @@ export default function CustomPanel({
     : isFixedTraySize
       ? "固定外尺寸"
       : "自动适配凹槽布局";
+  const marginControl = params.boundarySpacingIndependent ? "boundarySpacing" : "spacing";
+  // 手调直边的有效外扩至少等于圆角半径，相切模式下手调半径休眠。
+  const roundedOut = isPolygonalFootprint && params.polygonCornerStyle !== "tangent" && params.cornerRadius > 0;
+  const warnMargin = !box.enabled && !isFixedTraySize && !roundedOut && params.slots.length > 0 &&
+    params[marginControl] === 0;
   const manufacturingSummary =
     `底厚 ${params.baseThickness} mm · 槽深 ${params.holeDepth} mm · ${footprintLabel}`;
 
@@ -246,6 +251,12 @@ export default function CustomPanel({
       summary: manufacturingSummary,
       collapsible: true,
     },
+    ...(warnMargin ? [{
+      id: "custom-margin",
+      label: CUSTOM_LIMITS[marginControl].label,
+      parentSectionId: "manufacturing",
+      status: "warning" as const,
+    }] : []),
     ...(showBottomHollowing && bottomHollowingLayout
       ? [{
           id: "bottom-hollowing",
@@ -285,7 +296,13 @@ export default function CustomPanel({
             severity: "error",
             sectionId: "base-holes",
           }
-        : null;
+        : warnMargin
+          ? {
+              message: `边界间距为 0，槽口可能与外壁相切，导致 STL 自交。请增大「${CUSTOM_LIMITS[marginControl].label}」${params.boundarySpacingIndependent ? "" : "或单独设置边界间距"}。`,
+              severity: "warning",
+              sectionId: "custom-margin",
+            }
+          : null;
   return (
     <PanelShell
       summary={<TrayResultSummary result={result} />}
@@ -497,6 +514,7 @@ export default function CustomPanel({
             )}
             <ParamSlider
               label={CUSTOM_LIMITS.spacing.label}
+              sectionId={warnMargin && marginControl === "spacing" ? "custom-margin" : undefined}
               value={params.spacing}
               config={CUSTOM_LIMITS.spacing}
               onChange={(v) => updateParam("spacing", v)}
@@ -516,6 +534,7 @@ export default function CustomPanel({
             {params.boundarySpacingIndependent && (
               <ParamSlider
                 label={CUSTOM_LIMITS.boundarySpacing.label}
+                sectionId={warnMargin ? "custom-margin" : undefined}
                 value={params.boundarySpacing}
                 config={CUSTOM_LIMITS.boundarySpacing}
                 onChange={(v) => updateParam("boundarySpacing", v)}
