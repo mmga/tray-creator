@@ -27,6 +27,12 @@ interface UsePreviewLifecycleOptions<P, S, E> {
   onInvalidate?: () => void;
 }
 
+interface PreviewRequest {
+  seq: number;
+  fingerprint: string;
+  forExport: boolean;
+}
+
 interface UsePreviewLifecycleReturn {
   threeGeometry: THREE.BufferGeometry | null;
   volume: number;
@@ -60,12 +66,16 @@ export function usePreviewLifecycle<P, S, E>({
   const geometryRef = useRef<Geom3 | null>(null);
   const threeGeometryRef = useRef<THREE.BufferGeometry | null>(null);
   const geometryFingerprintRef = useRef<string | null>(null);
-  const generatingSeqRef = useRef(0);
+  const pendingRef = useRef<{
+    request: PreviewRequest;
+    geometry: Promise<Geom3 | null>;
+  } | null>(null);
   const { nextSeq, isStale } = useRequestSequence();
 
   useEffect(
     () => () => {
       nextSeq();
+      pendingRef.current = null;
       threeGeometryRef.current?.dispose();
       threeGeometryRef.current = null;
     },
@@ -74,6 +84,7 @@ export function usePreviewLifecycle<P, S, E>({
 
   const invalidatePreview = useCallback(() => {
     nextSeq();
+    pendingRef.current = null;
     geometryRef.current = null;
     geometryFingerprintRef.current = null;
     setVolume(0);
@@ -84,31 +95,33 @@ export function usePreviewLifecycle<P, S, E>({
     onInvalidate?.();
   }, [nextSeq, onInvalidate]);
 
-  const generateCurrentPreview = useCallback(async (
-    snapshot: S,
-    preserveStaleGeometryForExport = false,
-  ): Promise<Geom3 | null> => {
+  const captureValidatedSnapshot = useCallback(() => {
+    const snapshot = captureSnapshot(getParams());
     const blockingReason = validateSnapshot?.(snapshot);
     if (blockingReason) {
       toast("error", blockingReason);
       return null;
     }
-    const seq = nextSeq();
-    generatingSeqRef.current = seq;
-    setIsGenerating(true);
+    return { snapshot, fingerprint: fingerprintSnapshot(snapshot) };
+  }, [captureSnapshot, fingerprintSnapshot, getParams, toast, validateSnapshot]);
+
+  const generateCurrentPreview = useCallback(async (
+    snapshot: S,
+    request: PreviewRequest,
+  ): Promise<Geom3 | null> => {
     try {
       const result = await generatePreview(snapshot);
       if (!result) {
         return null;
       }
 
-      if (isStale(seq)) {
+      if (isStale(request.seq)) {
         result.threeGeometry.dispose();
-        return preserveStaleGeometryForExport ? result.geometry : null;
+        return request.forExport ? result.geometry : null;
       }
 
       geometryRef.current = result.geometry;
-      geometryFingerprintRef.current = fingerprintSnapshot(snapshot);
+      geometryFingerprintRef.current = request.fingerprint;
       setVolume(result.volume);
       setBodyVolume(result.bodyVolume);
       setLidVolume(result.lidVolume);
@@ -118,7 +131,7 @@ export function usePreviewLifecycle<P, S, E>({
       setIsPreviewStale(false);
       return result.geometry;
     } catch (err) {
-      if (isStale(seq) && !preserveStaleGeometryForExport) {
+      if (isStale(request.seq) && !request.forExport) {
         return null;
       }
       console.error("生成失败:", err);
@@ -127,39 +140,47 @@ export function usePreviewLifecycle<P, S, E>({
         `模型生成失败：${err instanceof Error ? err.message : "未知错误"}`,
       );
       return null;
+    }
+  }, [generatePreview, isStale, toast]);
+
+  const getGeometry = useCallback(async (snapshot: S, fingerprint: string, forExport: boolean) => {
+    if (forExport) {
+      if (geometryRef.current && geometryFingerprintRef.current === fingerprint) {
+        return geometryRef.current;
+      }
+      const pending = pendingRef.current;
+      if (pending?.request.fingerprint === fingerprint) {
+        // 后续编辑可以废弃预览，但导出仍需要点击时的几何。
+        pending.request.forExport = true;
+        return pending.geometry;
+      }
+    }
+    const request = { seq: nextSeq(), fingerprint, forExport };
+    setIsGenerating(true);
+    try {
+      const geometry = generateCurrentPreview(snapshot, request);
+      pendingRef.current = { request, geometry };
+      return await geometry;
     } finally {
-      if (!isStale(seq) && generatingSeqRef.current === seq) {
+      if (!isStale(request.seq)) {
+        pendingRef.current = null;
         setIsGenerating(false);
       }
     }
-  }, [fingerprintSnapshot, generatePreview, isStale, nextSeq, toast, validateSnapshot]);
+  }, [generateCurrentPreview, isStale, nextSeq]);
 
   const handleGenerate = useCallback(async () => {
-    await generateCurrentPreview(captureSnapshot(getParams()));
-  }, [captureSnapshot, generateCurrentPreview, getParams]);
+    const current = captureValidatedSnapshot();
+    if (current) await getGeometry(current.snapshot, current.fingerprint, false);
+  }, [captureValidatedSnapshot, getGeometry]);
 
   const handleExportSTL = useCallback(async () => {
-    const snapshot = captureSnapshot(getParams());
-    const blockingReason = validateSnapshot?.(snapshot);
-    if (blockingReason) {
-      toast("error", blockingReason);
-      return;
-    }
+    const current = captureValidatedSnapshot();
+    if (!current) return;
+    const { snapshot, fingerprint } = current;
     const exportContext = captureExportContext(snapshot);
-    const fingerprint = fingerprintSnapshot(snapshot);
-    const needsFreshPreview =
-      !geometryRef.current || geometryFingerprintRef.current !== fingerprint;
-    const geometry =
-      needsFreshPreview
-        ? await generateCurrentPreview(snapshot, true)
-        : geometryRef.current;
-
-    if (!geometry) {
-      if (!needsFreshPreview) {
-        toast("error", "当前没有可导出的模型，请先点击开始锻造");
-      }
-      return;
-    }
+    const geometry = await getGeometry(snapshot, fingerprint, true);
+    if (!geometry) return;
 
     try {
       const warning = await exportModel(snapshot, geometry, exportContext);
@@ -171,16 +192,7 @@ export function usePreviewLifecycle<P, S, E>({
         `STL 导出失败：${err instanceof Error ? err.message : "未知错误"}`,
       );
     }
-  }, [
-    captureSnapshot,
-    captureExportContext,
-    exportModel,
-    fingerprintSnapshot,
-    generateCurrentPreview,
-    getParams,
-    toast,
-    validateSnapshot,
-  ]);
+  }, [captureExportContext, captureValidatedSnapshot, exportModel, getGeometry, toast]);
 
   return {
     threeGeometry,

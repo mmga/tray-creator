@@ -38,13 +38,16 @@ describe("usePreviewLifecycle", () => {
         volume: 2,
       });
     const exportModel = vi.fn().mockResolvedValue("请检查网格闭合");
+    const validateSnapshot = vi.fn(() => null);
+    const fingerprintSnapshot = vi.fn((snapshot) => JSON.stringify(snapshot));
 
     const { result } = renderHook(() =>
       usePreviewLifecycle({
         getParams: () => params,
         captureSnapshot: (current) => structuredClone(current),
         captureExportContext: () => undefined,
-        fingerprintSnapshot: (snapshot) => JSON.stringify(snapshot),
+        fingerprintSnapshot,
+        validateSnapshot,
         generatePreview,
         exportModel,
       }),
@@ -59,6 +62,8 @@ describe("usePreviewLifecycle", () => {
       await result.current.handleExportSTL();
     });
 
+    expect(validateSnapshot).toHaveBeenCalledTimes(2);
+    expect(fingerprintSnapshot).toHaveBeenCalledTimes(2);
     expect(generatePreview).toHaveBeenCalledTimes(2);
     expect(generatePreview).toHaveBeenLastCalledWith({ rows: 2 });
     expect(toastMock).toHaveBeenCalledWith("info", "请检查网格闭合");
@@ -67,6 +72,70 @@ describe("usePreviewLifecycle", () => {
       secondGeometry,
       undefined,
     );
+  });
+
+  it("导出复用同指纹的在途预览，后续编辑不改变要导出的快照", async () => {
+    const params = { rows: 1, name: "锻造时" };
+    const deferred = createDeferred<{
+      geometry: never;
+      threeGeometry: { dispose: () => void };
+      volume: number;
+    }>();
+    const generatePreview = vi.fn().mockReturnValue(deferred.promise);
+    const exportModel = vi.fn();
+    const { result } = renderHook(() => usePreviewLifecycle({
+      getParams: () => params,
+      captureSnapshot: (current) => structuredClone(current),
+      captureExportContext: (snapshot) => snapshot.name,
+      fingerprintSnapshot: (snapshot) => String(snapshot.rows),
+      generatePreview,
+      exportModel,
+    }));
+
+    let done: Promise<unknown>;
+    act(() => {
+      const preview = result.current.handleGenerate();
+      params.name = "导出时";
+      done = Promise.all([preview, result.current.handleExportSTL()]);
+      params.rows = 2;
+      result.current.invalidatePreview();
+    });
+    const geometry = {} as never;
+    const threeGeometry = { dispose: vi.fn() };
+    deferred.resolve({ geometry, threeGeometry, volume: 1 });
+    await act(async () => { await done; });
+
+    expect(generatePreview).toHaveBeenCalledTimes(1);
+    expect(exportModel).toHaveBeenCalledWith({ rows: 1, name: "导出时" }, geometry, "导出时");
+    expect(threeGeometry.dispose).toHaveBeenCalledTimes(1);
+    expect(result.current.threeGeometry).toBeNull();
+    expect(result.current.isPreviewStale).toBe(true);
+  });
+
+  it("预览失败时共享请求的导出只报错一次并可重试", async () => {
+    const generatePreview = vi.fn()
+      .mockRejectedValueOnce(new Error("模型生成出错"))
+      .mockResolvedValueOnce({ geometry: {}, threeGeometry: { dispose: vi.fn() }, volume: 1 });
+    const exportModel = vi.fn();
+    const { result } = renderHook(() => usePreviewLifecycle({
+      getParams: () => 1,
+      captureSnapshot: (current) => current,
+      captureExportContext: () => undefined,
+      fingerprintSnapshot: String,
+      generatePreview,
+      exportModel,
+    }));
+    await act(async () => {
+      const preview = result.current.handleGenerate();
+      const exporting = result.current.handleExportSTL();
+      result.current.invalidatePreview();
+      await Promise.all([preview, exporting]);
+    });
+    expect(exportModel).not.toHaveBeenCalled();
+    expect(toastMock).toHaveBeenCalledExactlyOnceWith("error", "模型生成失败：模型生成出错");
+    await act(async () => { await result.current.handleExportSTL(); });
+    expect(generatePreview).toHaveBeenCalledTimes(2);
+    expect(exportModel).toHaveBeenCalledTimes(1);
   });
 
   it("导出开始时原子捕获上下文，并在 Snapshot 失效后继续导出旧几何", async () => {
@@ -141,7 +210,9 @@ describe("usePreviewLifecycle", () => {
     expect(toastMock).toHaveBeenCalledWith("error", "底板孔位不适配");
   });
 
-  it("旧请求结束时不会清除新请求的 loading", async () => {
+  it.each(["同参数手动重试", "新参数导出"])("旧请求结束不影响%s", async (action) => {
+    let rows = 1;
+    const exportModel = vi.fn();
     const first = createDeferred<{
       geometry: never;
       threeGeometry: { dispose: () => void };
@@ -159,24 +230,35 @@ describe("usePreviewLifecycle", () => {
       .mockReturnValueOnce(second.promise);
     const { result } = renderHook(() =>
       usePreviewLifecycle({
-        getParams: () => ({ rows: 1 }),
+        getParams: () => ({ rows }),
         captureSnapshot: (current) => current,
         captureExportContext: () => undefined,
         fingerprintSnapshot: JSON.stringify,
         generatePreview,
-        exportModel: vi.fn(),
+        exportModel,
       }),
     );
 
     act(() => { void result.current.handleGenerate(); });
-    act(() => { void result.current.handleGenerate(); });
+    act(() => {
+      if (action === "新参数导出") {
+        rows = 2;
+        void result.current.handleExportSTL();
+      } else {
+        void result.current.handleGenerate();
+      }
+    });
     first.resolve({ geometry: {} as never, threeGeometry: firstGeometry, volume: 1 });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.isGenerating).toBe(true);
 
-    second.resolve({ geometry: {} as never, threeGeometry: secondGeometry, volume: 2 });
+    const geometry = { id: 2 } as never;
+    second.resolve({ geometry, threeGeometry: secondGeometry, volume: 2 });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.isGenerating).toBe(false);
+    if (action === "新参数导出") {
+      expect(exportModel).toHaveBeenCalledExactlyOnceWith({ rows: 2 }, geometry, undefined);
+    }
     expect(firstGeometry.dispose).toHaveBeenCalledTimes(1);
   });
 
