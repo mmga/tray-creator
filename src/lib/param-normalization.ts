@@ -152,9 +152,7 @@ function normalizeStackableBoxParams(
   recorder?: ImportNormalizationRecorder,
 ): void {
   const rawBox = obj.stackableBox;
-  const hasBox = rawBox !== null && typeof rawBox === "object";
-
-  if (!hasBox) {
+  if (rawBox === undefined) {
     obj.stackableBox = createDefaultStackableBoxParams();
     recordDefault(recorder, {
       path: "stackableBox",
@@ -165,7 +163,13 @@ function normalizeStackableBoxParams(
     return;
   }
 
+  if (!rawBox || typeof rawBox !== "object" || Array.isArray(rawBox)) {
+    throw new Error("stackableBox: 堆叠盒体参数无效");
+  }
   const raw = rawBox as Record<string, unknown>;
+  if (typeof raw.enabled !== "boolean") {
+    throw new Error("stackableBox.enabled: 堆叠盒体开关必须为布尔值");
+  }
   const resolved = resolveStackableBoxParams(
     raw as unknown as StackableBoxParams,
   );
@@ -182,6 +186,10 @@ function normalizeStackableBoxParams(
   for (const [key, label] of numericFields) {
     const previous = raw[key];
     const normalized = resolved[key];
+    if (resolved.enabled && previous !== normalized) {
+      const { min, max } = STACKABLE_BOX_LIMITS[key];
+      throw new Error(`stackableBox.${key}: 启用盒体时，${label}必须是 ${min}–${max} mm 的数字`);
+    }
     if (typeof previous === "number" && Number.isFinite(previous)) {
       if (previous !== normalized) {
         recordValueAdjustment(recorder, {

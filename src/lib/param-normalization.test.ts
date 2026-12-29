@@ -587,7 +587,29 @@ describe("param normalization", () => {
     expect(legacy.stackableBox?.enabled).toBe(false);
   });
 
-  it("堆叠盒体字段超范围时钳制，禁用时也规范化休眠值", () => {
+  it("启用的盒体不能丢掉盖子或被默认配合尺寸替换，关闭时保留旧版休眠规则", () => {
+    const box = { ...DEFAULT_TRAY_PARAMS.stackableBox!, enabled: true, outerWidth: 63.2, xyFitClearance: 0.35 };
+    for (const [mode, params] of [["grid", DEFAULT_TRAY_PARAMS], ["custom", CUSTOM_LAYOUT_DEFAULTS]] as const) {
+      const file = (stackableBox: unknown) => ({ version: 2, mode, params: { ...params, stackableBox } });
+      for (const [field, invalid] of [
+        ["stackableBox", null], ["stackableBox", []], ["stackableBox.enabled", {}],
+        ["stackableBox.enabled", { ...box, enabled: "true" }],
+        ["stackableBox.outerWidth", { ...box, outerWidth: "63.2" }],
+        ["stackableBox.outerDepth", { ...box, outerDepth: 0 }],
+        ["stackableBox.outerHeight", { ...box, outerHeight: undefined }],
+        ["stackableBox.minimumWallClearance", { ...box, minimumWallClearance: -1 }],
+        ["stackableBox.xyFitClearance", { ...box, xyFitClearance: undefined }],
+        ["stackableBox.lidThickness", { ...box, lidThickness: null }],
+      ] as const) {
+        expect(() => prepareParamFileObject(file(invalid))).toThrow(field);
+        expect(() => readDraftParamArtifact(file(invalid), mode)).toThrow(/重建/);
+      }
+      expect(readDraftParamArtifact(file(box), mode).stackableBox).toEqual(box);
+      expect(readDraftParamArtifact(file({ enabled: false }), mode).stackableBox).toEqual(DEFAULT_TRAY_PARAMS.stackableBox);
+    }
+  });
+
+  it("堆叠盒体禁用时仍按允许范围规范化休眠值", () => {
     const normalized = normalizeParamsForMode("grid", {
       ...DEFAULT_TRAY_PARAMS,
       stackableBox: {
