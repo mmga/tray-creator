@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { geometries, primitives } from "@jscad/modeling";
+import { geometries, primitives, transforms } from "@jscad/modeling";
 import { exportSTEP, type Shape3D } from "replicad";
 import { expect, it } from "vitest";
 import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
@@ -187,6 +187,66 @@ it("阶梯分件按装配坐标回读跨缝槽底，拒绝缺件和混用旧下�
   await writeModel(path, other.geometry);
   expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/槽.*应命中/);
   await writeModel(path, lower.geometry);
+});
+
+it("同高和归并分件对照整件，拒绝错放槽底、圆角缺料和混用参数", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/stepped-pair-");
+  const base = join(folder, "tray_stepped");
+  const groups = [10, 20, 20].map((bottomHeight, i) => ({
+    ...steppedPair.params.groups[0], id: `g${i}`, bottomHeight, splitPartGroupId: i ? undefined : "g1",
+  }));
+  const params = readDraftParamArtifact({
+    version: 1, mode: "stepped", params: {
+      ...steppedPair.params, groups, activeGroupId: "g0", footprintStyle: "rectangular", cornerRadius: 0,
+      enableBaseHole: false, enableSplitAssembly: true, splitGrooveDepth: 0,
+      slots: groups.map((group, i) => ({ ...steppedPair.params.slots[1], x: 60 + i * 40, id: `s${i}`, groupId: group.id })),
+    },
+  }, "stepped");
+  const restored = await roundTrip(base, { mode: "stepped", params });
+  await writeModel(base, createSteppedCadTrayModel(restored));
+  const split = base + "_split";
+  await copyFile(base + ".json", split + "_params.json");
+  const [lower, upper] = createSteppedCadSplitParts(restored);
+  const left = split + "_" + lower.filenameLabel;
+  const right = split + "_" + upper.filenameLabel;
+  await writeModel(left, upper.geometry);
+  await writeModel(right, lower.geometry);
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/槽底归属/);
+  await writeModel(right, upper.geometry);
+  const [rounded] = createSteppedCadSplitParts({ ...restored, cornerRadius: 5 });
+  await writeModel(left, rounded.geometry);
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/整件.*体积|截面/);
+  await writeModel(left, lower.geometry);
+  await roundTrip(base, { mode: "stepped", params: { ...restored, cornerRadius: 5 } });
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/参数不一致/);
+  await copyFile(split + "_params.json", base + ".json");
+  verify(folder, "--stepped-split");
+});
+
+it("整件对照保留下层凹槽的空段，拒绝等体积的上件平移", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/stepped-overhang-");
+  const base = join(folder, "tray_stepped");
+  const params = readDraftParamArtifact({
+    version: 1, mode: "stepped", params: {
+      ...steppedPair.params, footprintStyle: "rectangular", cornerRadius: 8, spacing: 5,
+      enableBaseHole: false, enableSplitAssembly: true, enableSplitRecess: false, enableSplitLocators: false,
+      splitGrooveDepth: 0, holeDepth: 3,
+    },
+  }, "stepped");
+  const restored = await roundTrip(base, { mode: "stepped", params });
+  await writeModel(base, createSteppedCadTrayModel(restored));
+  await copyFile(base + ".json", base + "_split_params.json");
+  const [lower, upper] = createSteppedCadSplitParts(restored);
+  await writeModel(base + "_split_" + lower.filenameLabel, lower.geometry);
+  const path = base + "_split_" + upper.filenameLabel;
+  await writeModel(path, transforms.translate([0.01, 0, 0], upper.geometry));
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/包围盒/);
+  await writeModel(path, transforms.translate([0, 0.5, 0], upper.geometry));
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/截面/);
+  await writeModel(path, upper.geometry);
+  verify(folder, "--stepped-split");
 });
 
 it("自交复核区分极近的独立三角面与实际穿插", async () => {
