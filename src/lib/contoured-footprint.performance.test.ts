@@ -121,19 +121,24 @@ describe("contoured footprint performance gate", () => {
     const baseline = () => constructLegacyCircularBaseline(request);
     const current = () => constructContouredFootprints({ requests: [request] });
     expect(current().ok).toBe(true);
-    // 两条路径共享布尔运算，交替先后顺序并摊平单次内存回收对短批次的影响。
+    // 单批约 30 ms，易受调度影响。每组交替先后顺序，累计全部四对耗时。
     const iterations = 6;
+    const pairs = 4;
     measure(baseline, iterations);
     measure(current, iterations);
 
     const timings: number[] = [];
     const ratios = Array.from({ length: 7 }, (_, index) => {
-      const first = index % 2 === 0 ? baseline : current;
-      const second = first === baseline ? current : baseline;
-      const a = measure(first, iterations);
-      const b = measure(second, iterations);
-      const [baselineMs, currentMs] = first === baseline ? [a, b] : [b, a];
-      timings.push(currentMs / iterations);
+      let baselineMs = 0;
+      let currentMs = 0;
+      for (let pair = 0; pair < pairs; pair++) {
+        const baselineFirst = (index + pair) % 2 === 0;
+        const a = measure(baselineFirst ? baseline : current, iterations);
+        const b = measure(baselineFirst ? current : baseline, iterations);
+        baselineMs += baselineFirst ? a : b;
+        currentMs += baselineFirst ? b : a;
+      }
+      timings.push(currentMs / (iterations * pairs));
       return currentMs / Math.max(baselineMs, 0.01);
     });
 
