@@ -428,22 +428,27 @@ describe("worker service", () => {
   it.each([
     ["error", (worker: FakeWorker) => worker.emitError("worker crashed")],
     ["messageerror", (worker: FakeWorker) => worker.emitMessageError()],
-  ])("rejects every in-flight request on worker %s", async (_, failWorker) => {
+  ])("线程 %s 只中断正在执行的请求，未发送的请求交给新线程", async (_, failWorker) => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const service = trayWorkerService!;
     const worker = FakeWorker.instances[0];
     const gridPromise = service.generateGrid(DEFAULT_TRAY_PARAMS);
     const customPromise = service.generateCustom(CUSTOM_LAYOUT_DEFAULTS);
 
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    const settled = Promise.allSettled([gridPromise, customPromise]);
     failWorker(worker);
 
-    const settlements = await Promise.all([
-      observeSettlement(gridPromise),
-      observeSettlement(customPromise),
-    ]);
-    expect(settlements).toEqual([
-      expect.objectContaining({ status: "rejected" }),
-      expect.objectContaining({ status: "rejected" }),
+    const next = FakeWorker.instances[1];
+    expect(next.postMessage).toHaveBeenCalledTimes(1);
+    const [request] = next.postMessage.mock.calls[0];
+    expect(request.type).toBe("GENERATE_CUSTOM");
+    failWorker(worker);
+    expect(next.terminate).not.toHaveBeenCalled();
+    next.emit({ type: "GENERATION_SUCCESS", requestId: request.requestId, geometry: {} as never, volumeInfo: 42 });
+    await expect(settled).resolves.toMatchObject([
+      { status: "rejected" },
+      { status: "fulfilled", value: { volume: 42 } },
     ]);
   });
 
@@ -477,15 +482,16 @@ describe("worker service", () => {
     });
   });
 
-  it("rejects in-flight requests when terminated", async () => {
+  it("显式终止同时拒绝正在处理和排队的任务，不重启线程", async () => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const service = trayWorkerService!;
-    const promise = service.generateGrid(DEFAULT_TRAY_PARAMS);
+    const running = service.generateGrid(DEFAULT_TRAY_PARAMS);
+    const queued = service.generateCustom(CUSTOM_LAYOUT_DEFAULTS);
 
     service.terminate();
-
-    const settlement = await observeSettlement(promise);
-    expect(settlement).toMatchObject({ status: "rejected" });
+    await expect(running).rejects.toThrow("后台建模 Worker 已终止");
+    await expect(queued).rejects.toThrow("后台建模 Worker 已终止");
+    expect(FakeWorker.instances).toHaveLength(1);
   });
 
   it("排队任务发送失败时，后续请求仍能出队", async () => {

@@ -6,6 +6,7 @@
 
 - Workspace 管理模式参数面板、生成、草稿和导出操作。Viewport 管理二维编辑、三维预览及当前视图状态。
 - 普通建模在 [JSCAD Worker](../src/lib/worker/tray.worker.ts)执行，预览由 Three.js 渲染。STEP 走按需加载的[独立 Worker](../src/lib/worker/step.worker.ts)。
+- 建模请求在主线程按顺序排队，只有队首交给 Worker。线程异常时当前任务报错，未发出的任务换新线程继续。显式终止整个服务时才一起取消。修改队列后需覆盖开发环境的热更新和生产环境的连续请求。
 - 参数默认值、限制和预设以 [共享配置入口](../src/lib/config.ts)及各模式配置为准。槽位规格、成品槽形和底孔校验的术语见 [CONTEXT.md](../CONTEXT.md)，设计决策见 [ADR](adr/)。
 - 当前坐标或几何规则优先参考相应构造计划和测试。历史兼容用例保留在 [测试样本](../src/lib/fixtures/)中。
 

@@ -85,7 +85,13 @@ class TrayWorkerService {
     this.worker = null;
     this.workerUnavailableReason = error;
     failedWorker.terminate();
-    this.rejectAllPending(error);
+    // 只有队首已发给故障线程，后续请求仍在本地。
+    const running = this.pendingRequests.entries().next();
+    if (running.done) return;
+    const [id, pending] = running.value;
+    this.pendingRequests.delete(id);
+    pending.reject(error);
+    this.postNext();
   }
 
   private rejectAllPending(error: Error) {
