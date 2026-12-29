@@ -529,6 +529,8 @@ function SteppedPanelBody({
             collapsible: true,
         },
     ];
+    const currentProposal = optimizationProposals[0];
+    const singleProposal = currentProposal?.variantCount === 1;
     const bridgeMessage = bridgeWarning
         ? `${bridgeWarning.groupName} 所在高度的 ${bridgeWarning.separatedClusterCount} 个槽群连成了 ${bridgeWarning.mergedClusterCount} 块底板。`
         : null;
@@ -1052,7 +1054,7 @@ function SteppedPanelBody({
                 <Button
                     variant="outline"
                     onClick={onGenerateOptimizationProposals}
-                    disabled={params.slots.length < 2 || isOptimizingLayout}
+                    disabled={params.slots.length < 2 || isOptimizingLayout || singleProposal}
                     className="w-full h-10 border-[#5a4a2a] text-[#c8a84e] cursor-pointer hover:bg-[#2a2518] hover:text-[#e0c870] hover:border-[#7a6a3a] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {isOptimizingLayout ? (
@@ -1060,17 +1062,18 @@ function SteppedPanelBody({
                     ) : (
                         <BoxSelect className="w-4 h-4 mr-2" />
                     )}
-                    {isOptimizingLayout ? "优化中..." : "全局优化"}
+                    {isOptimizingLayout ? "优化中..." : currentProposal && !singleProposal ? "下一个方案" : "全局优化"}
                 </Button>
-                {optimizationProposals.length > 0 ? (
+                {currentProposal ? (
                     <div className="iron-panel rounded-sm p-3">
                         <div className="flex items-center justify-between gap-3">
                             <div>
                                 <div className="text-xs font-semibold tracking-wide text-[#f3dfb6]">
                                     优化建议
                                 </div>
-                                <div className="text-[10px] text-muted-foreground">
-                                    基于当前阶梯布局生成的紧凑对称重排建议
+                                <div role="status" className="text-[10px] text-muted-foreground">
+                                    {singleProposal ? "本轮仅找到 1 个方案"
+                                        : `第 ${currentProposal.variantIndex + 1} 个方案，共 ${currentProposal.variantCount} 个`}
                                 </div>
                             </div>
                             <Button

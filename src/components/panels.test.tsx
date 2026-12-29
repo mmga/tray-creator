@@ -346,6 +346,8 @@ function createOptimizationProposals(): SteppedOptimizationProposal[] {
       id: "compact",
       kind: "compact",
       label: "紧凑对称",
+      variantIndex: 1,
+      variantCount: 3,
       description: "仅在组内重排，不跨组混排；优先保证左右对称，并尽量收敛到横向约 5:2 的长方形。",
       params: createSteppedParams(),
       metrics: {
@@ -2196,6 +2198,8 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
         optimizationProposals={[
           {
             ...createOptimizationProposals()[0]!,
+            variantIndex: 0,
+            variantCount: 1,
             metrics: {
               ...createOptimizationProposals()[0]!.metrics,
               area: 0,
@@ -2218,6 +2222,8 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
     fireEvent.pointerUp(previewButton, { pointerId: 9, pointerType: "touch" });
 
     expect(screen.getByText("较当前 0.0%")).toBeInTheDocument();
+    expect(screen.getByText("本轮仅找到 1 个方案")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "全局优化" })).toBeDisabled();
     expect(onPreviewGroupChange).toHaveBeenCalledWith("group-1");
     expect(onSetActiveGroup).not.toHaveBeenCalled();
     expect(onPreviewGroupChange).toHaveBeenCalledTimes(1);
@@ -2340,11 +2346,12 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "全局优化" }));
+    fireEvent.click(screen.getByRole("button", { name: "下一个方案" }));
     fireEvent.click(screen.getByRole("button", { name: "应用此方案" }));
     fireEvent.click(screen.getByRole("button", { name: "关闭建议" }));
 
     expect(screen.getByText("优化建议")).toBeInTheDocument();
+    expect(screen.getByText("第 2 个方案，共 3 个")).toBeInTheDocument();
     expect(screen.getByText("紧凑对称")).toBeInTheDocument();
     expect(screen.getByText("92.001 x 78 mm")).toBeInTheDocument();
     expect(screen.getByText("外接矩形面积")).toBeInTheDocument();

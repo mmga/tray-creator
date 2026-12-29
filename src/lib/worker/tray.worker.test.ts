@@ -151,8 +151,11 @@ describe("tray worker", () => {
       expect(trim).toHaveBeenCalledTimes(1);
       pack.mockClear();
       const next = await run(1);
+      expect(first.variantIndex).toBe(0);
+      expect(first.variantCount).toBeGreaterThan(1);
+      expect(next).toMatchObject({ variantIndex: 1, variantCount: first.variantCount });
       expect(next.params.slots).not.toEqual(first.params.slots);
-      expect(await run(0)).toEqual(first);
+      expect(await run(first.variantCount)).toEqual(first);
       expect(pack).not.toHaveBeenCalled();
       expect(trim).toHaveBeenCalledTimes(2);
       const changed = await run(0, 5);

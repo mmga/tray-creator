@@ -61,6 +61,8 @@ export interface SteppedOptimizationMetrics {
 export interface SteppedOptimizationProposal {
   id: ProposalKind;
   kind: ProposalKind;
+  variantIndex: number;
+  variantCount: number;
   label: string;
   description: string;
   params: SteppedLayoutParams;
@@ -224,6 +226,8 @@ function calculateDisplacement(
 function finalizeProposal(
   params: SteppedLayoutParams,
   slots: SteppedSlot[],
+  variantIndex: number,
+  variantCount: number,
 ): SteppedOptimizationProposal {
   const compactedParams = { ...params, slots };
   const usesFixedRectangularFootprint =
@@ -249,6 +253,8 @@ function finalizeProposal(
   return {
     id: "compact",
     kind: "compact",
+    variantIndex,
+    variantCount,
     label: "紧凑对称",
     description: covered
       ? `仍有 ${covered} 个槽口被上层遮挡，请检查分组或调整位置。`
@@ -266,7 +272,7 @@ export function prepareSteppedOptimization(params: SteppedLayoutParams) {
   return (variantIndex = 0): SteppedOptimizationProposal[] => {
     if (!candidates.length) return [];
     const index = ((variantIndex % candidates.length) + candidates.length) % candidates.length;
-    proposals[index] ??= finalizeProposal(params, candidates[index].slots);
+    proposals[index] ??= finalizeProposal(params, candidates[index].slots, index, candidates.length);
     return [proposals[index]];
   };
 }
