@@ -288,7 +288,10 @@ export function normalizeSteppedGroups(
 ) {
   const obj = params as unknown as Record<string, unknown>;
   const groups = obj.groups as Record<string, unknown>[];
-  const reserved = new Set([...groups.map(group => group?.id), ...params.slots.map(slot => slot?.groupId)]);
+  const reserved = new Set([
+    ...groups.flatMap(group => [group?.id, group?.splitPartGroupId]),
+    ...params.slots.map(slot => slot?.groupId),
+  ]);
   const seen = new Set<string>();
   let suffix = 1;
 
@@ -365,14 +368,11 @@ export function normalizeSteppedGroups(
 
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
-    if ("splitPartGroupId" in group) {
-      recorder?.retire({
-        path: `groups[${index}].splitPartGroupId`,
-        label: `第 ${index + 1} 个分组的旧分件目标`,
-        previousValue: group.splitPartGroupId,
-        reason: "该字段已过时且没有当前对应字段",
-      });
+    const target = group.splitPartGroupId;
+    if (target == null || target === "" || target === group.id) {
       delete group.splitPartGroupId;
+    } else if (typeof target !== "string" || !seen.has(target)) {
+      throw new Error(`groups[${index}].splitPartGroupId: 拆件归并目标必须指向已有分组`);
     }
   }
 }

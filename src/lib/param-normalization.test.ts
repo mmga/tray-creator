@@ -339,7 +339,7 @@ describe("param normalization", () => {
     expect(stepped.spacing).toBe(0);
   });
 
-  it("clears stepped split part group targets during normalization", () => {
+  it("保留阶梯拆件归并目标并清理单独导出的空值和自身引用", () => {
     const normalized = normalizeParamsForMode("stepped", {
       trayWidth: 260,
       trayDepth: 260,
@@ -375,7 +375,7 @@ describe("param normalization", () => {
           groupSmoothingRadius: 60,
           useGroupDisconnectDistance: false,
           groupDisconnectDistance: 0,
-          splitPartGroupId: "missing",
+          splitPartGroupId: null,
         },
       ],
       activeGroupId: "low",
@@ -408,7 +408,7 @@ describe("param normalization", () => {
       "high",
       "mid",
     ]);
-    expect(normalized.groups[0].splitPartGroupId).toBeUndefined();
+    expect(normalized.groups[0].splitPartGroupId).toBe("high");
     expect(normalized.groups[1].splitPartGroupId).toBeUndefined();
     expect(normalized.groups[2].splitPartGroupId).toBeUndefined();
     expect(normalized.slots[0]).toMatchObject({
@@ -417,6 +417,16 @@ describe("param normalization", () => {
       slotWidth: 40.4,
       slotHeight: 40.4,
     });
+  });
+
+  it.each(["missing", 3, "legacy-group-1"])("拆件归并目标 %s 不能被删除或绑定到自动编号", splitPartGroupId => {
+    const group = STEPPED_LAYOUT_DEFAULTS.groups[0];
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, enableSplitAssembly: true,
+      groups: [{ ...group, splitPartGroupId }, { ...group, id: undefined }],
+    };
+    expect(() => readDraftParamArtifact({ version: 2, mode: "stepped", params }, "stepped"))
+      .toThrow(/groups\[0\]\.splitPartGroupId.*重建/);
   });
 
   it("fills stepped base hole defaults and raises group height for magnetic holes", () => {

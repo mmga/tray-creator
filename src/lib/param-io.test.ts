@@ -493,7 +493,7 @@ describe("param-io", () => {
     })).toThrow("声明 Mode「网格」与参数结构不一致");
   });
 
-  it("reports retired fields without retaining them in the candidate", () => {
+  it("保留拆件归并目标，只报告过时的激活组", () => {
     const preparation = prepareParamFileObject(
       {
         version: 1,
@@ -501,10 +501,10 @@ describe("param-io", () => {
         params: {
           ...STEPPED_LAYOUT_DEFAULTS,
           activeGroupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
-          groups: STEPPED_LAYOUT_DEFAULTS.groups.map((group, index) => ({
-            ...group,
-            splitPartGroupId: index === 0 ? "legacy-target" : null,
-          })),
+          groups: [
+            { ...STEPPED_LAYOUT_DEFAULTS.groups[0], splitPartGroupId: "target" },
+            { ...STEPPED_LAYOUT_DEFAULTS.groups[0], id: "target" },
+          ],
         },
       },
       { selectedMode: "stepped" },
@@ -513,25 +513,12 @@ describe("param-io", () => {
     expect(preparation.status).toBe("ready");
     if (preparation.status !== "ready") return;
 
-    expect(preparation.candidate.report.retiredFields).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: "groups[0].splitPartGroupId",
-          previousValue: "legacy-target",
-        }),
-        expect.objectContaining({
-          path: "activeGroupId",
-          previousValue: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
-        }),
-      ]),
-    );
-    expect(preparation.candidate.snapshot.params).not.toHaveProperty(
-      "activeGroupId",
-    );
-    expect(
-      "splitPartGroupId" in
-        (preparation.candidate.snapshot.params as SteppedLayoutParams).groups[0],
-    ).toBe(false);
+    expect(preparation.candidate.report.retiredFields.map(item => item.path)).toEqual(["activeGroupId"]);
+    const params = preparation.candidate.snapshot.params as SteppedLayoutParams;
+    expect(params).not.toHaveProperty("activeGroupId");
+    expect(params.groups[0].splitPartGroupId).toBe("target");
+    const restored = parseParamFileObject(buildCurrentParamArtifact({ mode: "stepped", params }), "stepped");
+    expect(restored.groups).toEqual(params.groups);
   });
 
   it("prepares imported files without committing editor state", async () => {

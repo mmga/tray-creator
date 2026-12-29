@@ -44,10 +44,10 @@ function createCandidate(): ImportCandidate {
       ],
       retiredFields: [
         {
-          path: "groups[0].splitPartGroupId",
-          label: "旧分件目标",
+          path: "activeGroupId",
+          label: "旧激活阶梯组",
           previousValue: "group-2",
-          reason: "该字段已过时且没有当前对应字段",
+          reason: "当前激活组只保留在编辑会话中",
         },
       ],
     },
