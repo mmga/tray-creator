@@ -8,14 +8,14 @@
  * 因此内缩阶段使用纯数学实现。
  */
 
-import { primitives, transforms, geometries } from "@jscad/modeling";
+import { primitives, geometries } from "@jscad/modeling";
+import { FillRule, union } from "clipper2-ts";
 import { RENDER_CONFIG } from "@/lib/config";
-import { footprintOutlines, unionGeom2Parts } from "@/lib/footprint-boolean";
+import { footprintFromPaths, footprintOutlines, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { pointInSplitRing } from "./manual-split-geometry";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 
 const { circle } = primitives;
-const { translate } = transforms;
 const { geom2 } = geometries;
 
 // 防止"膨胀后刚好相切"导致的布尔拓扑抖动。
@@ -105,6 +105,29 @@ export interface OutlineCircle {
 /** 最终输出：可直接绘制的轮廓数据 */
 type OutlinePoint = [number, number];
 type OutlineSide = [OutlinePoint, OutlinePoint];
+
+/** 同一槽群的同径圆只采样一次。先平移再量化，保持原有圆弧接缝。 */
+export function unionOutlineCircles(
+  circles: readonly OutlineCircle[], segments: number, offset = 0, scale: number = RENDER_CONFIG.steppedGridScale,
+): Geom2 {
+  if (circles.length === 1) {
+    const { cx, cy, rOuter } = circles[0];
+    return circle({ center: [cx, cy], radius: rOuter + offset, segments });
+  }
+  const samples = new Map<number, OutlinePoint[]>();
+  const paths = circles.map(({ cx, cy, rOuter }) => {
+    const radius = rOuter + offset;
+    let ring = samples.get(radius);
+    if (!ring) {
+      ring = footprintOutlines(circle({ radius, segments }))[0];
+      samples.set(radius, ring);
+    }
+    return ring.map(([x, y]) => ({
+      x: Math.round((x + cx) * scale), y: Math.round((y + cy) * scale),
+    }));
+  });
+  return footprintFromPaths(union(paths, FillRule.NonZero), scale);
+}
 
 function pointKey(point: OutlinePoint): string {
   return `${point[0]},${point[1]}`;
@@ -492,15 +515,8 @@ export function generateOutlineGeom2(
   // 自适应 segments：根据最大膨胀半径和弦距容差动态计算
   const adaptiveSegs = computeAdaptiveSegments(circles, totalSmoothing);
 
-  // 1. 同一圆在不同槽群中需要使用相同的裁剪精度。
-  const geom2Circles = circles.map((c) => {
-    const expandedRadius = c.rOuter + totalSmoothing;
-    const circ = circle({ radius: expandedRadius, segments: adaptiveSegs });
-    return translate([c.cx, c.cy, 0], circ) as Geom2;
-  });
-
   // 大半径内缩会放大膨胀圆端点的舍入误差，投影回原圆后再统一到装配网格。
-  const merged = unionGeom2Parts(geom2Circles, 1e6);
+  const merged = unionOutlineCircles(circles, adaptiveSegs, totalSmoothing, 1e6);
 
   // 不需要内缩时直接返回
   if (totalSmoothing <= 0) return merged;
@@ -538,8 +554,7 @@ export function generateOutlineGeom2(
     );
     const local = outers.length === 1 ? circles
       : circles.filter(({ cx, cy }) => pointInSplitRing([cx, cy], outer));
-    return unionGeom2Parts(local.map(({ cx, cy, rOuter }) =>
-      translate([cx, cy, 0], circle({ radius: rOuter, segments: adaptiveSegs })) as Geom2));
+    return unionOutlineCircles(local, adaptiveSegs);
   });
   return unionGeom2Parts(parts, 1e6);
 }

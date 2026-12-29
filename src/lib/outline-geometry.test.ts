@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { geometries } from "@jscad/modeling";
-import { generateOutlineGeom2, type OutlineCircle } from "@/lib/outline-geometry";
+import { geometries, primitives, transforms } from "@jscad/modeling";
+import { generateOutlineGeom2, unionOutlineCircles, type OutlineCircle } from "@/lib/outline-geometry";
+import { unionGeom2Parts } from "@/lib/footprint-boolean";
 
 const { geom2 } = geometries;
 
@@ -19,6 +20,19 @@ const { geom2 } = geometries;
   });
 
 describe("outline geometry", () => {
+  it.each([[0, 8192], [60, 1e6]])("复用采样圆后仍先平移再量化，外扩 %s，精度 %s", (offset, scale) => {
+    const circles = [
+      { cx: -17.0000005, cy: 0.25, rOuter: 12.8 },
+      { cx: 6.3, cy: 2.9, rOuter: 12.8 },
+      { cx: 47.1, cy: 0, rOuter: 16.3 },
+    ];
+    const parts = circles.map(({ cx, cy, rOuter }) =>
+      transforms.translate([cx, cy], primitives.circle({ radius: rOuter + offset, segments: 128 })));
+    const expected = unionGeom2Parts(parts, scale);
+    const actual = unionOutlineCircles(circles, 128, offset, scale);
+    expect(geom2.toSides(actual)).toEqual(geom2.toSides(expected));
+  });
+
   it.each([0, 30])("纯圆槽在 %i mm 平滑半径下细分外侧圆弧", smoothingRadius => {
     const radius = 40;
     const geometry = generateOutlineGeom2([

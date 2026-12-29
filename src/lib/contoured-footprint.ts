@@ -7,7 +7,6 @@
 import {
   geometries,
   measurements,
-  primitives,
   transforms,
 } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
@@ -18,6 +17,7 @@ import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
 import {
   generateOutlineGeom2,
+  unionOutlineCircles,
   type OutlineCircle,
 } from "@/lib/outline-geometry";
 import { closeProfileContour } from "@/lib/profile-contour-closing";
@@ -32,7 +32,6 @@ import type { FreeSlot, PolygonalCornerStyle } from "@/types/custom-tray";
 
 const { geom2 } = geometries;
 const { measureArea, measureBoundingBox } = measurements;
-const { circle } = primitives;
 const { rotateZ, translate } = transforms;
 const DEG_TO_RAD = Math.PI / 180;
 const CONTOURED_PROFILE_SEGMENTS = RENDER_CONFIG.contouredProfileSegments;
@@ -209,44 +208,14 @@ function buildCircularClusterFootprint(
         : null;
     })
     .filter((item): item is OutlineCircle => item !== null);
-  if (outlineCircles.length !== cluster.length) return null;
+  if (!cluster.length || outlineCircles.length !== cluster.length) return null;
 
-  if (cluster.length === 1) {
-    const item = outlineCircles[0];
-    return {
-      geometry: translate(
-        [item.cx, item.cy],
-        circle({
-          radius: item.rOuter,
-          segments: CONTOURED_PROFILE_SEGMENTS,
-        }),
-      ) as Geom2,
-      usedSmoothingFallback: false,
-    };
-  }
-
-  const outline = generateOutlineGeom2(
-    outlineCircles,
-    smoothingRadius,
-    RENDER_CONFIG.cylinderSegments,
-  );
-  if (outline) {
-    return { geometry: outline, usedSmoothingFallback: false };
-  }
-
-  const parts = outlineCircles.map((item) =>
-    translate(
-      [item.cx, item.cy],
-      circle({
-        radius: item.rOuter,
-        segments: CONTOURED_PROFILE_SEGMENTS,
-      }),
-    ) as Geom2,
-  );
-  if (parts.length === 0) return null;
+  const outline = cluster.length > 1
+    ? generateOutlineGeom2(outlineCircles, smoothingRadius, RENDER_CONFIG.cylinderSegments)
+    : null;
   return {
-    geometry: unionGeom2Parts(parts),
-    usedSmoothingFallback: smoothingRadius > 0,
+    geometry: outline ?? unionOutlineCircles(outlineCircles, CONTOURED_PROFILE_SEGMENTS),
+    usedSmoothingFallback: !outline && cluster.length > 1 && smoothingRadius > 0,
   };
 }
 
