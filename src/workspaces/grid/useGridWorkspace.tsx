@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { PanelActionSection } from "@/components/PanelActionSection";
 import type { MagnetHoleSource } from "@/lib/magnet-hole-summary";
+import { getGridSlotCount } from "@/lib/grid-layout-math";
 import { useAutoPreview } from "@/hooks/useAutoPreview";
 import { useWorkspaceDraftSupport, type WorkspaceDraftActions } from "@/workspaces/shared";
 import { modelExportAvailability, modelGenerationAvailability, type AutomaticDraftActionAreaAdapter, type DraftActionResult } from "@/workspaces/draft-action-area";
@@ -134,8 +135,7 @@ export function useGridWorkspace({
   const actions = useMemo(
     () => (
       <GridDraftActionArea
-        magnetHoles={{ mode: "grid", plan: model.baseHolePlan,
-          slotCount: model.params.basePlateOnly ? 0 : model.params.rows * model.params.columns }}
+        magnetHoles={{ mode: "grid", plan: model.baseHolePlan, slotCount: getGridSlotCount(model.params) }}
         params={model.params}
         isGenerating={model.isGenerating}
         needsPreview={needsPreview}

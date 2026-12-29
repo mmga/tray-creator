@@ -12,6 +12,11 @@ import {
   type BoxValidationResult,
 } from "@/lib/stackable-box";
 
+/** 仅底板保留磁片排布的行列，但不切托盘凹槽。 */
+export function getGridSlotCount(params: TrayParams) {
+  return params.basePlateOnly ? 0 : params.rows * params.columns;
+}
+
 export function getGridSpacingAxes(params: TrayParams) {
   return {
     spacingX: params.spacingIndependent ? params.spacingX : params.spacing,

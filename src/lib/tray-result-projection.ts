@@ -6,6 +6,7 @@ import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contou
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import { calculateTrayDimensions } from "@/lib/tray-model";
+import { getGridSlotCount } from "@/lib/grid-layout-math";
 import {
   normalizeBaseConverterParams,
   resolveBaseConverterGeometry,
@@ -275,12 +276,12 @@ export function projectGridTrayResult(
         height: box.outerHeight,
       }
     : calculateTrayDimensions(params);
-  const slotCount = params.rows * params.columns;
+  const slotCount = getGridSlotCount(params);
   const common = projectCommon(dimensions, state);
   return {
     mode: "grid",
     slotCount,
-    itemLabel: box.enabled ? "堆叠盒体" : `${slotCount} 个凹槽`,
+    itemLabel: box.enabled ? "堆叠盒体" : params.basePlateOnly ? "仅内嵌孔底板" : `${slotCount} 个凹槽`,
     ...common,
     rows: params.rows,
     columns: params.columns,

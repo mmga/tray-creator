@@ -144,7 +144,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
           {baseHoleStructure === "magnetic-base-hole" ? (
             <div className="space-y-3">
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
-                每个槽位按底盘形状和名义尺寸自动匹配磁片规格，同一托盘可混用规格。
+                按底盘形状和名义尺寸自动匹配磁片规格，同一托盘可混用规格。
               </div>
               {magneticBaseHoleTool}
               <div className="space-y-1.5">

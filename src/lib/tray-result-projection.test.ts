@@ -274,6 +274,16 @@ describe("Tray Result Projection", () => {
     });
   });
 
+  it("仅底板保留布局行列，槽位数与实际切槽一致", () => {
+    const result = projectGridTrayResult({
+      ...DEFAULT_TRAY_PARAMS, basePlateOnly: true, rows: 4, columns: 5, holeDepth: 7,
+    }, idleState);
+    expect(result).toMatchObject({
+      slotCount: 0, rows: 4, columns: 5, itemLabel: "仅内嵌孔底板",
+      dimensions: { height: DEFAULT_TRAY_PARAMS.baseThickness },
+    });
+  });
+
   it("盒体关闭时不投影 box 字段", () => {
     const result = projectGridTrayResult(DEFAULT_TRAY_PARAMS, idleState);
     expect(result.box).toBeUndefined();

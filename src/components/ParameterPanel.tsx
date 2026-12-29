@@ -166,8 +166,9 @@ export default function ParameterPanel({
   );
   const magnetPostHoleCount = baseHolePlan.instructions
     .filter(({ kind }) => kind === "magnet-post-hole").length;
-  const manufacturingSummary =
-    `底厚 ${params.baseThickness} mm · 孔深 ${params.holeDepth} mm`;
+  const manufacturingSummary = params.basePlateOnly
+    ? `底厚 ${params.baseThickness} mm · ${baseHolePlan.instructions.length} 个磁吸孔`
+    : `底厚 ${params.baseThickness} mm · 槽深 ${params.holeDepth} mm`;
   const sections: ParameterSectionEntry[] = [
     {
       id: "box",
@@ -423,7 +424,13 @@ export default function ParameterPanel({
           <div className="space-y-4">
 
             <ParamSlider {...sliderProps("baseThickness")} value={params.baseThickness} />
-            <ParamSlider {...sliderProps("holeDepth")} value={params.holeDepth} />
+            {params.basePlateOnly ? (
+              <p className="text-[11px] text-muted-foreground">
+                仅底板不切凹槽，磁吸孔深度由磁片规格决定。切回托盘后沿用原槽深。
+              </p>
+            ) : (
+              <ParamSlider {...sliderProps("holeDepth")} value={params.holeDepth} />
+            )}
             {!box.enabled ? (
               <>
                 <ParamSlider {...sliderProps("cornerRadius")} value={params.cornerRadius} />
@@ -444,7 +451,7 @@ export default function ParameterPanel({
           <div className="flex items-center justify-between gap-2">
             <div>
               <Label htmlFor="grid-dual-plates" className="cursor-pointer text-sm text-[#f0d8b8]">
-                每槽双铁片
+                {params.basePlateOnly ? "每个位置双铁片" : "每槽双铁片"}
               </Label>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {params.dualMagneticBaseHoles

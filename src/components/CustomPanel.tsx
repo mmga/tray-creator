@@ -216,7 +216,7 @@ export default function CustomPanel({
       ? "固定外尺寸"
       : "自动适配凹槽布局";
   const manufacturingSummary =
-    `底厚 ${params.baseThickness} mm · 孔深 ${params.holeDepth} mm · ${footprintLabel}`;
+    `底厚 ${params.baseThickness} mm · 槽深 ${params.holeDepth} mm · ${footprintLabel}`;
 
   const sections: ParameterSectionEntry[] = [
     ...(isRectangularFootprint

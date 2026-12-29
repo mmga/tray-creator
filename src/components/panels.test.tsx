@@ -427,7 +427,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
       "堆叠盒体 · 普通托盘 · 关闭",
       "布局 · 2×5 / ⌀32mm / 槽距5mm",
       "结构模式 · 完整圆槽",
-      "制造结构 · 底厚 3 mm · 孔深 3 mm",
+      "制造结构 · 底厚 3 mm · 槽深 3 mm",
       "底板孔位 · 磁吸孔 标准磁片",
     ]);
   });
@@ -727,7 +727,7 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(updateParam).toHaveBeenNthCalledWith(3, "spacing", 6);
   });
 
-  it("网格结构互斥切换只发一次编辑，重复点选不写入历史", () => {
+  it("网格结构互斥切换只发一次编辑，重复点选不写入历史", async () => {
     const updateParam = vi.fn();
     const { rerender } = render(
       <ParameterPanel
@@ -807,10 +807,13 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
 
     rerender(<ParameterPanel params={{ ...DEFAULT_TRAY_PARAMS, basePlateOnly: true }}
       updateParam={updateParam} isGenerating={false} volume={0} />);
+    expect(screen.queryByText("凹槽深度")).not.toBeInTheDocument();
+    expect(screen.queryByText(/10 个凹槽/)).not.toBeInTheDocument();
     updateParam.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "仅内嵌孔底板" }));
     fireEvent.click(screen.getByRole("button", { name: "完整圆槽" }));
     expect(updateParam).toHaveBeenCalledExactlyOnceWith("basePlateOnly", false);
+    expect(directoryLabels(await openParameterDirectory())).toContain("制造结构 · 底厚 3 mm · 10 个磁吸孔");
   });
 });
 
@@ -884,7 +887,7 @@ describe("CustomPanel", { timeout: 15000 }, () => {
       "堆叠盒体 · 普通托盘 · 关闭",
       "布局编辑 · 已有 0 个凹槽",
       "托盘尺寸 · 自动适配凹槽布局",
-      "制造结构 · 底厚 3 mm · 孔深 3 mm · 矩形包络",
+      "制造结构 · 底厚 3 mm · 槽深 3 mm · 矩形包络",
       "底板孔位 · 磁吸孔 标准磁片",
     ]);
   });
