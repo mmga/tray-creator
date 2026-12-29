@@ -21,12 +21,7 @@ import type { StackableBoxParams, TrayParams } from "@/types/tray";
 import { buildCustomContouredState } from "../custom-contoured-footprint";
 import { getBottomHollowingBlockingReason } from "../custom-bottom-hollowing";
 import { planCustomTrayConstruction } from "../flat-tray-construction";
-import {
-  constructSteppedContouredFootprintsOutcome,
-  projectSteppedContouredFootprintInput,
-  type ConstructedSteppedContouredFootprints,
-} from "../stepped-contoured-footprint";
-import type { ContouredFootprintState } from "../contoured-footprint-state";
+import { buildSteppedContouredState } from "../stepped-contoured-footprint";
 import { resolveStackableBoxParams } from "../stackable-box";
 import { createManualSplitScene, orientManualPrintPart, realizeManualSplitParts } from "../manual-split-cad";
 import { closeStlMesh, exportStl, serializeStlTriangles } from "../stl-export";
@@ -45,18 +40,6 @@ import {
   createBoxSideBySidePreviewSpacing,
   createStackableBoxLid,
 } from "../stackable-box-model";
-
-function buildSteppedContouredState(
-  params: SteppedLayoutParams,
-): ContouredFootprintState<ConstructedSteppedContouredFootprints> {
-  if (params.footprintStyle === "rectangular") return { status: "inactive" };
-  const outcome = constructSteppedContouredFootprintsOutcome(
-    projectSteppedContouredFootprintInput(params),
-  );
-  return outcome.ok
-    ? { status: "ready", value: outcome.value }
-    : { status: "failed", error: outcome.error };
-}
 
 function postBoxPreview(requestId: string, box: StackableBoxParams, body: Geom3) {
   const lid = createStackableBoxLid(box);

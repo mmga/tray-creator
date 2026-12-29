@@ -11,6 +11,7 @@ import {
 import { getSteppedColumnHeights } from "@/lib/stepped-base-hole";
 import { getEffectiveGroupStructureParams } from "@/lib/stepped-group-params";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
+import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 
 export interface ConstructedSteppedContouredGroup {
@@ -153,4 +154,16 @@ export function constructSteppedContouredFootprintsOutcome(
   return "code" in selected
     ? { ok: false, error: selected }
     : { ok: true, value: selected };
+}
+
+export function buildSteppedContouredState(
+  params: SteppedLayoutParams,
+): ContouredFootprintState<ConstructedSteppedContouredFootprints> {
+  if (params.footprintStyle === "rectangular") return { status: "inactive" };
+  const outcome = constructSteppedContouredFootprintsOutcome(
+    projectSteppedContouredFootprintInput(params),
+  );
+  return outcome.ok
+    ? { status: "ready", value: outcome.value }
+    : { status: "failed", error: outcome.error };
 }

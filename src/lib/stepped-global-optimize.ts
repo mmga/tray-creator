@@ -16,6 +16,7 @@ import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { assertLegacyRectangularFootprint } from "@/lib/stepped-group-params";
 import { findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
+import { buildSteppedContouredState } from "@/lib/stepped-contoured-footprint";
 import { trimSteppedBaseplate } from "@/lib/stepped-layout-slot-actions";
 import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
 import {
@@ -24,7 +25,6 @@ import {
 } from "@/lib/stepped-optimize-config";
 import {
   compareCompactCandidateEvaluations,
-  constructCandidateState,
   evaluateCompactCandidate,
   serializeSlots,
   type CompactCandidateEvaluation,
@@ -230,9 +230,9 @@ function finalizeProposal(
     params.footprintStyle === "rectangular" && params.traySizingMode === "fixed";
   const nextParams = usesFixedRectangularFootprint ? compactedParams : trimSteppedBaseplate(
     compactedParams,
-    calculateSteppedEffectiveDimensions(compactedParams, constructCandidateState(compactedParams)),
+    calculateSteppedEffectiveDimensions(compactedParams, buildSteppedContouredState(compactedParams)),
   );
-  const state = constructCandidateState(nextParams);
+  const state = buildSteppedContouredState(nextParams);
   const contentDims = calculateSteppedEffectiveDimensions(nextParams, state);
   const covered = findCoveredSteppedSlots(nextParams, state).length;
   const dims = usesFixedRectangularFootprint

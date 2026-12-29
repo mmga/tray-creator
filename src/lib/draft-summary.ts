@@ -1,7 +1,9 @@
 import { deriveStorageSteppedTraySize } from "@/lib/storage-stepped-plan";
 import { calculateTrayDimensions } from "@/lib/tray-model";
-import { calculateCustomTrayFootprint } from "@/lib/custom-layout-math";
-import { constructCustomContouredFootprintOutcome, projectCustomContouredFootprintInput } from "@/lib/custom-contoured-footprint";
+import { calculateCustomTrayFootprint, resolveCustomFootprintStyle } from "@/lib/custom-layout-math";
+import { buildCustomContouredState } from "@/lib/custom-contoured-footprint";
+import { buildSteppedContouredState } from "@/lib/stepped-contoured-footprint";
+import { calculateSteppedEffectiveDimensions, getSteppedOutputSize } from "@/lib/stepped-layout-math";
 import type {
   BaseConverterParams,
   CustomLayoutParams,
@@ -38,7 +40,7 @@ export type DraftSummary =
     }
   | {
       mode: "custom";
-      footprintStyle?: "polygonal";
+      footprintStyle?: CustomLayoutParams["footprintStyle"];
       kind: "tray" | "box";
       slotCount: number;
       trayWidth: number;
@@ -54,6 +56,7 @@ export type DraftSummary =
     }
   | {
       mode: "stepped";
+      footprintStyle?: SteppedLayoutParams["footprintStyle"];
       groupCount: number;
       slotCount: number;
       trayWidth: number;
@@ -125,17 +128,9 @@ function buildGridDraftSummary(
 function buildCustomDraftSummary(
   params: CustomLayoutParams,
 ): DraftSummaryByMode["custom"] {
-  if (params.footprintStyle === "polygonal" && params.slots.length > 0) {
-    const outcome = constructCustomContouredFootprintOutcome(projectCustomContouredFootprintInput(params));
-    const footprint = outcome.ok
-      ? calculateCustomTrayFootprint(params, { status: "ready", value: outcome.value }) : null;
-    return {
-      mode: "custom", kind: "tray", footprintStyle: "polygonal", slotCount: params.slots.length,
-      trayWidth: footprint?.width ?? 0, trayDepth: footprint?.depth ?? 0,
-    };
-  }
+  const footprintStyle = resolveCustomFootprintStyle(params);
   const box = resolveStackableBoxParams(params.stackableBox);
-  if (box.enabled) {
+  if (footprintStyle === "rectangular" && box.enabled) {
     return {
       mode: "custom",
       kind: "box",
@@ -145,12 +140,12 @@ function buildCustomDraftSummary(
       trayHeight: box.outerHeight,
     };
   }
+  const state = params.slots.length ? buildCustomContouredState(params) : undefined;
+  const size = state?.status === "failed" ? null : calculateCustomTrayFootprint(params, state);
   return {
-    mode: "custom",
-    kind: "tray",
-    slotCount: params.slots.length,
-    trayWidth: params.trayWidth,
-    trayDepth: params.trayDepth,
+    mode: "custom", kind: "tray", footprintStyle, slotCount: params.slots.length,
+    trayWidth: size?.width ?? 0,
+    trayDepth: size?.depth ?? 0,
   };
 }
 
@@ -214,17 +209,18 @@ function buildStorageSteppedDraftSummary(
   };
 }
 
-function buildSteppedDraftSummary<M extends "stepped">(
-  mode: M,
-  params: SteppedLayoutParams,
-): DraftSummaryByMode[M] {
+function buildSteppedDraftSummary(params: SteppedLayoutParams): DraftSummaryByMode["stepped"] {
+  const size = params.slots.length
+    ? getSteppedOutputSize(params, calculateSteppedEffectiveDimensions(params, buildSteppedContouredState(params)))
+    : { width: params.trayWidth, depth: params.trayDepth };
   return {
-    mode,
+    mode: "stepped",
+    footprintStyle: params.footprintStyle ?? "contoured",
     groupCount: params.groups.length,
     slotCount: params.slots.length,
-    trayWidth: params.trayWidth,
-    trayDepth: params.trayDepth,
-  } as DraftSummaryByMode[M];
+    trayWidth: size.width,
+    trayDepth: size.depth,
+  };
 }
 
 export function buildDraftSummary<M extends keyof DraftParamsByMode>(
@@ -243,10 +239,7 @@ export function buildDraftSummary<M extends keyof DraftParamsByMode>(
         params as BaseConverterParams,
       ) as DraftSummaryByMode[M];
     case "stepped":
-      return buildSteppedDraftSummary(
-        "stepped",
-        params as SteppedLayoutParams,
-      ) as DraftSummaryByMode[M];
+      return buildSteppedDraftSummary(params as SteppedLayoutParams) as DraftSummaryByMode[M];
     case "storage-stepped":
       return buildStorageSteppedDraftSummary(
         params as StorageSteppedParams,

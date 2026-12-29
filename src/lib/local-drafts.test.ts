@@ -472,6 +472,40 @@ describe("local drafts", () => {
     });
   });
 
+  it.each([
+    ["custom", createCustomParams()],
+    ["stepped", createSteppedParams()],
+  ] as const)("%s 旧草稿的休眠长宽只在本模式回读，列表不改写原件", (mode, params) => {
+    const { item } = createDraft("旧尺寸", mode, params);
+    const key = `tray-creator:drafts:${mode}:${item.id}:v1`;
+    const record = JSON.parse(localStorage.getItem(key)!);
+    record.item.trayWidth = record.item.summary.trayWidth = 260;
+    record.item.trayDepth = record.item.summary.trayDepth = 260;
+    delete record.item.summary.footprintStyle;
+    localStorage.setItem(key, JSON.stringify(record));
+    localStorage.setItem(indexKey, JSON.stringify([record.item]));
+    const before = { ...localStorage };
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    listDrafts("grid");
+    expect(read).toHaveBeenCalledTimes(1);
+    const size = { trayWidth: 35.6, trayDepth: 35.6 };
+    expect(listDrafts(mode)[0]).toMatchObject({ ...size, summary: size });
+    expect(getDraft(mode, item.id)?.item.summary).toMatchObject(size);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it("新草稿只读索引，自动矩形计入斜角和独立边距，贴合忽略固定长宽", () => {
+    createDraft("斜角", "custom", createCustomParams({
+      boundarySpacingIndependent: true, boundarySpacing: 2, sideBevelWidth: 1,
+    }));
+    createDraft("贴合", "custom", createCustomParams({ footprintStyle: "contoured", traySizingMode: "fixed" }));
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    const items = listDrafts("custom");
+    expect(items.find(item => item.title === "斜角")).toMatchObject({ trayWidth: 31.6, trayDepth: 31.6 });
+    expect(items.find(item => item.title === "贴合")).toMatchObject({ trayWidth: 35.6, trayDepth: 35.6 });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("creates, lists, and reads stepped drafts with derived summary fields", () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("test-uuid");
     const record = createDraft("   ", "stepped", createSteppedParams());
@@ -480,10 +514,11 @@ describe("local drafts", () => {
     expect(record.item.title).toBe(defaultDraftTitle());
     expect(record.item.summary).toEqual({
       mode: "stepped",
+      footprintStyle: "contoured",
       groupCount: 1,
       slotCount: 1,
-      trayWidth: STEPPED_LAYOUT_DEFAULTS.trayWidth,
-      trayDepth: STEPPED_LAYOUT_DEFAULTS.trayDepth,
+      trayWidth: 35.6,
+      trayDepth: 35.6,
     });
 
     expect(listDrafts("stepped")).toEqual([record.item]);
@@ -885,6 +920,7 @@ describe("local drafts", () => {
     expect(custom.item.summary).toEqual({
       mode: "custom",
       kind: "tray",
+      footprintStyle: "rectangular",
       slotCount: 1,
       trayWidth: 120,
       trayDepth: 80,
@@ -929,11 +965,14 @@ describe("local drafts", () => {
     );
 
     expect(updated.item.title).toBe("更新后草稿");
+    // 两轴中心距 40，加上半径 12.8、16.2 和两侧各 5 mm 的边距。
     expect(updated.item.summary).toMatchObject({
       mode: "stepped",
       slotCount: 2,
-      trayWidth: 180,
+      trayWidth: 79,
+      trayDepth: 79,
     });
+    expect(updated.paramFile.params).toMatchObject({ trayWidth: 180, trayDepth: 170 });
     expect(updated.item.updatedAt).not.toBe(initial.item.updatedAt);
 
     const renamed = renameDraft("stepped", updated.item, "  Final Draft  ");
@@ -1045,10 +1084,11 @@ describe("local drafts", () => {
     );
     expect(listDrafts("stepped")[0]?.summary).toEqual({
       mode: "stepped",
+      footprintStyle: "contoured",
       groupCount: 1,
       slotCount: 2,
-      trayWidth: 180,
-      trayDepth: 160,
+      trayWidth: 79,
+      trayDepth: 79,
     });
   });
 

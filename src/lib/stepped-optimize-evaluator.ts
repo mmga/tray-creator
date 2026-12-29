@@ -15,12 +15,7 @@ import {
   SYMMETRY_TOLERANCE,
   TARGET_WIDTH_TO_DEPTH_RATIO,
 } from "@/lib/stepped-optimize-config";
-import {
-  constructSteppedContouredFootprintsOutcome,
-  projectSteppedContouredFootprintInput,
-  type ConstructedSteppedContouredFootprints,
-} from "@/lib/stepped-contoured-footprint";
-import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
+import { buildSteppedContouredState } from "@/lib/stepped-contoured-footprint";
 
 export interface CompactCandidateEvaluation {
   width: number;
@@ -40,23 +35,11 @@ export interface CompactCandidateEvaluation {
 
 const { measureArea } = measurements;
 
-export function constructCandidateState(
-  params: SteppedLayoutParams,
-): ContouredFootprintState<ConstructedSteppedContouredFootprints> {
-  if (params.footprintStyle === "rectangular") return { status: "inactive" };
-  const outcome = constructSteppedContouredFootprintsOutcome(
-    projectSteppedContouredFootprintInput(params),
-  );
-  return outcome.ok
-    ? { status: "ready", value: outcome.value }
-    : { status: "failed", error: outcome.error };
-}
-
 export function calculateHeightBandFootprintCost(
   params: SteppedLayoutParams,
   slots: SteppedSlot[],
   slotAreas = new Map<string, number>(),
-  candidateState = constructCandidateState({ ...params, slots }),
+  candidateState = buildSteppedContouredState({ ...params, slots }),
 ) {
   const empty = { heightBandArea: 0, heightBandWhitespace: 0, estimatedVolume: 0, coveredSlotCount: 0 };
   if (slots.length === 0) return { ...empty, blockingReason: null };
@@ -96,7 +79,7 @@ export function calculateHeightBandFootprintCost(
         boundarySpacing: 0,
         boundarySpacingIndependent: true,
       };
-      const dims = calculateSteppedEffectiveDimensions(slotParams, constructCandidateState(slotParams));
+      const dims = calculateSteppedEffectiveDimensions(slotParams, buildSteppedContouredState(slotParams));
       const slotArea = dims.width * dims.depth;
       slotAreas.set(slot.id, slotArea);
       return sum + slotArea;
@@ -121,7 +104,7 @@ export function evaluateCompactCandidate(
     ...params,
     slots,
   };
-  const state = constructCandidateState(candidateParams);
+  const state = buildSteppedContouredState(candidateParams);
   const dims = calculateSteppedEffectiveDimensions(candidateParams, state);
   const widthToDepthRatio =
     dims.depth <= 0 ? Number.POSITIVE_INFINITY : dims.width / dims.depth;

@@ -117,7 +117,7 @@ function describeStorageError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// 正常列表只读索引。单条摘要异常时才读取对应记录，不能让它阻断其余草稿的展示。
+// 当前格式只读索引。按需恢复旧尺寸或损坏摘要时，单条记录不能阻断其余草稿。
 function readRecordSummary(mode: DraftMode, id: string) {
   try {
     return getDraft(mode, id)?.item.summary ?? null;
@@ -126,7 +126,7 @@ function readRecordSummary(mode: DraftMode, id: string) {
   }
 }
 
-function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
+function parseIndex(raw: string | null, strict: boolean, refreshMode?: DraftMode): AnyDraftListItem[] {
   if (raw === null) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -134,7 +134,7 @@ function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
       const seen = new Set<string>();
       const items = parsed
         .map(item => item && typeof item === "object"
-          ? normalizeListItem(item as UnknownDraftListItem, undefined, readRecordSummary)
+          ? normalizeListItem(item as UnknownDraftListItem, undefined, readRecordSummary, refreshMode)
           : null)
         .filter((item): item is AnyDraftListItem => {
           if (!item) return false;
@@ -323,7 +323,7 @@ function itemsForMode<M extends DraftMode>(items: AnyDraftListItem[], mode: M): 
 }
 
 export function listDrafts<M extends DraftMode>(mode: M): DraftListItem<M>[] {
-  return itemsForMode(parseIndex(safeGetItem(DRAFT_INDEX_KEY), false), mode);
+  return itemsForMode(parseIndex(safeGetItem(DRAFT_INDEX_KEY), false, mode), mode);
 }
 
 const BACKUP_KIND = "tray-creator-drafts";

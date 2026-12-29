@@ -152,6 +152,8 @@ function readSummary(item: UnknownDraftListItem): DraftSummary | null {
   const { mode, trayWidth, trayDepth, slotCount } = item;
   if (!isFiniteNumber(trayWidth) || !isFiniteNumber(trayDepth)) return null;
   const size = { trayWidth, trayDepth };
+  const footprintStyle = item.footprintStyle === "rectangular" || item.footprintStyle === "contoured"
+    ? item.footprintStyle : undefined;
 
   if (mode === "grid" || mode === "custom") {
     const { kind = "tray", trayHeight } = item;
@@ -166,7 +168,7 @@ function readSummary(item: UnknownDraftListItem): DraftSummary | null {
       return { mode, ...shape, rows, columns, structureMode, baseSizeLabel };
     }
     if (!isFiniteNumber(slotCount)) return null;
-    return { mode, ...shape, slotCount, ...(item.footprintStyle === "polygonal" && { footprintStyle: "polygonal" }) };
+    return { mode, ...shape, slotCount, footprintStyle: item.footprintStyle === "polygonal" ? "polygonal" : footprintStyle };
   }
 
   if (mode === "base-converter") {
@@ -189,7 +191,7 @@ function readSummary(item: UnknownDraftListItem): DraftSummary | null {
 
   if (mode === "stepped" || mode === "stepped-cad" || mode === "simple-stepped") {
     const groupCount = mode === "simple-stepped" ? item.rowCount : item.groupCount;
-    if (isFiniteNumber(groupCount)) return { mode: "stepped", ...size, slotCount, groupCount };
+    if (isFiniteNumber(groupCount)) return { mode: "stepped", ...size, slotCount, groupCount, footprintStyle };
   }
   return null;
 }
@@ -198,6 +200,7 @@ export function normalizeListItem<M extends DraftMode>(
   item: UnknownDraftListItem,
   fallbackMode: M | undefined,
   rebuildSummary: (mode: DraftMode, id: string) => DraftSummary | null,
+  refreshMode: DraftMode | undefined = fallbackMode,
 ): DraftListItemShape<M> | null {
   const historicalMode = isHistoricalDraftMode(item.mode) ? item.mode : fallbackMode;
   const mode = historicalMode === "stepped-cad" || historicalMode === "simple-stepped"
@@ -216,8 +219,15 @@ export function normalizeListItem<M extends DraftMode>(
   const source = item.summary && typeof item.summary === "object"
     ? item.summary as UnknownDraftListItem
     : item;
-  const stored = readSummary(source);
-  const summary = stored?.mode === mode ? stored : rebuildSummary(mode, item.id);
+  let summary = readSummary(source);
+  if (summary?.mode !== mode) {
+    summary = rebuildSummary(mode, item.id);
+  } else if (mode === refreshMode &&
+      (summary.mode === "stepped" || (summary.mode === "custom" && summary.kind === "tray")) &&
+      !summary.footprintStyle && summary.slotCount > 0) {
+    // 旧托盘摘要可能只存了休眠的固定长宽。仅在读取该模式时按原参数核实。
+    summary = rebuildSummary(mode, item.id) ?? { ...summary, trayWidth: 0, trayDepth: 0 };
+  }
   if (!summary || summary.mode !== mode) return null;
 
   return {

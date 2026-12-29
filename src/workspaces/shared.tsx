@@ -27,6 +27,8 @@ const gridTrayLabels = {
 };
 
 function formatDraftDimensions(item: AnyDraftListItem) {
+  if ((item.mode === "custom" || item.mode === "stepped") && item.slotCount > 0 &&
+      (item.trayWidth <= 0 || item.trayDepth <= 0)) return "尺寸待修复";
   const mm = (value: number) => Number(value.toFixed(3));
   const depth = item.mode === "storage-stepped" && item.summary.trayDepths?.length
     ? item.summary.trayDepths.map(mm).join("/") : mm(item.trayDepth);
@@ -52,10 +54,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
         <>
           <span>{item.kind === "box" ? "盒体" : "托盘"}</span>
           <span>{item.slotCount} 槽</span>
-          <span>
-            {item.summary.footprintStyle === "polygonal" && item.slotCount > 0
-              && (item.trayWidth <= 0 || item.trayDepth <= 0) ? "尺寸待修复" : formatDraftDimensions(item)}
-          </span>
+          <span>{formatDraftDimensions(item)}</span>
         </>
       );
     case "base-converter":
