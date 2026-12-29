@@ -112,6 +112,15 @@ function describeStorageError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+// 正常列表只读索引。单条摘要异常时才读取对应记录，不能让它阻断其余草稿的展示。
+function readRecordSummary(mode: DraftMode, id: string) {
+  try {
+    return getDraft(mode, id)?.item.summary ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
   if (raw === null) return [];
   try {
@@ -119,7 +128,7 @@ function parseIndex(raw: string | null, strict: boolean): AnyDraftListItem[] {
     if (Array.isArray(parsed)) {
       const items = parsed
         .map(item => item && typeof item === "object"
-          ? normalizeListItem(item as UnknownDraftListItem)
+          ? normalizeListItem(item as UnknownDraftListItem, undefined, readRecordSummary)
           : null)
         .filter((item): item is AnyDraftListItem => item !== null);
       if (!strict || items.length === parsed.length) return items;
@@ -180,7 +189,7 @@ export function getDraft<M extends DraftMode>(
   const itemSource = storedMode === "simple-stepped"
     ? { ...parsed.item, mode: "stepped", summary: undefined }
     : parsed.item ?? {};
-  const item = normalizeListItem(itemSource, mode, params);
+  const item = normalizeListItem(itemSource, mode, () => buildDraftSummary({ mode, params }));
   if (!item || item.id !== id || item.mode !== mode) return null;
   return buildRecord(mode, item, params);
 }

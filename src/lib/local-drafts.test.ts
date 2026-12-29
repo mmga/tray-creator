@@ -210,6 +210,47 @@ describe("local drafts", () => {
     expect(updateDraftFromSnapshot(item.id, "", snapshot, bound).item.id).toBe(item.id);
   });
 
+  it.each(modeSamples)("%s 摘要和旧平铺尺寸都损坏时按原记录恢复，读取不回写", (mode, params) => {
+    const { item } = createDraft("尺寸", mode, params);
+    const key = `tray-creator:drafts:${mode}:${item.id}:v1`;
+    const record = JSON.parse(localStorage.getItem(key)!);
+    record.item.summary.trayWidth = "79.8";
+    record.item.trayWidth = null;
+    localStorage.setItem(indexKey, JSON.stringify([record.item]));
+    localStorage.setItem(key, JSON.stringify(record));
+    const before = { ...localStorage };
+    expect(listDrafts(mode)[0].summary).toEqual(item.summary);
+    expect(getDraft(mode, item.id)?.item.summary).toEqual(item.summary);
+    expect(buildDraftBackup(mode).drafts).toHaveLength(1);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it("单条摘要和原记录都不可读时仍可导出其他草稿，不允许丢弃损坏项写回", () => {
+    const valid = createDraft("可读", "grid", createGridParams());
+    const broken = createDraft("损坏", "grid", createGridParams());
+    const bad = { ...broken.item, summary: { ...broken.item.summary, baseSizeLabel: {} } };
+    localStorage.setItem(indexKey, JSON.stringify([bad, valid.item]));
+    localStorage.setItem(`tray-creator:drafts:grid:${bad.id}:v1`, "{");
+    const before = { ...localStorage };
+    expect(listDrafts("grid").map(item => item.title)).toEqual(["可读"]);
+    exportDraft("grid", valid.item.id);
+    expect(downloadParamFileMock).toHaveBeenCalledOnce();
+    expect(() => createDraft("新建", "grid", createGridParams())).toThrow(/索引/);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it("能读取完整摘要时不逐份访问参数，收纳分层数值异常时才重算", () => {
+    const { item } = createDraft("收纳", "storage-stepped", createDefaultStorageSteppedParams());
+    const read = vi.spyOn(Storage.prototype, "getItem");
+    expect(listDrafts("storage-stepped")[0].summary).toEqual(item.summary);
+    expect(read).toHaveBeenCalledExactlyOnceWith(indexKey);
+    for (const invalid of [{ trayDepths: ["42"] }, { slotCounts: 3 }, { interfaceVersion: {} }]) {
+      const summary = { ...item.summary, ...invalid };
+      localStorage.setItem(indexKey, JSON.stringify([{ ...item, summary }]));
+      expect(listDrafts("storage-stepped")[0].summary).toEqual(item.summary);
+    }
+  });
+
   it.each(modeSamples)("备份和恢复 %s，仅追加新编号和本地重算的摘要", (mode, params) => {
     const original = createDraft("模型 A", mode, params);
     const backup = buildDraftBackup(mode);

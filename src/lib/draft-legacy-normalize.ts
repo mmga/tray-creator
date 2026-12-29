@@ -1,21 +1,10 @@
-/**
- * 草稿 legacy 兼容模块。
- *
- * 从 local-drafts.ts 提取，专门处理旧版草稿记录的兼容读取：
- * - 从旧版平铺字段（slotCount/groupCount/trayWidth/...）重建 summary
- * - normalizeListItem 三级 fallback：item.summary → legacy fields → buildDraftSummary
- *
- * 独立成模块后，legacy 规则变更只改这一处（locality）。
- */
-import { buildDraftSummary } from "@/lib/draft-summary";
+/** 草稿摘要兼容读取。新版嵌套摘要与旧版平铺字段使用相同的类型检查。 */
 import type {
   DraftParamsByMode,
   DraftSummary,
   DraftSummaryByMode,
   GridDraftStructureMode,
 } from "@/lib/draft-summary";
-import type { ExportableParams } from "@/lib/mode-param-snapshot";
-import { captureModeParamSnapshot } from "@/lib/mode-param-snapshot";
 
 export type DraftMode = keyof DraftParamsByMode;
 type HistoricalDraftMode = DraftMode | "stepped-cad";
@@ -66,6 +55,10 @@ export type UnknownDraftListItem = Partial<{
   title: unknown;
   createdAt: unknown;
   updatedAt: unknown;
+  kind: unknown;
+  trayHeight: unknown;
+  footprintStyle: unknown;
+  trayDepths: unknown;
   summary: unknown;
   slotCount: unknown;
   groupCount: unknown;
@@ -155,117 +148,57 @@ export function extractCompatibilityFields(
   }
 }
 
-function normalizeSummaryFromLegacyFields(
-  item: UnknownDraftListItem,
-): DraftSummary | null {
-  if (item.mode === "stepped" || item.mode === "stepped-cad") {
-    if (
-      isFiniteNumber(item.slotCount) &&
-      isFiniteNumber(item.groupCount) &&
-      isFiniteNumber(item.trayWidth) &&
-      isFiniteNumber(item.trayDepth)
-    ) {
-      return {
-        mode: "stepped",
-        slotCount: item.slotCount,
-        groupCount: item.groupCount,
-        trayWidth: item.trayWidth,
-        trayDepth: item.trayDepth,
-      };
+function readSummary(item: UnknownDraftListItem): DraftSummary | null {
+  const { mode, trayWidth, trayDepth, slotCount } = item;
+  if (!isFiniteNumber(trayWidth) || !isFiniteNumber(trayDepth)) return null;
+  const size = { trayWidth, trayDepth };
+
+  if (mode === "grid" || mode === "custom") {
+    const { kind = "tray", trayHeight } = item;
+    if (kind !== "tray" && kind !== "box") return null;
+    if (trayHeight !== undefined && !isFiniteNumber(trayHeight)) return null;
+    if (kind === "box" && trayHeight === undefined) return null;
+    const shape = { ...size, kind, ...(trayHeight !== undefined && { trayHeight }) } as const;
+    if (mode === "grid") {
+      const { rows, columns, structureMode, baseSizeLabel } = item;
+      if (!isFiniteNumber(rows) || !isFiniteNumber(columns) || typeof baseSizeLabel !== "string" ||
+          (structureMode !== "full" && structureMode !== "half-circle" && structureMode !== "base-plate-only")) return null;
+      return { mode, ...shape, rows, columns, structureMode, baseSizeLabel };
     }
-    return null;
+    if (!isFiniteNumber(slotCount)) return null;
+    return { mode, ...shape, slotCount, ...(item.footprintStyle === "polygonal" && { footprintStyle: "polygonal" }) };
   }
 
-  if (item.mode === "grid") {
-    if (
-      isFiniteNumber(item.rows) &&
-      isFiniteNumber(item.columns) &&
-      typeof item.structureMode === "string" &&
-      typeof item.baseSizeLabel === "string" &&
-      isFiniteNumber(item.trayWidth) &&
-      isFiniteNumber(item.trayDepth)
-    ) {
-      return {
-        mode: "grid",
-        kind: "tray",
-        rows: item.rows,
-        columns: item.columns,
-        structureMode: item.structureMode as GridDraftStructureMode,
-        baseSizeLabel: item.baseSizeLabel,
-        trayWidth: item.trayWidth,
-        trayDepth: item.trayDepth,
-      };
-    }
-    return null;
+  if (mode === "base-converter") {
+    const { sourceLabel, targetLabel } = item;
+    if (typeof sourceLabel !== "string" || typeof targetLabel !== "string") return null;
+    return { mode, ...size, sourceLabel, targetLabel };
   }
 
-  if (item.mode === "custom") {
-    if (
-      isFiniteNumber(item.slotCount) &&
-      isFiniteNumber(item.trayWidth) &&
-      isFiniteNumber(item.trayDepth)
-    ) {
-      return {
-        mode: "custom",
-        kind: "tray",
-        slotCount: item.slotCount,
-        trayWidth: item.trayWidth,
-        trayDepth: item.trayDepth,
-      };
-    }
-    return null;
+  if (!isFiniteNumber(slotCount)) return null;
+  if (mode === "storage-stepped") {
+    const { heightSpecId, interfaceVersion, slotCounts, trayDepths } = item;
+    if ((heightSpecId !== "standard" && heightSpecId !== "storage") || !isFiniteNumber(interfaceVersion) ||
+        !Array.isArray(slotCounts) || !slotCounts.every(isFiniteNumber)) return null;
+    if (trayDepths !== undefined && (!Array.isArray(trayDepths) || !trayDepths.every(isFiniteNumber))) return null;
+    return {
+      mode, ...size, heightSpecId, interfaceVersion, slotCount, slotCounts,
+      ...(trayDepths !== undefined && { trayDepths }),
+    };
   }
 
-  if (item.mode === "base-converter") {
-    if (
-      typeof item.sourceLabel === "string" &&
-      typeof item.targetLabel === "string" &&
-      isFiniteNumber(item.trayWidth) &&
-      isFiniteNumber(item.trayDepth)
-    ) {
-      return {
-        mode: "base-converter",
-        sourceLabel: item.sourceLabel,
-        targetLabel: item.targetLabel,
-        trayWidth: item.trayWidth,
-        trayDepth: item.trayDepth,
-      };
-    }
-    return null;
+  if (mode === "stepped" || mode === "stepped-cad" || mode === "simple-stepped") {
+    const groupCount = mode === "simple-stepped" ? item.rowCount : item.groupCount;
+    if (isFiniteNumber(groupCount)) return { mode: "stepped", ...size, slotCount, groupCount };
   }
-
-  if (item.mode === "simple-stepped") {
-    if (
-      isFiniteNumber(item.rowCount) &&
-      isFiniteNumber(item.slotCount) &&
-      isFiniteNumber(item.trayWidth) &&
-      isFiniteNumber(item.trayDepth)
-    ) {
-      return {
-        mode: "stepped",
-        groupCount: item.rowCount,
-        slotCount: item.slotCount,
-        trayWidth: item.trayWidth,
-        trayDepth: item.trayDepth,
-      };
-    }
-    return null;
-  }
-
   return null;
 }
 
-/**
- * 三级 fallback 重建 DraftListItem：
- * 1. item.summary（已是规范 summary 对象）
- * 2. 从 legacy 平铺字段重建
- * 3. 从 fallbackParams 调 buildDraftSummary 重建
- */
 export function normalizeListItem<M extends DraftMode>(
   item: UnknownDraftListItem,
-  fallbackMode?: M,
-  fallbackParams?: DraftParamsByMode[M] | ExportableParams,
-): (DraftListItemShape<M>) | null {
+  fallbackMode: M | undefined,
+  rebuildSummary: (mode: DraftMode, id: string) => DraftSummary | null,
+): DraftListItemShape<M> | null {
   const historicalMode = isHistoricalDraftMode(item.mode) ? item.mode : fallbackMode;
   const mode = historicalMode === "stepped-cad" || historicalMode === "simple-stepped"
     ? "stepped"
@@ -280,25 +213,12 @@ export function normalizeListItem<M extends DraftMode>(
     return null;
   }
 
-  const rawSummary =
-    item.summary && typeof item.summary === "object" && item.summary !== null
-      ? (item.summary as DraftSummary)
-      : normalizeSummaryFromLegacyFields(item) ??
-        (fallbackParams
-          ? buildDraftSummary(
-              captureModeParamSnapshot(
-                mode,
-                fallbackParams as DraftParamsByMode[typeof mode],
-              ),
-            )
-          : null);
-  const summary = rawSummary && (rawSummary as { mode?: unknown }).mode === "stepped-cad"
-    ? { ...rawSummary, mode: "stepped" } as DraftSummary
-    : rawSummary;
-
-  if (!summary || summary.mode !== mode) {
-    return null;
-  }
+  const source = item.summary && typeof item.summary === "object"
+    ? item.summary as UnknownDraftListItem
+    : item;
+  const stored = readSummary(source);
+  const summary = stored?.mode === mode ? stored : rebuildSummary(mode, item.id);
+  if (!summary || summary.mode !== mode) return null;
 
   return {
     id: item.id,
