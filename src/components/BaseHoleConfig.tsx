@@ -144,7 +144,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
           {baseHoleStructure === "magnetic-base-hole" ? (
             <div className="space-y-3">
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
-                每个 Slot Instance 按自身形状和名义尺寸自动匹配规格；同一托盘可混用规格。
+                每个槽位按底盘形状和名义尺寸自动匹配磁片规格，同一托盘可混用规格。
               </div>
               {magneticBaseHoleTool}
               <div className="space-y-1.5">
@@ -218,7 +218,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
           {baseHoleStructure === "magnet-post-hole" && magnetPostHoleTool === undefined ? (
             <div className="space-y-3">
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
-                从每个 Slot Floor 中心向下开圆柱盲孔，不追加尺寸容差，并保留 1mm 底壁。
+                从每个槽底中心向下开圆柱盲孔，按设定孔径建模，保留 1 mm 底壁。
               </div>
               <ParamSlider
                 label={MAGNET_POST_HOLE_LIMITS.diameter.label}

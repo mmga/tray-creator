@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { BookMarked, Download, Ellipsis, ListChecks, Loader2, Play, RotateCcw, Save, Share2, Upload } from "lucide-react";
 import { MagnetHoleSummaryDialog } from "@/components/MagnetHoleSummaryDialog";
-import { summarizeMagnetHoles, type MagnetHoleSource, type MagnetHoleRow } from "@/lib/magnet-hole-summary";
+import { summarizeMagnetHoles, type MagnetHoleSource, type MagnetHoleSummary } from "@/lib/magnet-hole-summary";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,7 +33,7 @@ interface PanelActionSectionProps {
 export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: PanelActionSectionProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const moreActionsRef = useRef<HTMLButtonElement>(null);
-  const [holeRows, setHoleRows] = useState<MagnetHoleRow[] | null>(null);
+  const [holeSummary, setHoleSummary] = useState<MagnetHoleSummary | null>(null);
   const { toast } = useToast();
   const sidebar = useParameterSidebar();
   const issue = sidebar?.issue ?? null;
@@ -70,7 +70,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   function showHoleSummary() {
     if (!magnetHoles || isDisabled(state.exportWhole)) return;
     try {
-      setHoleRows(summarizeMagnetHoles(magnetHoles));
+      setHoleSummary(summarizeMagnetHoles(magnetHoles));
     } catch (error) {
       toast("error", error instanceof Error ? error.message : "无法生成磁孔清单");
     }
@@ -174,10 +174,10 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {holeRows && (
+      {holeSummary && (
         <MagnetHoleSummaryDialog
-          rows={holeRows}
-          onClose={() => setHoleRows(null)}
+          summary={holeSummary}
+          onClose={() => setHoleSummary(null)}
           returnFocus={() => moreActionsRef.current?.focus()}
         />
       )}

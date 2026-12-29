@@ -153,7 +153,9 @@ export function useSteppedWorkspace({
             </div>
           </div>
         )}
-        <PanelActionSection adapter={adapter} magnetHoles={{ mode: "stepped", plan: model.baseHolePlan }} />
+        <PanelActionSection adapter={adapter} magnetHoles={{
+          mode: "stepped", slotCount: persistedParams.slots.length, plan: model.baseHolePlan,
+        }} />
       </>;
     },
     [covered, draftActions, model, onRequestParamImport, onRequestReset, persistedParams, onLocateSlots],

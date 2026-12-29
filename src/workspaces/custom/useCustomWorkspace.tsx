@@ -151,7 +151,8 @@ export function useCustomWorkspace({
   const actions = useMemo(
     () => (
       <CustomDraftActionArea
-        magnetHoles={{ mode: "custom", plan: model.baseHolePlan, hollowing: model.committedBottomHollowing }}
+        magnetHoles={{ mode: "custom", slotCount: persistedParams.slots.length,
+          plan: model.baseHolePlan, hollowing: model.committedBottomHollowing }}
         params={persistedParams}
         isGenerating={model.isGenerating}
         needsPreview={needsPreview}

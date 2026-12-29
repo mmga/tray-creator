@@ -5,17 +5,24 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/useToast";
 import { browserDownloadPort } from "@/lib/download-port";
-import { magnetHoleCsv, type MagnetHoleRow } from "@/lib/magnet-hole-summary";
+import { magnetHoleCsv, type MagnetHoleSummary } from "@/lib/magnet-hole-summary";
 
 interface MagnetHoleSummaryDialogProps {
-  rows: MagnetHoleRow[];
+  summary: MagnetHoleSummary;
   onClose: () => void;
   returnFocus: () => void;
 }
 
-export function MagnetHoleSummaryDialog({ rows, onClose, returnFocus }: MagnetHoleSummaryDialogProps) {
+export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: MagnetHoleSummaryDialogProps) {
   const { toast } = useToast();
+  const { rows, slotCount, holesPerSlot } = summary;
   const total = rows.reduce((sum, row) => sum + row.count, 0);
+  const subject = slotCount === null ? "1 个底盘"
+    : slotCount === 0 && total > 0 ? "1 块底板，无托盘槽位" : `${slotCount} 个托盘槽位`;
+  const holeType = rows.every(row => row.label === "磁铁桩孔") ? "磁铁桩孔"
+    : rows.every(row => row.label.startsWith("磁片 ")) ? "磁吸孔" : "磁孔";
+  const distribution = holesPerSlot === undefined ? "" : `（每槽 ${holesPerSlot} 个）`;
+
   function download() {
     try {
       const file = new Blob([magnetHoleCsv(rows)], { type: "text/csv;charset=utf-8" });
@@ -37,7 +44,8 @@ export function MagnetHoleSummaryDialog({ rows, onClose, returnFocus }: MagnetHo
         <DialogHeader>
           <DialogTitle>磁孔清单</DialogTitle>
           <DialogDescription>
-            {total ? `按已应用参数统计一套完整模型，共 ${total} 个孔。` : "当前方案没有启用的磁孔。"}
+            {total ? `一套模型含 ${subject}，共 ${total} 个${holeType}${distribution}。`
+              : `${subject}。当前方案没有启用的磁孔。`}
           </DialogDescription>
         </DialogHeader>
         {total > 0 && (

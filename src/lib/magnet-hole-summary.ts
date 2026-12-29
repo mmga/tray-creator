@@ -14,7 +14,7 @@ import type { StorageSteppedParams, StorageSteppedTrayConfig } from "@/types/sto
 /** 在导出快照中按有效目标查孔，休眠布局和已清空的覆盖不参与判断。 */
 export function hasActiveMagnetPostHoles(params: ExportableParams | StorageSteppedTrayConfig): boolean {
   if ("trays" in params) return params.trays.some(hasActiveMagnetPostHoles);
-  if ("generationKind" in params) return summarizeMagnetHoles({ mode: "base-converter", params }).length > 0;
+  if ("generationKind" in params) return summarizeMagnetHoles({ mode: "base-converter", params }).rows.length > 0;
 
   const layout = getActiveMagnetHoleLayout(params);
   if (!layout) {
@@ -31,8 +31,8 @@ export function hasActiveMagnetPostHoles(params: ExportableParams | StorageStepp
 }
 
 export type MagnetHoleSource =
-  | { mode: "grid" | "stepped"; plan: BaseHoleConstructionPlan }
-  | { mode: "custom"; plan: BaseHoleConstructionPlan; hollowing: CustomBottomHollowingLayout }
+  | { mode: "grid" | "stepped"; slotCount: number; plan: BaseHoleConstructionPlan }
+  | { mode: "custom"; slotCount: number; plan: BaseHoleConstructionPlan; hollowing: CustomBottomHollowingLayout }
   | { mode: "storage-stepped"; params: StorageSteppedParams }
   | { mode: "base-converter"; params: BaseConverterParams };
 
@@ -44,12 +44,22 @@ export interface MagnetHoleRow {
   perStep: number[];
 }
 
+export interface MagnetHoleSummary {
+  rows: MagnetHoleRow[];
+  slotCount: number | null;
+  holesPerSlot?: number;
+}
+
 /** 每套模型只统计一次，不随盖子、预览和切分份数重复计数。 */
-export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleRow[] {
+export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleSummary {
+  const slotCount = source.mode === "base-converter" ? null
+    : source.mode === "storage-stepped" ? source.params.trays.reduce((n, tray) => n + tray.slots.length, 0)
+    : source.slotCount;
+  const bySlot = new Map<string, number>();
   const groups = new Map<string, MagnetHoleRow>();
   const steps = source.mode === "storage-stepped" ? source.params.interface.stepCount : 0;
 
-  function add(label: string, diameter: number, depth: number, step?: number) {
+  function add(label: string, diameter: number, depth: number, slotId?: string, step?: number) {
     // 镂空孔深由两个高度相减得到，消除相同规格的浮点尾差。
     diameter = Number(diameter.toFixed(6));
     depth = Number(depth.toFixed(6));
@@ -61,13 +71,17 @@ export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleRow[] 
     row.count++;
     if (step !== undefined) row.perStep[step]++;
     groups.set(key, row);
+    if (slotId !== undefined) {
+      const id = step === undefined ? slotId : `${step}:${slotId}`;
+      bySlot.set(id, (bySlot.get(id) ?? 0) + 1);
+    }
   }
 
   function addPlan(plan: BaseHoleConstructionPlan, step?: number) {
     if (plan.blocked) throw new Error(plan.violations[0]?.message ?? "底板孔位不适配");
     for (const hole of plan.instructions) {
       const label = hole.kind === "magnetic-base-hole" ? `磁片 ${hole.preset} mm` : "磁铁桩孔";
-      add(label, hole.diameter, hole.depth, step);
+      add(label, hole.diameter, hole.depth, hole.slotId, step);
     }
   }
 
@@ -80,20 +94,24 @@ export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleRow[] 
       addPlan(assessment.plan, tray.stepIndex);
     }
   } else if (source.mode === "base-converter") {
-    if (!source.params.magnetPostHolesEnabled) return [];
+    if (!source.params.magnetPostHolesEnabled) return { rows: [], slotCount };
     const params = normalizeBaseConverterParams(source.params);
-    if (!params.magnetPostHoles) return [];
+    if (!params.magnetPostHoles) return { rows: [], slotCount };
     const target = getBaseConverterMagnetTarget(params);
     const pattern = getMagnetPatternForTarget(params.magnetPostHoles, target.id);
     for (const hole of resolveMagnetPatternHoles(pattern)) add("磁铁桩孔", hole.diameter, hole.depth);
   } else if (source.mode === "custom" && source.hollowing.enabled) {
     // 新版镂空孔也会投影到底孔指令中，仅消费镂空计划以兼容新旧两种布局。
     if (source.hollowing.blocked) throw new Error(source.hollowing.violations[0]?.message ?? "底部镂空结构不适配");
-    for (const hole of source.hollowing.holes) add("镂空磁孔", hole.radius * 2, hole.top - hole.bottom);
+    for (const hole of source.hollowing.holes) add("镂空磁孔", hole.radius * 2, hole.top - hole.bottom, hole.slotId);
   } else {
     addPlan(source.plan);
   }
-  return [...groups.values()].sort((a, b) => a.diameter - b.diameter || a.depth - b.depth);
+  // 逐槽覆盖可清空孔位或改变数量，不能用总孔数除以槽位数推断。
+  const holesPerSlot = bySlot.size === slotCount && new Set(bySlot.values()).size === 1
+    ? bySlot.values().next().value : undefined;
+  const rows = [...groups.values()].sort((a, b) => a.diameter - b.diameter || a.depth - b.depth);
+  return { rows, slotCount, holesPerSlot };
 }
 
 export function magnetHoleCsv(rows: MagnetHoleRow[]) {

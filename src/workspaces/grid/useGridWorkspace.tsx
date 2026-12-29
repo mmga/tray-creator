@@ -134,7 +134,8 @@ export function useGridWorkspace({
   const actions = useMemo(
     () => (
       <GridDraftActionArea
-        magnetHoles={{ mode: "grid", plan: model.baseHolePlan }}
+        magnetHoles={{ mode: "grid", plan: model.baseHolePlan,
+          slotCount: model.params.basePlateOnly ? 0 : model.params.rows * model.params.columns }}
         params={model.params}
         isGenerating={model.isGenerating}
         needsPreview={needsPreview}

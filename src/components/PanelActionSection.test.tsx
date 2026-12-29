@@ -109,14 +109,16 @@ describe("PanelActionSection", () => {
     };
     const download = vi.spyOn(browserDownloadPort, "downloadBlob").mockImplementation(() => {});
     const plan = planGridTrayConstruction(DEFAULT_TRAY_PARAMS).baseHoles;
-    const { rerender } = render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan }} />);
+    const { rerender } = render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", slotCount: 10, plan }} />);
     async function show() {
       fireEvent.pointerDown(screen.getByRole("button", { name: "更多操作" }), { button: 0, ctrlKey: false });
       fireEvent.click(await screen.findByRole("menuitem", { name: "磁孔清单" }));
       return screen.findByRole("dialog", { name: "磁孔清单" });
     }
-    expect(await show()).toHaveTextContent("共 10 个孔");
-    rerender(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan: { ...plan, instructions: [] } }} />);
+    const dialog = await show();
+    expect(dialog).toHaveTextContent("10 个托盘槽位，共 10 个磁吸孔（每槽 1 个）");
+    rerender(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", slotCount: 2, plan: { ...plan, instructions: [] } }} />);
+    expect(dialog).toHaveTextContent("10 个托盘槽位");
     fireEvent.click(screen.getByRole("button", { name: "下载 CSV" }));
     expect(download).toHaveBeenCalledWith(expect.any(Blob), "磁孔清单.csv");
     fireEvent.click(screen.getByRole("button", { name: "关闭清单" }));
@@ -142,7 +144,7 @@ describe("PanelActionSection", () => {
     };
 
     const plan = planGridTrayConstruction(DEFAULT_TRAY_PARAMS).baseHoles;
-    render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", plan }} />);
+    render(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", slotCount: 10, plan }} />);
 
     expect(screen.getByRole("button", { name: "开始锻造" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "开始锻造" })).toHaveAttribute("title", reason);
