@@ -59,8 +59,7 @@ export interface SteppedDraftActionAreaAdapter {
 export type StorageSteppedDraftActionIntent =
   | StandardDraftActionIntent
   | { type: "export-body" }
-  | { type: "export-tray" }
-  | { type: "export-all" };
+  | { type: "export-tray" };
 
 export interface StorageSteppedDraftActionAreaAdapter {
   kind: "storage-stepped";
@@ -68,7 +67,6 @@ export interface StorageSteppedDraftActionAreaAdapter {
     preview: { kind: "manual" };
     exportBody: Availability;
     exportTray: Availability;
-    exportAll: Availability;
   };
   perform(intent: StorageSteppedDraftActionIntent): Promise<DraftActionResult>;
 }

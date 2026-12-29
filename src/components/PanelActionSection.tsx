@@ -41,7 +41,7 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   const generating = state.generate.state === "busy";
   const exports = [state.exportWhole];
   if (adapter.kind === "stepped") exports.push(adapter.state.exportSplit);
-  if (adapter.kind === "storage-stepped") exports.push(adapter.state.exportBody, adapter.state.exportTray, adapter.state.exportAll);
+  if (adapter.kind === "storage-stepped") exports.push(adapter.state.exportBody, adapter.state.exportTray);
   const pending = exports.find(action => action.state === "busy");
   const exporting = Boolean(pending);
   const exportLabel = pending
@@ -58,11 +58,10 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
     }
   }
   describeAction("锻造", state.generate);
-  describeAction("完整导出", state.exportWhole);
+  describeAction(adapter.kind === "storage-stepped" ? "全部零件导出" : "完整导出", state.exportWhole);
   if (adapter.kind === "stepped") describeAction("分件导出", adapter.state.exportSplit);
   if (adapter.kind === "storage-stepped") {
     describeAction("主体导出", adapter.state.exportBody);
-    describeAction("全部零件导出", adapter.state.exportAll);
     describeAction("当前托盘导出", adapter.state.exportTray);
   }
   const blockedMessages = Array.from(blocked, ([reason, labels]) => `${labels.join("、")}：${reason}`);
@@ -141,12 +140,15 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
             <DropdownMenuTrigger asChild><Button aria-busy={exporting} className="h-11 min-w-0 bg-[#2a3528] px-2 text-xs text-[#8cb880] border border-[#4a6741] hover:bg-[#354530]">{exportLabel}</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="top">
               <DropdownMenuLabel>导出模型</DropdownMenuLabel>
-              <DropdownMenuItem disabled={isDisabled(state.exportWhole)} title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined} onSelect={() => void perform({ type: "export-whole" })}><Download className="size-4" />完整 STL</DropdownMenuItem>
+              <DropdownMenuItem disabled={isDisabled(state.exportWhole)}
+                title={state.exportWhole.state === "blocked" ? state.exportWhole.reason : undefined}
+                onSelect={() => void perform({ type: "export-whole" })}>
+                <Download className="size-4" />{adapter.kind === "storage-stepped" ? "全部零件（STL + JSON）" : "完整 STL"}
+              </DropdownMenuItem>
               {adapter.kind === "stepped" ? <DropdownMenuItem disabled={isDisabled(adapter.state.exportSplit)} title={adapter.state.exportSplit.state === "blocked" ? adapter.state.exportSplit.reason : undefined} onSelect={() => void adapter.perform({ type: "export-split" }).then(reportResult)}><Download className="size-4" />分件 STL</DropdownMenuItem> : null}
               {adapter.kind === "storage-stepped" ? <>
                 <DropdownMenuItem disabled={isDisabled(adapter.state.exportBody)} title={adapter.state.exportBody.state === "blocked" ? adapter.state.exportBody.reason : undefined} onSelect={() => void adapter.perform({ type: "export-body" }).then(reportResult)}><Download className="size-4" />主体 STL</DropdownMenuItem>
                 <DropdownMenuItem disabled={isDisabled(adapter.state.exportTray)} title={adapter.state.exportTray.state === "blocked" ? adapter.state.exportTray.reason : undefined} onSelect={() => void adapter.perform({ type: "export-tray" }).then(reportResult)}><Download className="size-4" />当前托盘 STL</DropdownMenuItem>
-                <DropdownMenuItem disabled={isDisabled(adapter.state.exportAll)} title={adapter.state.exportAll.state === "blocked" ? adapter.state.exportAll.reason : undefined} onSelect={() => void adapter.perform({ type: "export-all" }).then(reportResult)}><Download className="size-4" />全部零件（STL + JSON）</DropdownMenuItem>
               </> : null}
               {stepSnapshot ? <>
                 <DropdownMenuItem disabled={Boolean(step.reason || step.phase)} onSelect={() => void step.run()}><Download className="size-4" />完整 STEP</DropdownMenuItem>

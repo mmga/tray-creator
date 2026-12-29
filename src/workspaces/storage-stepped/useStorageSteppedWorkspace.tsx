@@ -94,7 +94,6 @@ export function useStorageSteppedWorkspace({
         exportWhole: all.availability(model.blockingReason),
         exportBody: body.availability(model.getPartBlockingReason("body")),
         exportTray: tray.availability(model.getPartBlockingReason(currentTrayPartId)),
-        exportAll: all.availability(model.blockingReason),
         preview: { kind: "manual" },
       },
       async perform(intent) {
@@ -107,7 +106,6 @@ export function useStorageSteppedWorkspace({
               model.cancelGeneration();
               break;
             case "export-whole":
-            case "export-all":
               await all.run();
               break;
             case "export-body":

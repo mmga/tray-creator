@@ -7,6 +7,7 @@ import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import type {
   ManualDraftActionAreaAdapter,
   SteppedDraftActionAreaAdapter,
+  StorageSteppedDraftActionAreaAdapter,
 } from "@/workspaces/draft-action-area";
 
 const success = { status: "success" } as const;
@@ -50,6 +51,23 @@ describe("PanelActionSection", () => {
     render(<PanelActionSection adapter={adapter} />);
     fireEvent.click(screen.getByRole("button", { name: "取消锻造" }));
     expect(perform).toHaveBeenCalledExactlyOnceWith({ type: "cancel-generation" });
+  });
+
+  it("收纳展示台仅保留一个整套导出入口，注明独立零件与参数", async () => {
+    const adapter: StorageSteppedDraftActionAreaAdapter = {
+      kind: "storage-stepped", perform: vi.fn(async () => success),
+      state: {
+        currentDraftId: null, hasUnsavedChanges: false, stale: false, preview: { kind: "manual" },
+        generate: { state: "available" }, exportWhole: { state: "available" },
+        exportBody: { state: "available" }, exportTray: { state: "available" },
+      },
+    };
+    render(<PanelActionSection adapter={adapter} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "导出" }), { button: 0, ctrlKey: false });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map(item => item.textContent)).toEqual(["全部零件（STL + JSON）", "主体 STL", "当前托盘 STL"]);
+    fireEvent.click(items[0]);
+    expect(adapter.perform).toHaveBeenCalledExactlyOnceWith({ type: "export-whole" });
   });
 
   it("导出期间只禁用当前目标，保留取消锻造、分件与磁孔清单", async () => {
