@@ -22,16 +22,35 @@ def read_mesh(file):
     return mesh
 
 
+def bounds_delta(a, b):
+    xyz = ("XMin", "XMax", "YMin", "YMax", "ZMin", "ZMax")
+    return max(abs(getattr(a, axis) - getattr(b, axis)) for axis in xyz)
+
+
 def check_stl(file, shape):
     mesh = read_mesh(file)
-    xyz = ("XMin", "XMax", "YMin", "YMax", "ZMin", "ZMax")
-    stl_box, step_box = mesh.BoundBox, shape.BoundBox
-    delta = max(abs(getattr(stl_box, axis) - getattr(step_box, axis)) for axis in xyz)
-    # Mesh.Volume 对大网格的面顺序敏感，按有向四面体稳定求和，保留内腔的负贡献。
-    points, faces = mesh.Topology
-    volume = math.fsum(points[a].dot(points[b].cross(points[c])) for a, b, c in faces) / 6
-    error = abs(volume / shape.Volume - 1)
-    report = f"{file.name} 共 {len(faces)} 面，包围盒坐标最大差 {delta:.6f} mm，体积相对差 {error:.5%}"
+    shells = [(shell.BoundBox, shell.Volume) for shell in shape.Shells]
+    count = mesh.countComponents()
+    if count != len(shells):
+        raise ValueError(f"{file.name} 的 STL 有 {count} 个独立壳体，STEP 有 {len(shells)} 个")
+    volumes = []
+    for part in mesh.getSeparateComponents() if count > 1 else [mesh]:
+        # 导出顺序不固定，按六个边界坐标就近配对，每个壳体只能使用一次。
+        box = part.BoundBox
+        distance, i = min((bounds_delta(box, target), i) for i, (target, _) in enumerate(shells))
+        _, expected = shells.pop(i)
+        if not distance <= 0.003:
+            raise ValueError(f"{file.name} 壳体位置或尺寸不符，偏差 {distance:.6f} mm，STL {box}")
+        # Mesh.Volume 不保留内腔符号，按有向四面体稳定求和。
+        points, faces = part.Topology
+        volume = math.fsum(points[a].dot(points[b].cross(points[c])) for a, b, c in faces) / 6
+        if not expected or not abs(volume / expected - 1) <= 0.002:
+            raise ValueError(f"{file.name} 壳体朝向或体积不符，STL {volume:.6f}、STEP {expected:.6f} mm³，{box}")
+        volumes.append(volume)
+
+    delta = bounds_delta(mesh.BoundBox, shape.BoundBox)
+    error = abs(math.fsum(volumes) / shape.Volume - 1)
+    report = f"{file.name} 共 {mesh.CountFacets} 面、{count} 个壳体，包围盒坐标最大差 {delta:.6f} mm，体积相对差 {error:.5%}"
     if not (delta <= 0.003 and error <= 0.002):
         raise ValueError(f"{report}，超出 0.003 mm 或 0.2% 的对照范围")
     print(report)

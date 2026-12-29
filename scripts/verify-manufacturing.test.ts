@@ -118,6 +118,15 @@ it("网格盘和堆叠盒从参数回读到 STEP 与严格 STL 配对验收", as
   verify(boxes, "--paired-stl");
   verify(boxes, "--box-fit");
 
+  // 同一块 2×2 双磁片托盘，节距增大 2 mm、四边各缩 1 mm，总体积与外形不变。
+  const wrong = join(folder, "wrong-cavities");
+  await mkdir(wrong);
+  await copyFile(join(folder, "twin.step"), join(wrong, "twin.step"));
+  await writeModel(join(wrong, "twin"), createTrayModel(normalizeParamsForMode("grid", {
+    ...DEFAULT_TRAY_PARAMS, ...cases.twin, spacing: 7, boundarySpacingIndependent: true, boundarySpacing: 4,
+  })));
+  expect(() => verify(wrong, "--paired-stl", "pipe")).toThrow(/壳体位置/);
+
   // 相同长宽、相同盖子总高，盖板减薄 0.1 mm，导向斜面却多让了 0.1 mm。
   const mismatch = join(boxes, "wrong-lid");
   await mkdir(mismatch);
