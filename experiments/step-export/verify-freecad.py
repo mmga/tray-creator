@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import re
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 
 import FreeCAD
@@ -36,22 +37,33 @@ def check_stl(file, shape):
     print(report)
 
 
-def vertical_hits(triangles, x, y):
-    # FreeCAD 1.1.4 的射线可能命中远处薄三角的延长面。用重心坐标限定在面内。
+def vertical_hits(triangles, probes):
+    # 按 X 排序让每个三角面只检查覆盖区间内的射线，结果仍按输入顺序返回。
+    ordered = sorted((x, y, i) for i, (x, y) in enumerate(probes))
+    xs = [x for x, _, _ in ordered]
+    hits = [[] for _ in ordered]
+    if not ordered:
+        return hits
     for a, b, c in triangles:
-        if not min(a[0], b[0], c[0]) <= x <= max(a[0], b[0], c[0]):
-            continue
-        if not min(a[1], b[1], c[1]) <= y <= max(a[1], b[1], c[1]):
+        left = bisect_left(xs, min(a[0], b[0], c[0]))
+        right = bisect_right(xs, max(a[0], b[0], c[0]))
+        if left == right:
             continue
         bx, by = b[0] - a[0], b[1] - a[1]
         cx, cy = c[0] - a[0], c[1] - a[1]
         det = bx * cy - cx * by
         if det == 0:
             continue
-        dx, dy = x - a[0], y - a[1]
-        u, v = (dx * cy - dy * cx) / det, (bx * dy - by * dx) / det
-        if min(u, v, 1 - u - v) >= -1e-10:
-            yield a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+        # FreeCAD 1.1.4 的射线可能命中远处薄三角的延长面。用重心坐标限定在面内。
+        low, high = min(a[1], b[1], c[1]), max(a[1], b[1], c[1])
+        for x, y, index in ordered[left:right]:
+            if not low <= y <= high:
+                continue
+            dx, dy = x - a[0], y - a[1]
+            u, v = (dx * cy - dy * cx) / det, (bx * dy - by * dx) / det
+            if min(u, v, 1 - u - v) >= -1e-10:
+                hits[index].append(a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]))
+    return hits
 
 
 def check_stepped_slots(file):
@@ -74,12 +86,12 @@ def check_stepped_slots(file):
             return (left + right) / 2
         cx, cy = center("x"), center("y")
     heights = {g["id"]: g["bottomHeight"] for g in params["groups"]}
-    triangles = [face.Points for face in mesh.Facets]
-    for slot in slots:
+    # 正中常是三角扇共顶点，稍偏离以免射线漏掉槽底。
+    probes = [(s["x"] - cx + 0.073, s["y"] - cy + 0.113) for s in slots]
+    intersections = vertical_hits((face.Points for face in mesh.Facets), probes)
+    for index, slot in enumerate(slots):
+        hits = intersections[index]
         floor = heights[slot["groupId"]] - params["holeDepth"]
-        # 正中常是三角扇共顶点，稍偏离以免射线漏掉槽底。
-        x, y = slot["x"] - cx + 0.073, slot["y"] - cy + 0.113
-        hits = list(vertical_hits(triangles, x, y))
         for actual, expected in [(max(hits, default=None), floor), (min(hits, default=None), 0)]:
             if actual is None or not math.isclose(actual, expected, abs_tol=0.003):
                 raise ValueError(f"{file.name} 槽 {slot['id']} 应命中 Z={expected}，实测 {actual}")
@@ -154,16 +166,19 @@ def check_post_mesh(file, width, depth, height, floor, holes):
     if not math.isclose(area, expected_area, rel_tol=0.003, abs_tol=0.003):
         raise ValueError(f"{file.name} 孔底总面积应为 {expected_area:.5f} mm²，实测 {area:.5f} mm²")
 
-    points = mesh.Topology[0]
-    triangles = [face.Points for face in mesh.Facets]
+    points = sorted((p.x, p.y, p.z) for p in mesh.Topology[0])
+    xs = [p[0] for p in points]
+    probes = [(x + 0.073, y + 0.113) for x, y, _, _ in holes]
+    intersections = vertical_hits((face.Points for face in mesh.Facets), probes)
     worst = 0
     for index, (x, y, radius, bottom) in enumerate(holes, 1):
-        actual = max(vertical_hits(triangles, x + 0.073, y + 0.113), default=None)
+        actual = max(intersections[index - 1], default=None)
         if actual is None or not math.isclose(actual, bottom, abs_tol=tol):
             raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm，实测 {actual}")
+        nearby = points[bisect_left(xs, x - radius - tol):bisect_right(xs, x + radius + tol)]
         for z in (floor, bottom):
-            ring = [(p.x, p.y, p.z) for p in points if abs(p.z - z) <= tol
-                    and abs(math.hypot(p.x - x, p.y - y) - radius) <= tol]
+            ring = [p for p in nearby if abs(p[2] - z) <= tol
+                    and abs(math.hypot(p[0] - x, p[1] - y) - radius) <= tol]
             # 独立定位圆柱的 64 个采样点，允许三角剖分在弦上增加接缝点。
             for i in range(64):
                 angle = i * math.tau / 64
