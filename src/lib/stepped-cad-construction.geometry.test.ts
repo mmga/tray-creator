@@ -905,6 +905,29 @@ describe("CAD Stepped Construction geometry", () => {
       .toBeCloseTo(measureVolume(createSteppedCadTrayModel(params)), 1);
   });
 
+  it.each(["contoured", "rectangular"] as const)("%s 归并一部分同高组时每层材料只分配一次", footprintStyle => {
+    const params = createParams();
+    params.footprintStyle = footprintStyle;
+    params.splitGrooveDepth = 0;
+    params.slots[1].x = 114;
+    params.groups[0].splitPartGroupId = "group-high";
+    params.groups.push({ ...params.groups[1], id: "other" });
+    params.slots.push({ ...params.slots[1], id: "slot-other", x: 148, groupId: "other" });
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(2);
+    expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0))
+      .toBeCloseTo(measureVolume(createSteppedCadTrayModel(params)), 1);
+  });
+
+  it("拆件归并跳过中间高度时拒绝分件，整件仍可建模", () => {
+    const params = createParams();
+    params.groups[0].splitPartGroupId = "top";
+    params.groups.push({ ...params.groups[1], id: "top", bottomHeight: 30 });
+    params.slots.push({ ...params.slots[1], id: "slot-top", x: 200, groupId: "top" });
+    expect(() => createSteppedCadSplitParts(params)).toThrow(/归并.*中间.*20 mm/);
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+  });
+
   it.each(["同高分开", "合并外伸"] as const)("矩形阶梯%s时按真实高度带分件", (mode) => {
     const params: SteppedLayoutParams = {
       ...createParams(), footprintStyle: "rectangular", traySizingMode: "fixed",

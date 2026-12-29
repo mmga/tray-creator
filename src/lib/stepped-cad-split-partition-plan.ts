@@ -181,18 +181,29 @@ function buildPartitionFootprints(
   layers: ReadonlyMap<number, SteppedCadLayerFeature>,
   rectangular: boolean,
 ) {
-  const partitions = new Map<string, Partition>();
+  const partitionsByHeight = new Map<number, Map<string, Partition>>();
   const unitsByHeight = new Map<number, MutableSplitUnit[]>();
 
   for (const unit of units) {
-    const sameHeightUnits = unitsByHeight.get(unit.minHeight) ?? [];
-    sameHeightUnits.push(unit);
-    unitsByHeight.set(unit.minHeight, sameHeightUnits);
+    let previous: number | undefined;
+    for (const { columnHeight } of unit.groups) {
+      if (columnHeight === previous) continue;
+      const from = layers.get(columnHeight)!.fromHeight;
+      if (previous !== undefined && previous !== from) {
+        throw new Error(`拆件归并跳过了中间层 ${from} mm，请将中间层一起归并或取消跨层归并`);
+      }
+      const sameHeightUnits = unitsByHeight.get(columnHeight) ?? [];
+      sameHeightUnits.push(unit);
+      unitsByHeight.set(columnHeight, sameHeightUnits);
+      previous = columnHeight;
+    }
   }
 
   for (const [height, sameHeightUnits] of unitsByHeight) {
     if (sameHeightUnits.length < 2) continue;
 
+    const partitions = new Map<string, Partition>();
+    partitionsByHeight.set(height, partitions);
     const material = layers.get(height)!.footprint;
     if (!rectangular) {
       const bodies = sameHeightUnits.map(unit => unionGeom2Parts(unit.groups
@@ -204,11 +215,14 @@ function buildPartitionFootprints(
       }
     }
 
-    const entries = sameHeightUnits.map(unit => ({
-      unit,
-      center: getSlotCenter(unit.slotHoles),
-      bounds: measureAggregateBoundingBox(unit.slotHoles.map(positionSlotProfile)),
-    }));
+    const entries = sameHeightUnits.map(unit => {
+      const slots = unit.slotHoles.filter(slot => slot.topHeight >= height);
+      return {
+        unit,
+        center: getSlotCenter(slots),
+        bounds: measureAggregateBoundingBox(slots.map(positionSlotProfile)),
+      };
+    });
     const spread = (axis: number) => Math.max(...entries.map(e => e.center[axis])) -
       Math.min(...entries.map(e => e.center[axis]));
     const axes = spread(0) >= spread(1) ? [0, 1] : [1, 0];
@@ -243,24 +257,26 @@ function buildPartitionFootprints(
       start = end;
     }
   }
-  return partitions;
+  return partitionsByHeight;
 }
 
 function buildPartitionedGroups(
   unit: MutableSplitUnit,
-  partition: Partition | undefined,
+  partitions: ReadonlyMap<number, ReadonlyMap<string, Partition>>,
   layers: ReadonlyMap<number, SteppedCadLayerFeature>,
   rectangular: boolean,
 ) {
+  // 共用某层时必须逐层分料。独占的贴合归并仍从同一底面叠加原轮廓，避免交界重复取整。
+  const byLayer = rectangular || unit.groups.some(group => partitions.has(group.columnHeight));
   const baseHeight = layers.get(unit.minHeight)!.fromHeight;
   return unit.groups
     .map<SteppedCadPartitionedGroup | null>((group) => {
       const layer = layers.get(group.columnHeight)!;
-      // 贴合分件的顶层带回更高组的支撑。归并内部从同一底面叠加原轮廓，避免交界重复取整。
-      const body = rectangular || group.columnHeight === unit.maxHeight ? layer.footprint : group.footprint;
-      const source = partition && group.columnHeight === unit.minHeight ? partition.material : body;
+      const partition = partitions.get(group.columnHeight)?.get(unit.unitKey);
+      const body = byLayer || group.columnHeight === unit.maxHeight ? layer.footprint : group.footprint;
+      const source = partition?.material ?? body;
       const footprint = partition?.strip ? intersectFootprints(source, partition.strip) : source;
-      const fromHeight = rectangular ? layer.fromHeight : baseHeight;
+      const fromHeight = byLayer ? layer.fromHeight : baseHeight;
       return isEmptyGeom2(footprint) ? null : { group, footprint, fromHeight };
     })
     .filter((entry): entry is SteppedCadPartitionedGroup => entry !== null);
@@ -315,10 +331,9 @@ export function buildSteppedCadSplitPartitionPlan(
 
   return {
     units: mutableUnits.map((unit) => {
-      const partition = partitions.get(unit.unitKey);
-      const partitionFootprint = partition?.strip ?? null;
+      const partitionFootprint = partitions.get(unit.minHeight)?.get(unit.unitKey)?.strip ?? null;
       const externalBaseHeight = layers.get(unit.minHeight)!.fromHeight;
-      const partitionedGroups = buildPartitionedGroups(unit, partition, layers, request.rectangular);
+      const partitionedGroups = buildPartitionedGroups(unit, partitions, layers, request.rectangular);
       const supportFootprint = partitionedGroups.length > 0
         ? unionGeom2Parts(partitionedGroups.map((entry) => entry.footprint))
         : null;
