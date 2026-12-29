@@ -103,9 +103,13 @@ export default function TrayViewer({
   const isLoadingPreview = Boolean(isGenerating || isGeneratingSplitPreview);
   const canShowSplitPreview = Boolean(splitParts && splitParts.length > 0);
   const hasSplitMode = Boolean(onGenerateSplitPreview || canShowSplitPreview);
-  const showSplitPreview = viewerMode === "split" && canShowSplitPreview;
+  const splitMode = viewerMode === "split" && hasSplitMode;
+  const showSplitPreview = splitMode && canShowSplitPreview;
+  const requestSplit = canShowSplitPreview || isGeneratingSplitPreview ? undefined : onGenerateSplitPreview;
+  const refreshPreview = splitMode ? requestSplit : isStale && !isGenerating && onRegenerate;
   const parts = useMemo<PreviewPart[]>(() => {
-    if (!showSplitPreview || !splitParts) return geometry ? [{ id: "solid", geometry }] : [];
+    if (!splitMode) return geometry ? [{ id: "solid", geometry }] : [];
+    if (!splitParts) return [];
     const focused = manualSplitControls && splitParts.some((part) => part.label === focusedPart);
     return splitParts.flatMap((part, index) => !focused || part.label === focusedPart ? [{
       id: `${part.index}-${part.label}`,
@@ -113,7 +117,7 @@ export default function TrayViewer({
       color: SPLIT_PART_COLORS[index % SPLIT_PART_COLORS.length],
       position: getSplitPartOffset(index, splitParts.length, focused ? 0 : explosionDistance),
     }] : []);
-  }, [showSplitPreview, splitParts, geometry, manualSplitControls, focusedPart, explosionDistance]);
+  }, [splitMode, splitParts, geometry, manualSplitControls, focusedPart, explosionDistance]);
 
   return (
     <div
@@ -122,7 +126,7 @@ export default function TrayViewer({
     >
       {/* Loading bar */}
       {isLoadingPreview ? (
-        <ViewerLoadingBar kind={isGeneratingSplitPreview && !isGenerating ? "split" : "model"} />
+        <ViewerLoadingBar kind={isGeneratingSplitPreview && (splitMode || !isGenerating) ? "split" : "model"} />
       ) : null}
       {/* Corner rivets */}
       <div className="absolute top-3 left-3 rivet z-10" />
@@ -142,13 +146,13 @@ export default function TrayViewer({
       <div className={`absolute right-5 z-20 flex items-center gap-2 rounded border border-[#2e2a24] bg-[#12110e]/95 px-2 py-1 shadow-lg shadow-black/30 ${hasSplitMode ? "top-14 @min-[560px]:top-3" : "top-3"}`}>
         <button
           type="button"
-          aria-pressed={viewerMode === "solid"}
+          aria-pressed={!splitMode}
           onClick={(event) => {
             event.stopPropagation();
             setViewerMode("solid");
           }}
           className={`h-7 rounded-sm px-2 text-[11px] transition-colors ${
-            viewerMode === "solid"
+            !splitMode
               ? "bg-[#2a3528] text-[#a8d39a]"
               : "text-muted-foreground hover:bg-[#1c1a16] hover:text-foreground"
           }`}
@@ -158,17 +162,14 @@ export default function TrayViewer({
         {hasSplitMode ? (
           <button
             type="button"
-            aria-pressed={viewerMode === "split"}
+            aria-pressed={splitMode}
             onClick={(event) => {
               event.stopPropagation();
               setViewerMode("split");
-              if (!canShowSplitPreview && !isGeneratingSplitPreview) {
-                onGenerateSplitPreview?.();
-              }
+              requestSplit?.();
             }}
-            disabled={!onGenerateSplitPreview && !canShowSplitPreview}
-            className={`inline-flex h-7 items-center gap-1 rounded-sm px-2 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              viewerMode === "split"
+            className={`inline-flex h-7 items-center gap-1 rounded-sm px-2 text-[11px] transition-colors ${
+              splitMode
                 ? "bg-[#2a3528] text-[#a8d39a]"
                 : "text-muted-foreground hover:bg-[#1c1a16] hover:text-foreground"
             }`}
@@ -181,7 +182,7 @@ export default function TrayViewer({
             拆件
           </button>
         ) : null}
-        {viewerMode === "split" && hasSplitMode ? (
+        {showSplitPreview ? (
           <label className="flex h-7 items-center gap-2 border-l border-[#2e2a24] pl-2 text-[10px] text-muted-foreground">
             <span>间距</span>
             <input
@@ -205,14 +206,14 @@ export default function TrayViewer({
         ) : null}
       </div>
 
-      {isStale && onRegenerate && !isGenerating && !(manualSplitControls && viewerMode === "split") ? (
+      {refreshPreview ? (
         <div className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4 ${hasSplitMode ? "top-25 @min-[560px]:top-14" : "top-14"}`}>
           <button
             type="button"
-            onClick={onRegenerate}
+            onClick={refreshPreview}
             className="pointer-events-auto rounded-sm border border-[#8d7432] bg-[#1b1710]/95 px-3 py-2 text-xs font-semibold text-[#e8d7a8] shadow-lg shadow-black/30 transition-colors hover:bg-[#2a2115] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c8a84e]"
           >
-            预览待更新，重新锻造
+            {splitMode ? "生成拆件预览" : "预览待更新，重新锻造"}
           </button>
         </div>
       ) : null}
@@ -256,7 +257,7 @@ export default function TrayViewer({
 
       <ModelPreviewCanvas
         parts={parts}
-        viewKey={showSplitPreview ? "split" : "solid"}
+        viewKey={splitMode ? "split" : "solid"}
         minimumDistance={minimumCameraDistance}
       />
     </div>

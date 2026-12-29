@@ -274,6 +274,27 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     expect(z).toBeCloseTo(120 * Math.cos(Math.PI / 4));
   });
 
+  it.each([false, true])("拆件等待和失败时不显示整件，重试只发起分件请求（手动拆件 %s）", (manualSplitControls) => {
+    const solid = { geometry: createGeometry(), isStale: true, onRegenerate: vi.fn() };
+    const split = { ...solid, manualSplitControls, onGenerateSplitPreview: vi.fn() };
+    const { container, rerender } = render(<TrayViewer {...split} defaultToSplit isGeneratingSplitPreview />);
+    expect(container.querySelector("mesh")).toBeNull();
+    expect(screen.queryByLabelText("爆炸视图间距")).toBeNull();
+    expect(screen.queryByText("生成拆件预览")).toBeNull();
+
+    rerender(<TrayViewer {...split} splitParts={[]} />);
+    expect(container.querySelector("mesh")).toBeNull();
+    expect(screen.queryByText("预览待更新，重新锻造")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "生成拆件预览" }));
+    expect(split.onGenerateSplitPreview).toHaveBeenCalledOnce();
+    expect(solid.onRegenerate).not.toHaveBeenCalled();
+
+    rerender(<TrayViewer {...solid} />);
+    expect(screen.getByRole("button", { name: "整件", pressed: true })).toBeInTheDocument();
+    expect(container.querySelector("mesh")).toBeInTheDocument();
+    expect(screen.getByText("预览待更新，重新锻造")).toBeInTheDocument();
+  });
+
   it("requests and displays split-part preview data", () => {
     const onGenerateSplitPreview = vi.fn();
     const splitGeometry = createGeometry();
