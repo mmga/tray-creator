@@ -30,7 +30,6 @@ const TOAST_DURATION = 4000;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
     const [toasts, setToasts] = useState<ToastItem[]>([]);
-    const idCounter = useRef(0);
     const timersRef = useRef(new Map<string, number>());
 
     const dismiss = useCallback((id: string) => {
@@ -52,7 +51,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
     const toast = useCallback(
         (type: ToastType, message: string) => {
-            const id = `toast_${++idCounter.current}`;
+            const id = `${type}:${message}`;
+            if (timersRef.current.has(id)) dismiss(id);
             setToasts((prev) => [...prev, { id, type, message }]);
             const timer = window.setTimeout(() => dismiss(id), TOAST_DURATION);
             timersRef.current.set(id, timer);

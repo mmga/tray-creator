@@ -1,5 +1,5 @@
 import { Profiler } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider, Toaster, useToast } from "@/hooks/useToast";
 
@@ -14,6 +14,9 @@ function ToastTrigger() {
       </button>
       <button type="button" onClick={() => toast("error", "测试错误")}>
         添加错误
+      </button>
+      <button type="button" onClick={() => toast("error", "测试消息")}>
+        添加同文错误
       </button>
       <button type="button" onClick={() => toast("success", "测试成功")}>
         添加成功
@@ -43,6 +46,25 @@ describe("ToastProvider", () => {
     vi.restoreAllMocks();
   });
 
+  it("重复通知只保留一条，按末次触发计时，同文错误独立关闭", () => {
+    vi.useFakeTimers();
+    renderToasts();
+    const add = screen.getByRole("button", { name: "添加通知" });
+    fireEvent.click(add);
+    fireEvent.click(screen.getByRole("button", { name: "添加同文错误" }));
+    act(() => vi.advanceTimersByTime(3000));
+    fireEvent.click(add);
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("测试消息");
+    expect(vi.getTimerCount()).toBe(2);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("测试消息");
+    act(() => vi.advanceTimersByTime(3000));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("clears the auto-dismiss timer when a toast is dismissed manually", () => {
     vi.useFakeTimers();
     const clearTimeoutSpy = vi.spyOn(window, "clearTimeout");
@@ -61,7 +83,7 @@ describe("ToastProvider", () => {
     const clearTimeoutSpy = vi.spyOn(window, "clearTimeout");
     const { unmount } = renderToasts();
     fireEvent.click(screen.getByRole("button", { name: "添加通知" }));
-    fireEvent.click(screen.getByRole("button", { name: "添加通知" }));
+    fireEvent.click(screen.getByRole("button", { name: "添加错误" }));
 
     unmount();
 

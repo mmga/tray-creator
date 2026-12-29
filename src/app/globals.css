@@ -340,6 +340,45 @@
   }
 }
 
+/* 单条成功反馈放在页头，给右侧样式库和画布工具留出操作空间。 */
+body:not(:has([data-slot="dialog-content"][data-state="open"])) [data-toast="success"]:only-child {
+  position: fixed;
+  inset: 3px 9rem auto 6px;
+  height: 42px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: 16px;
+  animation: none;
+
+  & .toast-message {
+    overflow: hidden;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  & button {
+    margin: 0;
+    min-width: 24px;
+    min-height: 24px;
+  }
+
+  @media (width >= 40rem) {
+    inset-inline: 11rem 16rem;
+    margin-inline: auto;
+    max-width: 24rem;
+  }
+
+  @media (width >= 64rem) {
+    inset: 11px 0 auto;
+    font-size: 14px;
+    line-height: 18px;
+  }
+}
+
 /* 手机弹窗上方只显示最近一次成功反馈，错误和检查提示仍完整显示。 */
 @media (width < 40rem) {
   body:has([data-slot="dialog-content"][data-state="open"]) [data-toast="success"] {
