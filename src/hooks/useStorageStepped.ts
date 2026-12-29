@@ -225,9 +225,6 @@ export function useStorageStepped(
     STORAGE_STEPPED_BODY_PART_ID,
   );
   const partsRef = useRef(partsById);
-  useEffect(() => {
-    partsRef.current = partsById;
-  }, [partsById]);
 
   useEffect(() => {
     generationRef.current?.controller.abort();
@@ -672,7 +669,6 @@ export function useStorageStepped(
 
       const nextParts: Record<string, CachedPart> = {};
       const nextErrors: Record<string, string> = {};
-      const superseded: THREE.BufferGeometry[] = [];
       for (let index = 0; index < settled.length; index += 1) {
         if (signal.aborted) break;
         const partId = targets[index];
@@ -700,16 +696,12 @@ export function useStorageStepped(
         for (const part of Object.values(nextParts)) part.threeGeometry.dispose();
         return;
       }
-      setPartsById((previous) => {
-        const merged = { ...previous };
-        for (const [partId, part] of Object.entries(nextParts)) {
-          const previousPart = previous[partId];
-          if (previousPart) superseded.push(previousPart.threeGeometry);
-          merged[partId] = part;
-        }
-        return merged;
-      });
-      for (const geometry of superseded) geometry.dispose();
+      // 在下一次导出或锻造前发布缓存，不依赖 React 何时提交渲染。
+      const previous = partsRef.current;
+      const merged = { ...previous, ...nextParts };
+      partsRef.current = merged;
+      setPartsById(merged);
+      for (const id of Object.keys(nextParts)) previous[id]?.threeGeometry.dispose();
       setWorkerErrors(nextErrors);
       if (Object.keys(nextErrors).length > 0) {
         const first = Object.entries(nextErrors)[0];

@@ -509,6 +509,30 @@ describe("useStorageStepped 资源释放", () => {
     expect(result.current.isPreviewStale).toBe(false);
   });
 
+  it("同一批 React 更新内完成锻造后立即导出和重试，复用新几何且只释放被替换的主体", async () => {
+    const { worker, generationCalls, exportCalls } = createFakeWorker();
+    const { port } = createDownloadRecorder();
+    const { result } = renderHook(
+      () => useStorageStepped({ workerPort: worker, downloadPort: port }),
+      { reactStrictMode: true },
+    );
+    await generate(result);
+    const [body, ...trays] = result.current.parts.map((p) => vi.spyOn(p.threeGeometry, "dispose"));
+    generationCalls.length = 0;
+    act(() => result.current.setHeightSpec("storage"));
+    await act(async () => {
+      await result.current.handleGenerate();
+      await result.current.handleExportBody();
+      await result.current.handleGenerate();
+    });
+
+    expect.soft(body).toHaveBeenCalledOnce();
+    for (const tray of trays) expect(tray).not.toHaveBeenCalled();
+    expect(generationCalls.map(c => c.partId)).toEqual(["body"]);
+    expect(exportCalls).toHaveLength(1);
+    expect(result.current.isPreviewStale).toBe(false);
+  });
+
   it("卸载时释放缓存的 Three.js 几何", async () => {
     const { worker } = createFakeWorker();
     const { port } = createDownloadRecorder();
