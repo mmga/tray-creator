@@ -10,9 +10,12 @@ import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import {
   calculateCustomTrayFootprint,
+  calculateFixedCustomTrayUsableArea,
+  isCustomSlotWithinFixedTrayUsableArea,
   resolveCustomBoundarySpacing,
   resolveCustomFootprintStyle,
 } from "@/lib/custom-layout-math";
+import { createSlotSpacingCheck } from "@/lib/collision";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
 import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
 import {
@@ -87,9 +90,9 @@ export function createCustomTrayModel(
     return createStackableBoxCustomModel(params, box, contouredState, preparedPlan);
   }
   const plan = preparedPlan ?? planCustomTrayConstruction(params, contouredState);
-  // 零间距可能相切，拆件还需要原切体。只对留有间距的直壁镂空整件共用槽底与孔壁交点。
+  // 拆件还需要原切体。只对留有实际间隙的直壁镂空整件共用槽底与孔壁交点。
   if (!captureSplitSource && plan.bottomHollowing.enabled && !plan.bottomHollowing.blocked &&
-      plan.grooves.length && params.spacing > 0 && resolveCustomBoundarySpacing(params) > 0) {
+      plan.grooves.length && hasHollowTrayClearance(params)) {
     if (plan.footprintStyle === "rectangular" && !params.sideBevelWidth) {
       const [base] = planTrayBodyProfiles(plan.width, plan.depth, plan.height, params.cornerRadius, 0);
       return createHollowTrayMesh(plan, [createBaseOutline(base)]);
@@ -102,6 +105,21 @@ export function createCustomTrayModel(
   const source = prepareCustomTrayCutSource(params, contouredState, plan);
   captureSplitSource?.(source);
   return realizeCustomTrayCuts(source, source.bottomHollowing);
+}
+
+function hasHollowTrayClearance(params: CustomLayoutParams) {
+  // 与网格托盘相同，给相邻轮廓各留一格量化余量。
+  const margin = 2 / RENDER_CONFIG.steppedGridScale;
+  if (resolveCustomBoundarySpacing(params) < margin) {
+    if (resolveCustomFootprintStyle(params) !== "rectangular" || params.traySizingMode !== "fixed") return false;
+    const area = calculateFixedCustomTrayUsableArea({
+      ...params, boundarySpacingIndependent: true, boundarySpacing: margin,
+    });
+    if (!params.slots.every(slot => isCustomSlotWithinFixedTrayUsableArea(slot, area))) return false;
+  }
+  if (params.spacing >= margin) return true;
+  const tooClose = createSlotSpacingCheck(RENDER_CONFIG.cylinderSegments);
+  return !params.slots.some((a, i) => params.slots.some((b, j) => j < i && tooClose(a, b, margin)));
 }
 
 function createHollowTrayMesh(plan: CustomTrayConstructionPlan, outlines: Geom2[]) {

@@ -551,6 +551,18 @@ describe("custom tray bottom hollowing", () => {
     expect(measureProbe(model, [44, 4, 2])).toBe(false);
   });
 
+  it("固定镂空托盘按成品净距判断分层，保留实际相切或贴边时的切削路径", () => {
+    const params = { ...hollowingPairedParams, spacing: 0 };
+    const diameter = params.slots[0].slotWidth!;
+    const model = createCustomTrayModel(params);
+    expect(layerMeshStep(model)).toBeDefined();
+    expect(measureVolume(model)).toBe(measureVolume(createCustomTrayModel(hollowingPairedParams)));
+    for (const xs of [[diameter / 2, 60, 100], [20, 20 + diameter, 100]]) {
+      const slots = params.slots.map((slot, i) => ({ ...slot, x: xs[i] }));
+      expect(layerMeshStep(createCustomTrayModel({ ...params, slots }))).toBeUndefined();
+    }
+  });
+
   it("盒体主体有镂空而盖子保持原构造", () => {
     const params = hollowParams({
       traySizingMode: "auto",
