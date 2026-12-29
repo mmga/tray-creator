@@ -9,11 +9,10 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import {
   CUSTOM_BOTTOM_HOLLOWING_LIMITS,
 } from "@/lib/custom-config";
-import { getBottomHollowingSectionSummary } from "@/lib/custom-bottom-hollowing";
 import { MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/base-hole-config";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import {
-  resolveSlotMagnetPlacements,
+  getBottomHollowingSectionSummary,
   type CustomBottomHollowingLayout,
   type HollowingViolation,
 } from "@/lib/custom-bottom-hollowing";
@@ -80,10 +79,9 @@ export function BottomHollowingConfig({
   const enabled = config.enabled;
   const anchorRef = useParameterAnchor(sectionId);
   const sidebar = useParameterSidebar();
-  const selection = params.slots.filter(({ id }) => selectedSlotIds?.includes(id));
-  const magnetCount = config.magnetPostHoles
-    ? layout.holes.filter(({ slotId }) => selectedSlotIds?.includes(slotId)).length
-    : selection.reduce((count, { id }) => count + resolveSlotMagnetPlacements(config, id).length, 0);
+  const selectedIds = new Set(selectedSlotIds);
+  const selection = params.slots.filter(({ id }) => selectedIds.has(id));
+  const magnetCount = layout.holes.filter(({ slotId }) => selectedIds.has(slotId)).length;
   const bottomWallViolation = layout.violations
     .filter((violation) => violation.code === "bottom-wall")
     .sort((left, right) => (right.suggestedBaseThickness ?? 0) - (left.suggestedBaseThickness ?? 0))[0];
@@ -201,10 +199,16 @@ export function BottomHollowingConfig({
               )}
 
               <div className="space-y-2 rounded-sm border border-[#2e2a24] bg-[#1c1a16] p-3">
-                <p className="text-sm text-[#f0d8b8]">{config.magnetPostHoles
-                  ? `磁铁桩孔 ${layout.magnetCount} 个` : `磁铁孔 ⌀${config.magnetDiameter} × ${config.magnetDepth} mm`}</p>
+                <p className="text-sm text-[#f0d8b8]">
+                  全盘 {params.slots.length} 个托盘槽位 · {layout.blocked ? "镂空结构待修正" : `${layout.magnetCount} 个镂空磁孔`}
+                </p>
+                {!config.magnetPostHoles && (
+                  <p className="text-xs text-muted-foreground">磁铁盲孔 ⌀{config.magnetDiameter} × {config.magnetDepth} mm</p>
+                )}
                 <p className="text-xs text-muted-foreground">
-                  {selection.length ? `选中 ${selection.length} 个槽位 · ${magnetCount} 个孔` : "选中槽位后可编辑或套用样式"}
+                  {selection.length
+                    ? <>选中 {selection.length} 个托盘槽位{!layout.blocked && ` · ${magnetCount} 个镂空磁孔`}</>
+                    : "选中槽位后可编辑或套用样式"}
                 </p>
                 {magnetPostHoleTool ?? <Button type="button" variant="outline" size="sm" disabled={!selection.length} onClick={() => onOpenPatterns(true)}>
                   {selection.length > 1 ? "为选中槽位套用样式" : "编辑磁铁孔"}

@@ -1163,8 +1163,8 @@ export function getBottomHollowingSectionSummary(
   layout: CustomBottomHollowingLayout,
   enabled: boolean,
 ): string {
-  return enabled
-    ? `已启用 · 孔 ${layout.magnetCount} 个 · 圈 ${layout.config.rimWidth} / 筋 ${layout.config.ribWidth}`
-    : "关闭";
+  if (!enabled) return "关闭";
+  if (layout.blocked) return "镂空结构待修正";
+  return `全盘 ${layout.magnetCount} 个镂空磁孔 · 圈 ${layout.config.rimWidth} / 筋 ${layout.config.ribWidth}`;
 }
 

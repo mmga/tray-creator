@@ -80,7 +80,9 @@ describe("BottomHollowingConfig", () => {
 
   it("主面板汇总孔位，并提供独立编辑入口", () => {
     const { props } = renderConfig();
-    expect(screen.getByText(/选中 1 个槽位 · 1 个孔/)).toBeInTheDocument();
+    expect(screen.getByText("全盘 1 个托盘槽位 · 1 个镂空磁孔")).toBeInTheDocument();
+    expect(screen.getByText("选中 1 个托盘槽位 · 1 个镂空磁孔")).toBeInTheDocument();
+    expect(screen.getByText("磁铁盲孔 ⌀5 × 2 mm")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "编辑磁铁孔" }));
     expect(props.onOpenPatterns).toHaveBeenCalledWith(true);
     fireEvent.click(screen.getByRole("button", { name: "磁铁孔样式库" }));
@@ -95,8 +97,32 @@ describe("BottomHollowingConfig", () => {
       },
     });
     renderConfig(params);
-    expect(screen.getByText(/选中 1 个槽位 · 0 个孔/)).toBeInTheDocument();
+    expect(screen.getByText("选中 1 个托盘槽位 · 0 个镂空磁孔")).toBeInTheDocument();
     expect(screen.getByText("当前没有磁铁槽，保留基础十字筋")).toBeInTheDocument();
+  });
+
+  it("分开统计全盘和选中托盘槽位，空覆盖不计入镂空磁孔", () => {
+    const params = createParams({ baseThickness: 3, trayWidth: 180 });
+    params.slots.push({ ...params.slots[0], id: "slot-2", x: 130 });
+    params.bottomHollowing!.magnetPostHoles = {
+      schemaVersion: 1,
+      defaultPattern: { diameter: 4, depth: 1.5, holes: [{ id: "h", offsetX: 0, offsetY: 0 }] },
+      overridesByTargetId: { "slot-1": { diameter: 4, depth: 1.5, holes: [] } },
+    };
+    const { props, rerender } = renderConfig(params);
+    expect(screen.getByText("全盘 2 个托盘槽位 · 1 个镂空磁孔")).toBeInTheDocument();
+    expect(screen.getByText("选中 1 个托盘槽位 · 0 个镂空磁孔")).toBeInTheDocument();
+    rerender(<BottomHollowingConfig {...props} selectedSlotIds={["slot-1", "slot-2", "已删除"]} />);
+    expect(screen.getByText("选中 2 个托盘槽位 · 1 个镂空磁孔")).toBeInTheDocument();
+  });
+
+  it("结构参数无效时不把原始配置或空计划当成磁孔数量", () => {
+    const params = createParams();
+    params.bottomHollowing!.magnetDiameter = 0;
+    const { layout } = renderConfig(params);
+    expect(layout.blocked).toBe(true);
+    expect(screen.getByText(/镂空结构待修正/)).toBeInTheDocument();
+    expect(screen.queryByText(/个镂空磁孔/)).not.toBeInTheDocument();
   });
 
   it("底壁不足时显示原因并提供显式修正操作", () => {
