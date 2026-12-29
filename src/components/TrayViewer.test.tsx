@@ -413,6 +413,23 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     expect(focus).toHaveBeenLastCalledWith(new THREE.Vector3());
   });
 
+  it("切回同一模型复用描边坐标，每次卸载仍释放绘制资源", () => {
+    const geometry = createGeometry();
+    const splitParts = [{ index: 0, label: "下层", toHeight: 3, threeGeometry: createGeometry() }];
+    const setAttribute = vi.spyOn(THREE.BufferGeometry.prototype, "setAttribute");
+    const dispose = vi.spyOn(THREE.BufferGeometry.prototype, "dispose");
+    const positions = () => setAttribute.mock.calls.findLast(([name]) => name === "position")?.[1].array;
+    const { unmount } = render(<TrayViewer geometry={geometry} splitParts={splitParts} />);
+    const solid = positions();
+    expect(solid).toBeInstanceOf(Float32Array);
+    fireEvent.click(screen.getByRole("button", { name: "拆件" }));
+    expect(positions()).not.toBe(solid);
+    fireEvent.click(screen.getByRole("button", { name: "整件" }));
+    expect(positions()).toBe(solid);
+    unmount();
+    expect(dispose).toHaveBeenCalledTimes(3);
+  });
+
   it("卸载后释放派生的描边几何", () => {
     const disposeSpy = vi.spyOn(THREE.EdgesGeometry.prototype, "dispose");
     const { unmount } = render(

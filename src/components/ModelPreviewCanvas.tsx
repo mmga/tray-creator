@@ -24,11 +24,19 @@ interface PreviewProps {
   viewKey: string;
 }
 
+// 预览换型会新建几何，切换视图只复用坐标，每次挂载独立管理显卡资源。
+const edgePositions = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute["array"]>();
+
+function createPreviewEdges(geometry: THREE.BufferGeometry) {
+  const positions = edgePositions.get(geometry);
+  if (positions) return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const edges = new THREE.EdgesGeometry(geometry, RENDER_CONFIG.edgeThreshold);
+  edgePositions.set(geometry, edges.getAttribute("position").array);
+  return edges;
+}
+
 function PartMesh({ geometry, color = RENDER_CONFIG.modelColor, position }: PreviewPart) {
-  const edges = useMemo(
-    () => new THREE.EdgesGeometry(geometry, RENDER_CONFIG.edgeThreshold),
-    [geometry],
-  );
+  const edges = useMemo(() => createPreviewEdges(geometry), [geometry]);
   useEffect(() => () => edges.dispose(), [edges]);
 
   return (
