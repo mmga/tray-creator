@@ -10,7 +10,7 @@
 
 import { primitives, transforms, geometries } from "@jscad/modeling";
 import { RENDER_CONFIG } from "@/lib/config";
-import { unionGeom2Parts } from "@/lib/footprint-boolean";
+import { footprintOutlines, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { pointInSplitRing } from "./manual-split-geometry";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 
@@ -185,7 +185,7 @@ function repairSubToleranceOutlineCracks(geometry: Geom2): Geom2 | null {
 
 function toClosedOutlines(geometry: Geom2): OutlinePoint[][] {
   try {
-    return geom2.toOutlines(geometry) as OutlinePoint[][];
+    return footprintOutlines(geometry) as OutlinePoint[][];
   } catch (error) {
     if (
       !(error instanceof Error) ||

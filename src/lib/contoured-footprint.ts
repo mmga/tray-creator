@@ -12,7 +12,7 @@ import {
 } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
-import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
+import { footprintOutlines, intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
 import {
@@ -490,7 +490,7 @@ function constructRequest(
         message: `槽群 ${slotIds.join(", ")} 未生成有效轮廓`,
       };
     }
-    const outlines = geom2.toOutlines(construction.geometry).map((ring) =>
+    const outlines = footprintOutlines(construction.geometry).map((ring) =>
       ring.map(([x, y]) => ({ x, y })),
     );
     if (outlines.length === 0 || outlines.some((ring) => ring.length < 3)) {
