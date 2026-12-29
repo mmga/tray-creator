@@ -631,6 +631,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       "sm:h-full",
     );
     expect(screen.getByLabelText("布局工具").parentElement).toHaveAttribute("data-layout-tools-open");
+    expect(screen.getByLabelText("布局工具").parentElement).toHaveAttribute("data-active-layout-canvas");
     expect(screen.getByTestId("alignment-toolbar")).toHaveAttribute(
       "data-active-tab-id",
       "mirror",
@@ -647,6 +648,7 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
 
     expect(frameCallback).not.toBeNull();
     expect(screen.getByLabelText("布局工具").parentElement).not.toHaveAttribute("data-layout-tools-open");
+    expect(screen.getByLabelText("布局工具").parentElement).not.toHaveAttribute("data-active-layout-canvas");
     if (!frameCallback) {
       throw new Error("requestAnimationFrame callback was not scheduled");
     }

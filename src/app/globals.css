@@ -167,6 +167,20 @@
 
 /* ---- Warhammer Utility Classes ---- */
 @layer utilities {
+  /* 短屏保留二维工具所需高度。收起工具后仍停在刚编辑的画布。 */
+  @media (width < 48rem) {
+    .editor-workspace:has([data-active-layout-canvas]) {
+      overflow-y: auto;
+      scroll-snap-type: y proximity;
+
+      & > aside { scroll-snap-align: start; }
+      & > section {
+        min-height: min(19rem, 100%);
+        scroll-snap-align: end;
+      }
+    }
+  }
+
   /* 切换到三维时二维内容仍在 DOM 中，只有当前可交互的画布需要让出参数面板。 */
   @media (width < 64rem) {
     .editor-workspace:has([data-layout-tools-open]:not([inert] *)) > :is(aside, .editor-divider) {

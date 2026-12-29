@@ -983,6 +983,7 @@ export default function LayoutCanvas({
 
   return (
     <div
+      data-active-layout-canvas={isActive || undefined}
       data-layout-tools-open={(isActive && isActionPanelExpanded) || undefined}
       className="flex h-full w-full min-h-0 flex-col overflow-hidden bg-[#120f0c] sm:flex-row"
     >

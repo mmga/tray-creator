@@ -62,14 +62,14 @@ describe("useCanvasZoom", () => {
     expect(result.current.viewBox).toBe("-20 -10 300 200");
   });
 
-  it("滚轮以指针为中心，连续缩放不漂移，只有 Ctrl 或 ⌘ 阻止浏览器缩放", () => {
+  it("滚轮以指针为中心连续缩放，不带动外层滚动，纯横向滚动仍交给浏览器", () => {
     const { result, wheel, unmount } = setup();
     act(() => result.current.setPan({ x: 10, y: -5 }));
     act(() => {
       expect(wheel(-120, { ctrlKey: true }).defaultPrevented).toBe(true);
       expect(wheel(-120, { metaKey: true }).defaultPrevented).toBe(true);
-      expect(wheel(-120).defaultPrevented).toBe(false);
-      wheel(0);
+      expect(wheel(-120).defaultPrevented).toBe(true);
+      expect(wheel(0, { deltaX: 120 }).defaultPrevented).toBe(false);
     });
     const { zoom, pan } = result.current;
     expect(zoom).toBeCloseTo(1.3);

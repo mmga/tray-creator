@@ -56,7 +56,7 @@ export function useCanvasZoom({ svgRef, baseW, baseH, trayWidth, trayDepth }: Us
   };
 
   const handleWheel = useEffectEvent((event: WheelEvent) => {
-    if (event.ctrlKey || event.metaKey) event.preventDefault();
+    if (event.deltaY || event.ctrlKey || event.metaKey) event.preventDefault();
     if (!event.deltaY || !svgRef.current || pinchRef.current) return;
     const offset = offsetFromCenter(svgRef.current, baseW, baseH, event.clientX, event.clientY);
     const change = event.deltaY < 0 ? 0.1 : -0.1;
@@ -66,7 +66,7 @@ export function useCanvasZoom({ svgRef, baseW, baseH, trayWidth, trayDepth }: Us
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    // React 的滚轮监听是被动的，触控板捏合时需在画布局部阻止整页缩放。
+    // React 的滚轮监听是被动的。画布缩放时需阻止外层滚动和浏览器缩放。
     const wheel = (event: WheelEvent) => handleWheel(event);
     // 快速划动结束后，浏览器的惯性手势可能吞掉下一次点按。仅接管画布内的滑动。
     const touchMove = (event: TouchEvent) => {
