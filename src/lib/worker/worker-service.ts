@@ -9,7 +9,7 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { STLExportResult } from "../model-ports";
+import type { GridGeometry, STLExportResult } from "../model-ports";
 
 let _nextId = 0;
 function generateRequestId(): string {
@@ -219,10 +219,11 @@ class TrayWorkerService {
   public async generateGrid(
     params: TrayParams,
     signal?: AbortSignal,
-  ): Promise<{ geometry: Geom3; volume: number; bodyVolume?: number; lidVolume?: number }> {
+  ): Promise<{ geometry: GridGeometry; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_GRID", requestId, params }),
       (data) => {
+        if (data.type === "LAYER_MESH_SUCCESS") return { geometry: data.geometry, volume: data.volumeInfo };
         if (data.type !== "GENERATION_SUCCESS") {
           throw new Error(`Unexpected worker response: ${data.type}`);
         }

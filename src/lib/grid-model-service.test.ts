@@ -96,6 +96,18 @@ describe("grid model service", () => {
     ).resolves.toContain('"columns": 2');
   });
 
+  it("分层托盘完整导出沿用预览时已验证的文件，文件名和参数仍取自本次快照", async () => {
+    const geometry = { positions: new Float32Array(), normals: new Float32Array(), stl: new Blob(["checked"]) };
+    const workerPort = { generateGrid: vi.fn(), exportSTL: vi.fn() };
+    const downloadBlob = vi.fn();
+    const snapshot = captureModeParamSnapshot("grid", { ...DEFAULT_TRAY_PARAMS, rows: 7 });
+    await exportGridModelFiles(snapshot, geometry, workerPort, { downloadBlob });
+    expect(workerPort.exportSTL).not.toHaveBeenCalled();
+    expect(downloadBlob.mock.calls[0][0]).toBe(geometry.stl);
+    expect(downloadBlob.mock.calls.map(([, name]) => name)).toEqual(["tray_2x7_32mm.stl", "tray_2x7_32mm.json"]);
+    expect(JSON.parse(await downloadBlob.mock.calls[1][0].text()).params.rows).toBe(7);
+  });
+
   it("includes both nominal dimensions in rectangular grid filenames", () => {
     const rectangularParams = {
       ...DEFAULT_TRAY_PARAMS,

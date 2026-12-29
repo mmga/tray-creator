@@ -1,4 +1,5 @@
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { TriangleBuffers } from "./triangle-buffers";
 import type {
   BaseConverterParams,
   CustomLayoutParams,
@@ -47,12 +48,19 @@ export interface BoxPartsResult {
   lidVolume: number;
 }
 
+/** 分层网格在 Worker 内一次生成预览和通过闭合检查的 STL。 */
+export interface PreparedLayerMesh extends TriangleBuffers {
+  stl: Blob;
+}
+
+export type GridGeometry = Geom3 | PreparedLayerMesh;
+
 export interface GridWorkerPort extends STLExportWorkerPort {
   generateGrid: (
     params: TrayParams,
     signal?: AbortSignal,
   ) => Promise<{
-    geometry: Geom3;
+    geometry: GridGeometry;
     volume: number;
     bodyVolume?: number;
     lidVolume?: number;

@@ -1,9 +1,8 @@
 import type * as THREE from "three";
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
-import type { DownloadPort, GridWorkerPort } from "@/lib/model-ports";
+import type { DownloadPort, GridGeometry, GridWorkerPort } from "@/lib/model-ports";
 import {
   generateGridBoxSTLFilename,
   generateSTLFilename,
@@ -16,7 +15,7 @@ import {
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 
 export interface GridPreviewResult {
-  geometry: Geom3;
+  geometry: GridGeometry;
   threeGeometry: THREE.BufferGeometry;
   volume: number;
   bodyVolume?: number;
@@ -50,7 +49,7 @@ export function getGridSTLFilename(params: TrayParams): string {
 
 export async function exportGridModelFiles(
   snapshot: ModeParamSnapshot<"grid">,
-  geometry: Geom3,
+  geometry: GridGeometry,
   workerPort: GridWorkerPort,
   downloadPort: DownloadPort,
 ): Promise<string | void> {
@@ -93,7 +92,9 @@ export async function exportGridModelFiles(
   return exportModelArtifactBundle(
     snapshot,
     async () => {
-      const stlResult = await workerPort.exportSTL(geometry, stlFilename);
+      const stlResult = "stl" in geometry
+        ? { blob: geometry.stl, filename: stlFilename }
+        : await workerPort.exportSTL(geometry, stlFilename);
       return {
         files: [stlResult],
         companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),

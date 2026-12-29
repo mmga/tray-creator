@@ -6,8 +6,8 @@ import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import { useToast } from "@/hooks/useToast";
 import { useRequestSequence } from "@/hooks/useRequestSequence";
 
-export interface PreviewLifecycleResult {
-  geometry: Geom3;
+export interface PreviewLifecycleResult<G = Geom3> {
+  geometry: G;
   threeGeometry: THREE.BufferGeometry;
   volume: number;
   /** 盒体预览时的盒体/盖子分项体积（普通托盘不返回）。 */
@@ -15,14 +15,14 @@ export interface PreviewLifecycleResult {
   lidVolume?: number;
 }
 
-interface UsePreviewLifecycleOptions<P, S, E> {
+interface UsePreviewLifecycleOptions<P, S, E, G> {
   getParams: () => P;
   captureSnapshot: (params: P) => S;
   /** 校验通过后、任何异步生成前调用；返回值必须与 Snapshot 配对且不再引用可变状态。 */
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
-  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult | null>;
-  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
+  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult<G> | null>;
+  exportModel: (snapshot: S, geometry: G, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   onInvalidate?: () => void;
 }
@@ -47,7 +47,7 @@ interface UsePreviewLifecycleReturn {
   handleExportSTL: () => Promise<void>;
 }
 
-export function usePreviewLifecycle<P, S, E>({
+export function usePreviewLifecycle<P, S, E, G = Geom3>({
   getParams,
   captureSnapshot,
   captureExportContext,
@@ -56,7 +56,7 @@ export function usePreviewLifecycle<P, S, E>({
   exportModel,
   validateSnapshot,
   onInvalidate,
-}: UsePreviewLifecycleOptions<P, S, E>): UsePreviewLifecycleReturn {
+}: UsePreviewLifecycleOptions<P, S, E, G>): UsePreviewLifecycleReturn {
   const { toast } = useToast();
   const [threeGeometry, setThreeGeometry] =
     useState<THREE.BufferGeometry | null>(null);
@@ -65,12 +65,12 @@ export function usePreviewLifecycle<P, S, E>({
   const [lidVolume, setLidVolume] = useState<number | undefined>(undefined);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPreviewStale, setIsPreviewStale] = useState(false);
-  const geometryRef = useRef<Geom3 | null>(null);
+  const geometryRef = useRef<G | null>(null);
   const threeGeometryRef = useRef<THREE.BufferGeometry | null>(null);
   const geometryFingerprintRef = useRef<string | null>(null);
   const pendingRef = useRef<{
     request: PreviewRequest;
-    geometry: Promise<Geom3 | null>;
+    geometry: Promise<G | null>;
   } | null>(null);
   const { nextSeq, isStale } = useRequestSequence();
 
@@ -127,7 +127,7 @@ export function usePreviewLifecycle<P, S, E>({
   const generateCurrentPreview = useCallback(async (
     snapshot: S,
     request: PreviewRequest,
-  ): Promise<Geom3 | null> => {
+  ): Promise<G | null> => {
     try {
       const result = await generatePreview(snapshot, request.controller.signal);
       if (!result) {

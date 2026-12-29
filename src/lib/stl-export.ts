@@ -1,5 +1,5 @@
 import { geometries, measurements } from "@jscad/modeling";
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { Geom3, Poly3 } from "@jscad/modeling/src/geometries/types";
 import { layerMeshStep, triangulateJscad } from "./jscad-triangulation";
 import stlSerializer from "@jscad/stl-serializer";
 import { serializeBinary } from "@jscad/stl-serializer/CSGToStlb";
@@ -76,14 +76,18 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
   return new Blob([output], { type: blob.type });
 }
 
+export function serializeStlTriangles(triangles: Poly3[]): Blob {
+  const mesh = geometries.geom3.create(triangles);
+  return new Blob(serializeBinary([mesh], {}), { type: "application/sla" });
+}
+
 export async function exportStl(geometry: Geom3, filename: string, verifyClosed = false): Promise<STLExportResult> {
   const epsilon = measurements.measureEpsilon(geometry);
   // 超大模型先限制步长。过细的网格写入单精度时反而可能形成翻面薄片。
   const start = layerMeshStep(geometry) ?? (epsilon > JOIN_TOLERANCE ? 0.001 : epsilon);
   let raw: Blob | undefined;
   for (const step of [start, 1e-5]) {
-    const mesh = geometries.geom3.create(triangulateJscad(geometry, step));
-    const binary = new Blob(serializeBinary([mesh], {}), { type: "application/sla" });
+    const binary = serializeStlTriangles(triangulateJscad(geometry, step));
     if (binary.size <= HEADER_BYTES) continue;
     raw ??= binary;
     const blob = await closeStlMesh(binary);

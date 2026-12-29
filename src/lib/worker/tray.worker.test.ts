@@ -150,6 +150,47 @@ describe("tray worker", () => {
     });
   });
 
+  it("分层网格一次传回可直接显示的缓冲区和与常规导出一致的闭合 STL", async () => {
+    const workerSelf = await loadWorkerModule();
+    const { primitives } = await import("@jscad/modeling");
+    const { exportStl } = await import("../stl-export");
+    const { jscadToThreeGeometry } = await import("../jscad-to-three");
+    const source = Object.assign(primitives.cylinder({ segments: 24 }), { isLayerMesh: true });
+    createTrayModel.mockReturnValue(source);
+    measureVolume.mockReturnValue(12);
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_GRID", requestId: "layer", params: DEFAULT_TRAY_PARAMS },
+    } as MessageEvent);
+
+    const [response, options] = workerSelf.postMessage.mock.lastCall!;
+    expect(response).toMatchObject({ type: "LAYER_MESH_SUCCESS", requestId: "layer", volumeInfo: 12 });
+    const { positions, normals, stl } = response.geometry;
+    expect(options.transfer).toEqual([positions.buffer, normals.buffer]);
+    const expected = jscadToThreeGeometry(source);
+    const preview = jscadToThreeGeometry(response.geometry);
+    for (const name of ["position", "normal"]) {
+      expect(preview.getAttribute(name).array).toBe(name === "position" ? positions : normals);
+      expect(preview.getAttribute(name).array).toEqual(expected.getAttribute(name).array);
+    }
+    const { blob } = await exportStl(source, "layer.stl", true);
+    expect(new Uint8Array(await stl.arrayBuffer())).toEqual(new Uint8Array(await blob.arrayBuffer()));
+  });
+
+  it("开口分层网格继续返回原几何供导出重试，不能缓存未通过检查的 STL", async () => {
+    const workerSelf = await loadWorkerModule();
+    const { primitives } = await import("@jscad/modeling");
+    const geometry = Object.assign(primitives.cuboid(), { isLayerMesh: true });
+    geometry.polygons.pop();
+    createTrayModel.mockReturnValue(geometry);
+    measureVolume.mockReturnValue(1);
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_GRID", requestId: "open", params: DEFAULT_TRAY_PARAMS },
+    } as MessageEvent);
+    expect(workerSelf.postMessage).toHaveBeenCalledWith({
+      type: "GENERATION_SUCCESS", requestId: "open", geometry, volumeInfo: 1,
+    });
+  });
+
   it("returns a combined preview and split volumes for an enabled box", async () => {
     const workerSelf = await loadWorkerModule();
     const geometry = { id: "grid-geom" };

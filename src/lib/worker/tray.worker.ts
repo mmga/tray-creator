@@ -29,12 +29,14 @@ import {
 import type { ContouredFootprintState } from "../contoured-footprint-state";
 import { resolveStackableBoxParams } from "../stackable-box";
 import { createManualSplitScene, orientManualPrintPart, realizeManualSplitParts } from "../manual-split-cad";
-import { exportStl } from "../stl-export";
+import { closeStlMesh, exportStl, serializeStlTriangles } from "../stl-export";
+import { layerMeshStep, triangulateJscad } from "../jscad-triangulation";
+import { triangleBuffers } from "../triangle-buffers";
 import { validateManualSplitSettings, type ManualSplitScene } from "../manual-split-plan";
 import { planManualSplitRoutes, type ManualSplitRoute } from "../manual-split-routes";
 import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometry";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { STLExportResult } from "../model-ports";
+import type { PreparedLayerMesh, STLExportResult } from "../model-ports";
 import {
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
@@ -146,6 +148,7 @@ export type WorkerRequest =
     };
 
 export type WorkerResponse =
+  | { type: "LAYER_MESH_SUCCESS"; requestId: string; geometry: PreparedLayerMesh; volumeInfo: number }
   | { type: "MANUAL_SPLIT_SCENE_SUCCESS"; requestId: string; scene: ManualSplitScene }
   | { type: "MANUAL_SPLIT_ROUTE_SUCCESS"; requestId: string; routes: ManualSplitRoute[] }
   | {
@@ -259,6 +262,21 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         });
       } else {
         const volume = measureVolume(geometry);
+        if (layerMeshStep(geometry)) {
+          const triangles = triangulateJscad(geometry);
+          const stl = serializeStlTriangles(triangles);
+          // 需要补缝或重试的网格仍保留原几何，交给正常导出流程处理。
+          if (await closeStlMesh(stl) === stl) {
+            const { positions, normals } = triangleBuffers(triangles);
+            self.postMessage({
+              type: "LAYER_MESH_SUCCESS",
+              requestId,
+              geometry: { positions, normals, stl },
+              volumeInfo: volume,
+            } satisfies WorkerResponse, { transfer: [positions.buffer, normals.buffer] });
+            return;
+          }
+        }
         self.postMessage({
           type: "GENERATION_SUCCESS",
           requestId,

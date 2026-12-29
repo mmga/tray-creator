@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from "react";
 import type * as THREE from "three";
 import type { TrayParams } from "@/types/tray";
+import type { GridGeometry } from "@/lib/model-ports";
 import { browserDownloadPort } from "@/lib/download-port";
 import {
   exportGridModelFiles,
@@ -101,7 +102,7 @@ export function useTrayModel(): UseTrayModelReturn {
     handleGenerate,
     cancelGeneration,
     handleExportSTL,
-  } = useEditableParams<TrayParams, ModeParamSnapshot<"grid">, undefined>({
+  } = useEditableParams<TrayParams, ModeParamSnapshot<"grid">, undefined, GridGeometry>({
     initialState: () => resetGridParamsState(),
     areEqual: (left, right) => left === right || JSON.stringify(left) === JSON.stringify(right),
     captureSnapshot: (params) => captureModeParamSnapshot("grid", params),

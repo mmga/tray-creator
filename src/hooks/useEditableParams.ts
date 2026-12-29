@@ -4,13 +4,7 @@ import { useState, useCallback, useRef, useEffect } from "react";
 import type * as THREE from "three";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import { useUndoHistory } from "@/hooks/useUndoHistory";
-import { usePreviewLifecycle } from "@/hooks/usePreviewLifecycle";
-
-export interface PreviewLifecycleResult {
-  geometry: Geom3;
-  threeGeometry: THREE.BufferGeometry;
-  volume: number;
-}
+import { usePreviewLifecycle, type PreviewLifecycleResult } from "@/hooks/usePreviewLifecycle";
 
 /** 兼容尚未迁移到显式连续事务的非阶梯编辑模式。 */
 export type HistoryMode = "save" | "live" | "skip";
@@ -26,14 +20,14 @@ export type EditTransactionOutcome =
   | { status: "unchanged" }
   | { status: "rejected"; code: "edit-already-active" | "edit-not-active" };
 
-interface UseEditableParamsOptions<P, S, E> {
+interface UseEditableParamsOptions<P, S, E, G> {
   initialState: P | (() => P);
   captureSnapshot: (params: P) => S;
   /** 捕获文件名、尺寸等导出派生值，禁止在 exportModel 中重新读取当前编辑状态。 */
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
-  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult | null>;
-  exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
+  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult<G> | null>;
+  exportModel: (snapshot: S, geometry: G, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   /**
    * 可选守卫：返回 false 时 generatePreview/exportModel 不执行
@@ -99,7 +93,7 @@ export interface UseEditableParamsReturn<P> {
  * 调用方用 applyChange((prev) => removeSlot(prev, id), { history: "save" })
  * 一行表达，无需手写 pushState→setParams→invalidate 三步咒语。
  */
-export function useEditableParams<P, S, E>({
+export function useEditableParams<P, S, E, G = Geom3>({
   initialState,
   captureSnapshot,
   captureExportContext,
@@ -111,7 +105,7 @@ export function useEditableParams<P, S, E>({
   normalize,
   onInvalidate,
   areEqual = Object.is,
-}: UseEditableParamsOptions<P, S, E>): UseEditableParamsReturn<P> {
+}: UseEditableParamsOptions<P, S, E, G>): UseEditableParamsReturn<P> {
   const [params, internalSetParams] = useState<P>(initialState);
   const [workingParams, internalSetWorkingParams] = useState<P | null>(null);
   const [transactionRevision, setTransactionRevision] = useState(0);
@@ -141,14 +135,14 @@ export function useEditableParams<P, S, E>({
 
   // 用 guard 包裹回调，统一吸收"worker 不可用则降级"的重复守卫
   const guardedGeneratePreview = useCallback(
-    async (snapshot: S, signal: AbortSignal): Promise<PreviewLifecycleResult | null> => {
+    async (snapshot: S, signal: AbortSignal): Promise<PreviewLifecycleResult<G> | null> => {
       if (guard && !guard()) return null;
       return generatePreview(snapshot, signal);
     },
     [generatePreview, guard],
   );
   const guardedExportModel = useCallback(
-    async (snapshot: S, geometry: Geom3, context: E) => {
+    async (snapshot: S, geometry: G, context: E) => {
       if (guard && !guard()) return;
       return exportModel(snapshot, geometry, context);
     },
@@ -166,7 +160,7 @@ export function useEditableParams<P, S, E>({
     handleGenerate,
     cancelGeneration,
     handleExportSTL,
-  } = usePreviewLifecycle<P, S, E>({
+  } = usePreviewLifecycle<P, S, E, G>({
     getParams: () => paramsRef.current,
     captureSnapshot,
     captureExportContext,
