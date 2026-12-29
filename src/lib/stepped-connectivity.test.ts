@@ -36,14 +36,14 @@ describe("stepped connectivity", () => {
     ];
 
     expect(
-      analyzeBridgeWarning(circles, 0, 0, {
+      analyzeBridgeWarning(circles, 0, 3, {
         groupId: "group-1",
         groupName: "组 1",
       }),
     ).toBeNull();
 
     expect(
-      analyzeBridgeWarning(circles, 6, 0, {
+      analyzeBridgeWarning(circles, 6, 1, {
         groupId: "group-1",
         groupName: "组 1",
       }),
@@ -59,7 +59,7 @@ describe("stepped connectivity", () => {
       analyzeBridgeWarning(
         [{ id: "a", cx: 0, cy: 0, rOuter: 10 }],
         6,
-        0,
+        1,
         {
           groupId: "group-1",
           groupName: "组 1",

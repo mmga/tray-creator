@@ -2487,10 +2487,10 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
     );
 
     expect(
-      within(screen.getByTestId("panel-scroll-region")).getByText("组 1 当前参数可能会将 3 个槽群连接为 1 个整体。"),
+      within(screen.getByTestId("panel-scroll-region")).getByText("组 1 所在高度的 3 个槽群连成了 1 块底板。"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("可以尝试增大“槽群断连距离”、减小“平滑半径”，或调整槽位位置。"),
+      screen.getByText(/设置为较小的正值。0 表示跟随平滑半径/),
     ).toBeInTheDocument();
     expect(screen.getByTestId("active-parameter-issue")).toHaveAttribute("data-section", "base-holes");
     expect(screen.getByTestId("active-parameter-issue")).toHaveTextContent("底板孔位不适配：磁吸孔侧壁不足");

@@ -2,95 +2,39 @@ import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import {
   analyzeBridgeWarning,
   getConnectivityRadius,
+  getEffectiveBridgeGap,
   type BridgeWarning,
-  type ConnectivityCircle,
 } from "@/lib/stepped-connectivity";
+import type { ContouredFootprintState } from "@/lib/contoured-footprint-state";
+import type { ConstructedSteppedContouredFootprints } from "@/lib/stepped-contoured-footprint";
 import { getEffectiveGroupStructureParams } from "@/lib/stepped-group-params";
-import type { SteppedLayoutParams, SteppedSlot } from "@/types/custom-tray";
+import type { SteppedLayoutParams } from "@/types/custom-tray";
 
 export function buildSteppedBridgeWarning(
   params: SteppedLayoutParams,
+  state: ContouredFootprintState<ConstructedSteppedContouredFootprints>,
 ): BridgeWarning | null {
-  const slotsByGroupId = new Map<string, SteppedSlot[]>();
+  if (state.status !== "ready") return null;
+  const circles = new Map(params.slots.map(slot => {
+    const { width, height, outerOffset } = getFreeSlotProfileGeometry(slot);
+    return [slot.id, {
+      id: slot.id, cx: slot.x, cy: slot.y,
+      rOuter: getConnectivityRadius(width, height, params.spacing, outerOffset * 2, outerOffset * 2),
+    }];
+  }));
 
-  params.slots.forEach((slot) => {
-    const groupedSlots = slotsByGroupId.get(slot.groupId);
-    if (groupedSlots) {
-      groupedSlots.push(slot);
-    } else {
-      slotsByGroupId.set(slot.groupId, [slot]);
-    }
-  });
-
-  const higherSlotsByGroupId = new Map<string, SteppedSlot[]>();
-  const groupsByHeightDesc = [...params.groups].sort(
-    (a, b) => b.bottomHeight - a.bottomHeight,
-  );
-  let higherSlots: SteppedSlot[] = [];
-
-  for (let index = 0; index < groupsByHeightDesc.length; ) {
-    const currentHeight = groupsByHeightDesc[index].bottomHeight;
-    const sameHeightGroups: typeof groupsByHeightDesc = [];
-
-    while (
-      index < groupsByHeightDesc.length &&
-      groupsByHeightDesc[index].bottomHeight === currentHeight
-    ) {
-      sameHeightGroups.push(groupsByHeightDesc[index]);
-      index += 1;
-    }
-
-    sameHeightGroups.forEach((group) => {
-      higherSlotsByGroupId.set(group.id, higherSlots);
-    });
-
-    const sameHeightSlots = sameHeightGroups.flatMap(
-      (group) => slotsByGroupId.get(group.id) ?? [],
-    );
-    higherSlots = [...higherSlots, ...sameHeightSlots];
-  }
-
-  const groupsByHeightAsc = [...params.groups].sort(
-    (a, b) => a.bottomHeight - b.bottomHeight,
-  );
-
-  for (const group of groupsByHeightAsc) {
-    const ownSlots = slotsByGroupId.get(group.id) ?? [];
-    if (ownSlots.length === 0) {
-      continue;
-    }
-
-    const effectiveParams = getEffectiveGroupStructureParams(group, params);
-    const circles: ConnectivityCircle[] = [
-      ...ownSlots,
-      ...(higherSlotsByGroupId.get(group.id) ?? []),
-    ].map((slot) => {
-      const profile = getFreeSlotProfileGeometry(slot);
-      return {
-        id: slot.id,
-        cx: slot.x,
-        cy: slot.y,
-        rOuter: getConnectivityRadius(
-          profile.width,
-          profile.height,
-          params.spacing,
-          profile.outerOffset * 2,
-          profile.outerOffset * 2,
-        ),
-      };
-    });
-
+  // 实际高度带已包含更高层的槽位，也已按平滑结果分件。
+  const levels = [...state.value.groups].sort((a, b) => a.columnHeight - b.columnHeight);
+  for (const { groupId, footprint } of levels) {
+    const group = params.groups.find(g => g.id === groupId)!;
+    const { smoothingRadius, disconnectDistance } = getEffectiveGroupStructureParams(group, params);
     const warning = analyzeBridgeWarning(
-      circles,
-      effectiveParams.smoothingRadius,
-      effectiveParams.disconnectDistance,
-      { groupId: group.id, groupName: group.name },
+      footprint.bodies.flatMap(body => body.slotIds.map(id => circles.get(id)!)),
+      getEffectiveBridgeGap(smoothingRadius, disconnectDistance),
+      footprint.bodyCount,
+      { groupId, groupName: group.name },
     );
-
-    if (warning) {
-      return warning;
-    }
+    if (warning) return warning;
   }
-
   return null;
 }

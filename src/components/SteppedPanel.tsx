@@ -529,15 +529,18 @@ function SteppedPanelBody({
             collapsible: true,
         },
     ];
+    const bridgeMessage = bridgeWarning
+        ? `${bridgeWarning.groupName} 所在高度的 ${bridgeWarning.separatedClusterCount} 个槽群连成了 ${bridgeWarning.mergedClusterCount} 块底板。`
+        : null;
     const issue: ParameterIssueLink | null = baseHoleFitViolations[0]
         ? {
             message: `底板孔位不适配：${baseHoleFitViolations[0].message}`,
             severity: "error",
             sectionId: "base-holes",
         }
-        : bridgeWarning
+        : bridgeMessage
             ? {
-                message: `${bridgeWarning.groupName} 当前参数可能会将 ${bridgeWarning.separatedClusterCount} 个槽群连接为 ${bridgeWarning.mergedClusterCount} 个整体。`,
+                message: bridgeMessage,
                 severity: "warning",
                 sectionId: "structure",
             }
@@ -1000,16 +1003,14 @@ function SteppedPanelBody({
                                     {...continuousParam("disconnectDistance")}
                                     unit={STEPPED_LIMITS.disconnectDistance.unit}
                                 />
-                                {bridgeWarning ? (
+                                {bridgeMessage ? (
                                     <div className="rounded border border-[#7c5a1c] bg-[#2a2115]/70 px-3 py-2 text-[11px] text-[#f0d8b8]">
                                         <div className="flex items-start gap-2">
                                             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[#eab308]" />
                                             <div className="space-y-1">
-                                                <div>
-                                                    {bridgeWarning.groupName} 当前参数可能会将 {bridgeWarning.separatedClusterCount} 个槽群连接为 {bridgeWarning.mergedClusterCount} 个整体。
-                                                </div>
+                                                <div>{bridgeMessage}</div>
                                                 <div className="text-[#d9c3a3]/80">
-                                                    可以尝试增大“槽群断连距离”、减小“平滑半径”，或调整槽位位置。
+                                                    若要分开，可拉开槽位、减小边距，或将“槽群断连距离”设置为较小的正值。0 表示跟随平滑半径。
                                                 </div>
                                             </div>
                                         </div>

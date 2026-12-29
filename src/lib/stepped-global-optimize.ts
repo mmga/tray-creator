@@ -242,7 +242,7 @@ function finalizeProposal(
         depth: params.trayDepth,
       }
     : contentDims;
-  const hasBridgeWarning = buildSteppedBridgeWarning(nextParams) !== null;
+  const hasBridgeWarning = buildSteppedBridgeWarning(nextParams, state) !== null;
   const metrics: SteppedOptimizationMetrics = {
     width: dims.width,
     depth: dims.depth,

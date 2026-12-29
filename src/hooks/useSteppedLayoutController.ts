@@ -526,9 +526,10 @@ export function useSteppedLayoutController({
     edit({ type: "baseplate.trim", effectiveDimensions });
   }, [edit, effectiveDimensions]);
 
-  const bridgeWarning = useMemo<BridgeWarning | null>(() => {
-    return buildSteppedBridgeWarning(params);
-  }, [params]);
+  const bridgeWarning = useMemo<BridgeWarning | null>(() =>
+    buildSteppedBridgeWarning(params, workingParams ? workingContouredFootprintState : contouredFootprintState),
+    [params, workingParams, workingContouredFootprintState, contouredFootprintState],
+  );
 
   const generateOptimizationProposalsForCurrentParams = useCallback(async () => {
     const requestId = nextSeq();

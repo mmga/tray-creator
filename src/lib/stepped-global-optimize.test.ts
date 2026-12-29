@@ -236,7 +236,7 @@ describe("stepped global optimize", () => {
     expect(proposal.params.trayWidth).toBe(dims.width);
     expect(proposal.params.trayDepth).toBe(dims.depth);
     expect(proposal.metrics.hasBridgeWarning).toBe(
-      buildSteppedBridgeWarning(proposal.params) !== null,
+      buildSteppedBridgeWarning(proposal.params, steppedContouredStateForTest(proposal.params)) !== null,
     );
   });
 

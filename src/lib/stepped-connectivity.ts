@@ -80,34 +80,19 @@ export function clusterConnectivityCircles(
 
 export function analyzeBridgeWarning(
   circles: ConnectivityCircle[],
-  smoothingRadius: number,
-  disconnectDistance: number,
+  effectiveBridgeGap: number,
+  mergedClusterCount: number,
   groupMeta: { groupId: string; groupName: string },
 ): BridgeWarning | null {
-  if (circles.length < 2) return null;
-
-  const separatedClusters = clusterConnectivityCircles(circles, 0);
-  const effectiveBridgeGap = getEffectiveBridgeGap(
-    smoothingRadius,
-    disconnectDistance,
-  );
-
-  if (effectiveBridgeGap <= 0) return null;
-
-  const mergedClusters = clusterConnectivityCircles(
-    circles,
-    effectiveBridgeGap,
-  );
-
-  if (mergedClusters.length >= separatedClusters.length) {
-    return null;
-  }
+  if (circles.length < 2 || effectiveBridgeGap <= 0) return null;
+  const separatedClusterCount = clusterConnectivityCircles(circles, 0).length;
+  if (mergedClusterCount >= separatedClusterCount) return null;
 
   return {
     groupId: groupMeta.groupId,
     groupName: groupMeta.groupName,
-    separatedClusterCount: separatedClusters.length,
-    mergedClusterCount: mergedClusters.length,
+    separatedClusterCount,
+    mergedClusterCount,
     effectiveBridgeGap,
   };
 }
