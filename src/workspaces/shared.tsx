@@ -26,6 +26,14 @@ const gridTrayLabels = {
   "base-plate-only": "仅底板",
 };
 
+function formatDraftDimensions(item: AnyDraftListItem) {
+  const mm = (value: number) => Number(value.toFixed(3));
+  const depth = item.mode === "storage-stepped" && item.summary.trayDepths?.length
+    ? item.summary.trayDepths.map(mm).join("/") : mm(item.trayDepth);
+  const height = "trayHeight" in item && item.trayHeight !== undefined ? `×${mm(item.trayHeight)}` : "";
+  return `${mm(item.trayWidth)}×${depth}${height}mm`;
+}
+
 function renderDraftSummary(item: AnyDraftListItem): ReactNode {
   switch (item.mode) {
     case "grid":
@@ -36,10 +44,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
             : gridTrayLabels[item.structureMode]}</span>
           <span>{formatGridLayout(item)}</span>
           <span>{item.baseSizeLabel}</span>
-          <span>
-            {item.trayWidth.toFixed(0)}×{item.trayDepth.toFixed(0)}
-            {item.trayHeight !== undefined ? `×${item.trayHeight.toFixed(0)}` : ""}mm
-          </span>
+          <span>{formatDraftDimensions(item)}</span>
         </>
       );
     case "custom":
@@ -49,10 +54,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
           <span>{item.slotCount} 槽</span>
           <span>
             {item.summary.footprintStyle === "polygonal" && item.slotCount > 0
-              && (item.trayWidth <= 0 || item.trayDepth <= 0) ? "尺寸待修复" : <>
-              {item.trayWidth.toFixed(0)}×{item.trayDepth.toFixed(0)}
-              {item.trayHeight !== undefined ? `×${item.trayHeight.toFixed(0)}` : ""}mm
-            </>}
+              && (item.trayWidth <= 0 || item.trayDepth <= 0) ? "尺寸待修复" : formatDraftDimensions(item)}
           </span>
         </>
       );
@@ -60,7 +62,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
       return (
         <>
           <span>{item.sourceLabel} → {item.targetLabel}</span>
-          <span>{item.trayWidth.toFixed(0)}×{item.trayDepth.toFixed(0)}mm</span>
+          <span>{formatDraftDimensions(item)}</span>
         </>
       );
     case "stepped":
@@ -68,7 +70,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
         <>
           <span>{item.groupCount} 组</span>
           <span>{item.slotCount} 槽</span>
-          <span>{item.trayWidth.toFixed(0)}×{item.trayDepth.toFixed(0)}mm</span>
+          <span>{formatDraftDimensions(item)}</span>
         </>
       );
     case "storage-stepped":
@@ -77,7 +79,7 @@ function renderDraftSummary(item: AnyDraftListItem): ReactNode {
           <span>{item.heightSpecId === "storage" ? "收纳高度" : "标准高度"}</span>
           <span>{item.slotCounts.join("/")} 槽</span>
           <span>接口 v{item.interfaceVersion}</span>
-          <span>{item.trayWidth.toFixed(1)}×{item.summary.trayDepths?.map((depth) => depth.toFixed(1)).join("/") ?? item.trayDepth.toFixed(1)}mm</span>
+          <span>{formatDraftDimensions(item)}</span>
         </>
       );
     default:

@@ -57,6 +57,7 @@ describe("useWorkspaceDraftSupport", () => {
     const summary = {
       mode: "grid", kind, rows: 4, columns: 5, structureMode,
       baseSizeLabel: "25mm", trayWidth: 145, trayDepth: 116.6,
+      ...(kind === "box" && { trayHeight: 23.5 }),
     } as const;
     getDraftListMock.mockReturnValue([{
       ...summary, summary, id: "grid", title: "网格", createdAt: "2026-10-11", updatedAt: "2026-10-11",
@@ -68,6 +69,7 @@ describe("useWorkspaceDraftSupport", () => {
     render(result.current.overlays);
     expect(await screen.findByText("4 行 × 5 列")).toBeInTheDocument();
     expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText(kind === "box" ? "145×116.6×23.5mm" : "145×116.6mm")).toBeInTheDocument();
   });
 
   it.each([1, 0])("直边草稿槽位数 %s 时区分失败与合法空布局", async slotCount => {
