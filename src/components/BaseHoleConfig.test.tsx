@@ -26,6 +26,7 @@ describe("BaseHoleConfig", () => {
     expect(screen.getByRole("button", { name: "磁吸孔" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "磁铁桩孔" })).toBeInTheDocument();
     expect(screen.getByText("当前设置无法生成或导出模型")).toBeInTheDocument();
+    expect(screen.queryByText(/腔内无支撑/)).not.toBeInTheDocument();
     expect(screen.getByText("slot-1")).toBeInTheDocument();
     expect(screen.getByText(/磁铁桩孔直径超过槽位最短成品尺寸/)).toBeInTheDocument();
 
@@ -50,6 +51,7 @@ describe("BaseHoleConfig", () => {
     );
 
     expect(screen.getByText("当前选中槽位")).toBeInTheDocument();
+    expect(screen.getByText(/腔内无支撑/)).toBeInTheDocument();
     expect(screen.getByText("槽位 2")).toBeInTheDocument();
     expect(screen.getAllByText(/40/).length).toBeGreaterThan(0);
   });

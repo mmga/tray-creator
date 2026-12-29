@@ -19,7 +19,7 @@ import type {
 } from "@/types/tray";
 import { AlertTriangle, Circle } from "lucide-react";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import { getBaseHoleSectionSummary } from "@/lib/base-hole-config";
+import { getBaseHoleSectionSummary, MAGNETIC_CAVITY_SLICE_HINT } from "@/lib/base-hole-config";
 import { ParamSlider } from "@/components/ui/ParamSlider";
 import type { ReactNode } from "react";
 
@@ -145,6 +145,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
             <div className="space-y-3">
               <div className="dashed-hint rounded-sm px-3 py-2 text-[11px] text-muted-foreground/70">
                 按底盘形状和名义尺寸自动匹配磁片规格，同一托盘可混用规格。
+                {!dormantReason && <p className="mt-1 text-[#e3c774]">{MAGNETIC_CAVITY_SLICE_HINT}</p>}
               </div>
               {magneticBaseHoleTool}
               <div className="space-y-1.5">

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from "@/hooks/useToast";
 import { browserDownloadPort } from "@/lib/download-port";
 import { magnetHoleCsv, type MagnetHoleSummary } from "@/lib/magnet-hole-summary";
+import { MAGNETIC_CAVITY_SLICE_HINT } from "@/lib/base-hole-config";
 
 interface MagnetHoleSummaryDialogProps {
   summary: MagnetHoleSummary;
@@ -20,7 +21,7 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
   const subject = slotCount === null ? "1 个底盘"
     : slotCount === 0 && total > 0 ? "1 块底板，无托盘槽位" : `${slotCount} 个托盘槽位`;
   const holeType = rows.every(row => row.label === "磁铁桩孔") ? "磁铁桩孔"
-    : rows.every(row => row.label.startsWith("磁片 ")) ? "磁吸孔" : "磁孔";
+    : rows.every(row => row.cavities) ? "磁吸孔" : "磁孔";
   const distribution = holesPerSlot === undefined ? "" : `（每槽 ${holesPerSlot} 个）`;
 
   function download() {
@@ -60,7 +61,7 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
                   <th scope="col" className="pb-2">数量</th>
                 </tr>
               </thead>
-              {rows.map(({ label, diameter, depth, count, perStep }) => (
+              {rows.map(({ label, diameter, depth, count, perStep, cavities }) => (
                 <tbody key={`${label}-${diameter}-${depth}`} className="border-t border-[#3d372e] font-mono">
                   <tr>
                     <th scope="row" className="py-2.5 text-left font-normal">{label}</th>
@@ -68,7 +69,14 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
                     <td className="break-all">{depth}</td>
                     <td className="font-semibold text-primary">{count}</td>
                   </tr>
-                  {perStep.length > 0 && (
+                  {cavities?.map(({ step, bottom, top, count }) => (
+                    <tr key={`${step}-${bottom}-${top}`}>
+                      <td colSpan={4} className="pb-2 text-left text-[11px] text-muted-foreground">
+                        {step !== undefined && `第 ${step + 1} 阶 · `}腔底 {bottom} mm · 腔顶 {top} mm · {count} 个
+                      </td>
+                    </tr>
+                  ))}
+                  {!cavities && perStep.length > 0 && (
                     <tr>
                       <td colSpan={4} className="pb-2 text-left text-[11px] text-muted-foreground">
                         <div className="grid grid-cols-2 gap-1 sm:flex sm:justify-between">
@@ -80,6 +88,11 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
                 </tbody>
               ))}
             </table>
+            {rows.some(row => row.cavities) && (
+              <p className="text-xs leading-relaxed text-[#e3c774]">
+                {MAGNETIC_CAVITY_SLICE_HINT} 高度从整件底面算起，收纳托盘按单件计算。分件或翻面后请重新核对。
+              </p>
+            )}
             <p className="text-xs leading-relaxed text-muted-foreground">
               孔径和孔深均为设计尺寸（mm）。请按磁片标称规格或试装结果选购磁铁。
             </p>

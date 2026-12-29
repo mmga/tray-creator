@@ -117,6 +117,8 @@ describe("PanelActionSection", () => {
     }
     const dialog = await show();
     expect(dialog).toHaveTextContent("10 个托盘槽位，共 10 个磁吸孔（每槽 1 个）");
+    expect(dialog).toHaveTextContent("腔底 1.2 mm · 腔顶 2.4 mm");
+    expect(dialog).toHaveTextContent("腔内无支撑");
     rerender(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", slotCount: 2, plan: { ...plan, instructions: [] } }} />);
     expect(dialog).toHaveTextContent("10 个托盘槽位");
     fireEvent.click(screen.getByRole("button", { name: "下载 CSV" }));
@@ -124,6 +126,7 @@ describe("PanelActionSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "关闭清单" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "更多操作" })).toHaveFocus());
     expect(await show()).toHaveTextContent("当前方案没有启用的磁孔");
+    expect(screen.queryByText(/腔内无支撑/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "下载 CSV" })).not.toBeInTheDocument();
     expect(adapter.perform).not.toHaveBeenCalled();
   });

@@ -79,7 +79,8 @@ it("带盖网格只统计一次磁片，区分标称规格与开孔尺寸", () =
     stackableBox: { ...STACKABLE_BOX_DEFAULTS, enabled: true },
   });
   expect(summarizeMagnetHoles({ mode: "grid", plan: baseHoles, slotCount: 4 }).rows).toEqual([
-    { label: "磁片 25 mm", diameter: 25.2, depth: 1.2, count: 4, perStep: [] },
+    { label: "磁片 25 mm", diameter: 25.2, depth: 1.2, count: 4, perStep: [],
+      cavities: [{ bottom: 1.2, top: 2.4, count: 4 }] },
   ]);
   expect(() => summarizeMagnetHoles({ mode: "grid", slotCount: 4, plan: { ...baseHoles, blocked: true } }))
     .toThrow("底板孔位不适配");
@@ -124,12 +125,19 @@ it.each(["240", "300-60-60-80-100"])("收纳按真实阶号汇总同规格，导
     params.trays[index].slots = [createFreeSlotInstance({ id: "a", x: 40, y: 25, width: 25 })];
     params.trays[index].baseHoleStructure = "magnetic-base-hole";
   }
+  params.trays[last].holeDepth = 2;
   params.trays.reverse();
   const { rows, slotCount, holesPerSlot } = summarizeMagnetHoles({ mode: "storage-stepped", params });
   expect(slotCount).toBe(2);
   expect(holesPerSlot).toBe(1);
   const perStep = last === 2 ? [1, 0, 1] : [1, 0, 0, 1];
-  expect(rows).toEqual([{ label: "磁片 20 mm", diameter: 20.2, depth: 1, count: 2, perStep }]);
+  expect(rows).toEqual([{
+    label: "磁片 20 mm", diameter: 20.2, depth: 1, count: 2, perStep,
+    cavities: [
+      { step: 0, bottom: 1.4, top: 2.4, count: 1 },
+      { step: last, bottom: 2.4, top: 3.4, count: 1 },
+    ],
+  }]);
   expect(magnetHoleCsv(rows)).toMatch(/^\uFEFF孔型或标称磁片/);
   expect(magnetHoleCsv(rows)).toContain(`第${last + 1}阶\r\n磁片 20 mm,20.2,1,2,${perStep.join(",")}`);
   params.trays[0].holeDepth = 5.5;

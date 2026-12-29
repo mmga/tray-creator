@@ -42,6 +42,7 @@ export interface MagnetHoleRow {
   depth: number;
   count: number;
   perStep: number[];
+  cavities?: { step?: number; bottom: number; top: number; count: number }[];
 }
 
 export interface MagnetHoleSummary {
@@ -59,7 +60,7 @@ export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleSummar
   const groups = new Map<string, MagnetHoleRow>();
   const steps = source.mode === "storage-stepped" ? source.params.interface.stepCount : 0;
 
-  function add(label: string, diameter: number, depth: number, slotId?: string, step?: number) {
+  function add(label: string, diameter: number, depth: number, slotId?: string, step?: number): MagnetHoleRow {
     // 镂空孔深由两个高度相减得到，消除相同规格的浮点尾差。
     diameter = Number(diameter.toFixed(6));
     depth = Number(depth.toFixed(6));
@@ -75,13 +76,23 @@ export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleSummar
       const id = step === undefined ? slotId : `${step}:${slotId}`;
       bySlot.set(id, (bySlot.get(id) ?? 0) + 1);
     }
+    return row;
   }
 
   function addPlan(plan: BaseHoleConstructionPlan, step?: number) {
     if (plan.blocked) throw new Error(plan.violations[0]?.message ?? "底板孔位不适配");
     for (const hole of plan.instructions) {
       const label = hole.kind === "magnetic-base-hole" ? `磁片 ${hole.preset} mm` : "磁铁桩孔";
-      add(label, hole.diameter, hole.depth, hole.slotId, step);
+      const row = add(label, hole.diameter, hole.depth, hole.slotId, step);
+      if (hole.kind === "magnetic-base-hole") {
+        const bottom = Number(hole.bottom.toFixed(6));
+        const top = Number(hole.top.toFixed(6));
+        if (!Number.isFinite(top) || !(bottom > 0 && top > bottom)) throw new Error("磁吸腔高度无效");
+        const cavities = row.cavities ??= [];
+        const same = cavities.find(item => item.step === step && item.bottom === bottom && item.top === top);
+        if (same) same.count++;
+        else cavities.push({ step, bottom, top, count: 1 });
+      }
     }
   }
 
@@ -111,6 +122,9 @@ export function summarizeMagnetHoles(source: MagnetHoleSource): MagnetHoleSummar
   const holesPerSlot = bySlot.size === slotCount && new Set(bySlot.values()).size === 1
     ? bySlot.values().next().value : undefined;
   const rows = [...groups.values()].sort((a, b) => a.diameter - b.diameter || a.depth - b.depth);
+  for (const row of rows) {
+    row.cavities?.sort((a, b) => (a.step ?? 0) - (b.step ?? 0) || a.top - b.top);
+  }
   return { rows, slotCount, holesPerSlot };
 }
 

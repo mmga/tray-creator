@@ -71,6 +71,13 @@ function renderPanel(model: UseStorageSteppedReturn) {
 }
 
 describe("StorageSteppedPanel", () => {
+  it("当前托盘选择封闭磁吸孔时提示复核支撑与封顶层", () => {
+    const params = createDefaultStorageSteppedParams();
+    params.trays[0].baseHoleStructure = "magnetic-base-hole";
+    renderPanel(createModel(params));
+    expect(screen.getByText(/腔内无支撑/)).toBeInTheDocument();
+  });
+
   it("参数目录列出主体、当前托盘、槽位规则、接口与校验", async () => {
     renderPanel(createModel());
     fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });

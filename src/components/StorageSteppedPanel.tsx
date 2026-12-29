@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ParamSlider } from "@/components/ui/ParamSlider";
+import { MAGNETIC_CAVITY_SLICE_HINT } from "@/lib/base-hole-config";
 import {
   Dialog,
   DialogContent,
@@ -686,6 +687,9 @@ export function StorageSteppedPanel({
               </SelectContent>
             </Select>
           </div>
+          {baseHoleStructure === "magnetic-base-hole" && (
+            <p className="text-[11px] leading-relaxed text-[#e3c774]">{MAGNETIC_CAVITY_SLICE_HINT}</p>
+          )}
           {magnetPostHoleTool ?? null}
           {baseHoleStructure === "magnet-post-hole" && magnetPostHoleTool === undefined ? (
             <>
