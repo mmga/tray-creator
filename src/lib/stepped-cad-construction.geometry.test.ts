@@ -570,7 +570,7 @@ describe("CAD Stepped Construction geometry", () => {
       enableSplitRecess: true, enableSplitLocators: locators, splitGrooveType: "profile",
     };
     expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
-    if (blocked) expect(() => createSteppedCadSplitParts(params)).toThrow(/磁铁孔补强.*装配干涉/);
+    if (blocked) expect(() => createSteppedCadSplitParts(params)).toThrow(/槽位 2.*磁铁桩孔补强.*装配干涉.*孔深/);
     else expect(createSteppedCadSplitParts(params)).toHaveLength(2);
   });
 
@@ -590,7 +590,7 @@ describe("CAD Stepped Construction geometry", () => {
     params.groups[1].bottomHeight = 13.5;
     expect(createSteppedCadSplitParts(params)).toHaveLength(2);
     params.groups[1].bottomHeight -= 0.00001;
-    expect(() => createSteppedCadSplitParts(params)).toThrow(/磁铁孔补强.*装配干涉/);
+    expect(() => createSteppedCadSplitParts(params)).toThrow(/槽位 2.*磁铁桩孔补强.*装配干涉/);
     // 相同高度差落在收尖销孔上，截面小，交叠体积仍低于 0.001 mm³。
     params.groups[1].bottomHeight += 1.8;
     expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: true })).toHaveLength(2);

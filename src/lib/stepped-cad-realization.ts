@@ -1,7 +1,7 @@
 import { measurements, primitives, transforms } from "@jscad/modeling";
 import { areaPaths, FillRule, intersect, type Paths64 } from "clipper2-ts";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
-import type { SteppedSplitPartResult } from "@/lib/model-ports";
+import { SteppedSplitSlotError, type SteppedSplitPartResult } from "@/lib/model-ports";
 import { BASE_HOLE_CONFIG, RENDER_CONFIG } from "@/lib/config";
 import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
 import { positionSlotProfile, steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
@@ -197,7 +197,7 @@ function buildLocatorLayers(
     for (const point of upper.locatorPoints) {
       const owners = supports.filter(({ edges }) => circleFitsMaterialEdges(edges, point.cx, point.cy, point.radius));
       if (owners.length !== 1) {
-        throw new Error(`高度 ${height} mm 的定位柱无法由一个下件完整承托，请调整排布、关闭定位柱或归并分组`);
+        throw new SteppedSplitSlotError(point.slot.id, `高度 ${height} mm 的定位柱无法由一个下件完整承托，请调整排布、关闭定位柱或归并分组`);
       }
       layers.get(owners[0].unitKey)!.assemblyAdditions.push(...locatorLayers(point, base, length));
       layers.get(upper.unitKey)!.assemblyCuts.push(...locatorLayers(point, base, length, LOCATOR_CLEARANCE));
@@ -222,7 +222,7 @@ function requireSplitMagneticSupport(
     if (!shapes.length) return [];
     return [{ fromHeight, toHeight, footprint: unionGeom2Parts(shapes) }];
   }));
-  for (const { cx, cy, baseThickness, baseHoleSize } of holes) {
+  for (const { slotId, cx, cy, baseThickness, baseHoleSize } of holes) {
     const preset = BASE_HOLE_CONFIG.presets[baseHoleSize];
     const radius = preset.diameter / 2;
     const top = baseThickness - BASE_HOLE_CONFIG.topWall;
@@ -233,7 +233,7 @@ function requireSplitMagneticSupport(
         Math.hypot(band.point.cx - cx, band.point.cy - cy) < r + band.point.radius - 1e-6);
     if (!supported(radius, bottom - preset.minBottomWall, baseThickness) ||
         !supported(radius + MAGNETIC_BASE_HOLE_MIN_SIDE_WALL, bottom, top)) {
-      throw new Error(`分件「${label}」的磁吸孔无法保留完整底壁和侧壁，请增大组间高度差、调整装配结构或合并分件`);
+      throw new SteppedSplitSlotError(slotId, `分件「${label}」的磁吸孔无法保留完整底壁和侧壁，请增大组间高度差、调整装配结构或合并分件`);
     }
   }
 }
@@ -269,7 +269,7 @@ function buildSplitPartRealizationPlans({
       toHeight >= point.slot.topHeight - point.slot.depth - 1e-6);
     if (conflict) {
       const index = params.slots.findIndex(slot => slot.id === conflict.point.slot.id);
-      throw new Error(`槽位 ${index + 1} 的定位柱或定位孔触及槽底，请增大组间高度差、关闭定位柱或合并分件`);
+      throw new SteppedSplitSlotError(conflict.point.slot.id, `槽位 ${index + 1} 的定位柱或定位孔触及槽底，请增大组间高度差、关闭定位柱或合并分件`);
     }
 
     const label = buildSplitPartLabel(splitUnit.groups, params);
@@ -324,7 +324,10 @@ function buildSplitPartRealizationPlans({
 }
 
 // 直接累加各高度带的相交面积 × 交叠高度。三维布尔求交可能把很薄的干涉当成共面。
-function reinforcementCheck(floors: CadSplitPartRealizationPlan["manufacturingAdditions"]) {
+function reinforcementCheck(
+  floors: CadSplitPartRealizationPlan["manufacturingAdditions"],
+  slots: SteppedLayoutParams["slots"],
+) {
   if (!floors.length) return;
   const checks = floors.map(floor => ({ ...floor, paths: footprintPaths(floor.footprint), volume: 0 }));
   return (bottom: number, top: number, material: Paths64) => {
@@ -334,7 +337,9 @@ function reinforcementCheck(floors: CadSplitPartRealizationPlan["manufacturingAd
       const area = areaPaths(intersect(material, floor.paths, FillRule.NonZero));
       floor.volume += area * height / RENDER_CONFIG.steppedGridScale ** 2;
       if (floor.volume > MIN_VALID_VOLUME) {
-        throw new Error(`槽位 ${floor.slotId} 的磁铁孔补强与阶梯分件装配干涉`);
+        const index = slots.findIndex(slot => slot.id === floor.slotId);
+        throw new SteppedSplitSlotError(floor.slotId,
+          `槽位 ${index + 1} 的磁铁桩孔补强与阶梯分件装配干涉，请增大组间高度差、减小孔深或合并分件`);
       }
     }
   };
@@ -349,7 +354,7 @@ export function realizeSteppedCadSplitParts(request: {
   const reinforced = plans.filter(plan => plan.manufacturingAdditions.length);
   return plans.flatMap((plan) => {
     // 同件的定位柱和孔都须避开补强。其他件只检查切去槽孔后的实际材料。
-    const checkInterface = reinforcementCheck(plan.manufacturingAdditions);
+    const checkInterface = reinforcementCheck(plan.manufacturingAdditions, request.params.slots);
     if (checkInterface) {
       for (const layer of [...plan.assemblyAdditions, ...plan.assemblyCuts]) {
         checkInterface(layer.fromHeight, layer.toHeight, footprintPaths(layer.footprint));
@@ -359,7 +364,7 @@ export function realizeSteppedCadSplitParts(request: {
     const geometry = buildLayerMesh(
       [...plan.body, ...plan.assemblyAdditions, ...plan.manufacturingAdditions],
       [...plan.assemblyCuts, ...plan.cuts],
-      reinforcementCheck(otherFloors),
+      reinforcementCheck(otherFloors, request.params.slots),
     );
     return geometry && measureVolume(geometry) > MIN_VALID_VOLUME ? [{ ...plan.metadata, geometry }] : [];
   });

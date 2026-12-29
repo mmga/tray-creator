@@ -397,6 +397,15 @@ describe("tray worker", () => {
       requestId: "req-cad-split",
       parts,
     });
+
+    const { SteppedSplitSlotError } = await import("../model-ports");
+    createSteppedCadSplitParts.mockImplementationOnce(() => { throw new SteppedSplitSlotError("slot-7", "装配干涉"); });
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_STEPPED_SPLIT_PARTS", requestId: "bad-split", params: STEPPED_LAYOUT_DEFAULTS },
+    } as MessageEvent);
+    expect(workerSelf.postMessage).toHaveBeenLastCalledWith({
+      type: "ERROR", requestId: "bad-split", message: "装配干涉", slotId: "slot-7",
+    });
   });
 
   it("闭合方块与原二进制 STL 逐字节一致，空几何返回明确错误", async () => {

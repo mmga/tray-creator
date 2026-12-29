@@ -9,10 +9,7 @@ import {
 } from "react";
 import { browserDownloadPort } from "@/lib/download-port";
 import { useToast } from "@/hooks/useToast";
-import type {
-  DownloadPort,
-  SteppedWorkerPort,
-} from "@/lib/model-ports";
+import { SteppedSplitSlotError, type DownloadPort, type SteppedWorkerPort } from "@/lib/model-ports";
 import type { SteppedSplitPreviewPart } from "@/lib/stepped-model-service";
 import {
   captureModeParamSnapshot,
@@ -49,6 +46,7 @@ interface UseSteppedCadSplitOrchestrationOptions {
 
 export interface UseSteppedCadSplitOrchestrationReturn {
   splitPreviewParts: SteppedSplitPreviewPart[] | null;
+  splitSlotIssue: SteppedSplitSlotError | null;
   isGeneratingSplitPreview: boolean;
   handleGenerateSplitPreview: () => Promise<void>;
   clearSplitPreview: () => void;
@@ -93,7 +91,7 @@ export function useSteppedCadSplitOrchestration(
   } = options;
   const { toast } = useToast();
   const revisionRef = useRef(transactionRevision);
-  const previousRevisionRef = useRef(transactionRevision);
+  const [splitSlotIssue, setSplitSlotIssue] = useState<SteppedSplitSlotError | null>(null);
   const splitPreviewPartsRef =
     useRef<SteppedSplitPreviewPart[] | null>(null);
   const splitPreviewRequestRef = useRef(0);
@@ -155,9 +153,9 @@ export function useSteppedCadSplitOrchestration(
   );
 
   useLayoutEffect(() => {
-    revisionRef.current = transactionRevision;
-    if (previousRevisionRef.current !== transactionRevision) {
-      previousRevisionRef.current = transactionRevision;
+    if (revisionRef.current !== transactionRevision) {
+      revisionRef.current = transactionRevision;
+      setSplitSlotIssue(null);
       clearSplitPreview();
     }
   }, [clearSplitPreview, transactionRevision]);
@@ -198,10 +196,12 @@ export function useSteppedCadSplitOrchestration(
         disposeSplitPreviewParts(parts);
         return;
       }
+      setSplitSlotIssue(null);
       replaceSplitPreviewParts(parts);
     } catch (err) {
       if (splitPreviewRequestRef.current !== requestId) return;
-      console.error("拆件预览生成失败:", err);
+      if (err instanceof SteppedSplitSlotError) setSplitSlotIssue(err);
+      else console.error("拆件预览生成失败:", err);
       toast(
         "error",
         `拆件预览失败：${err instanceof Error ? err.message : "未知错误"}`,
@@ -248,14 +248,17 @@ export function useSteppedCadSplitOrchestration(
         browserDownloadPort,
         calculateSteppedEffectiveDimensions(currentParams, contouredFootprintState),
       );
+      if (revisionRef.current === transactionRevision) setSplitSlotIssue(null);
       if (warning) toast("info", warning);
       else toast("success", "阶梯分件文件已导出");
     } catch (err) {
-      console.error("分件导出失败:", err);
-      toast(
-        "error",
-        `分件导出失败：${err instanceof Error ? err.message : "未知错误"}`,
-      );
+      const current = revisionRef.current === transactionRevision;
+      if (err instanceof SteppedSplitSlotError) {
+        if (current) setSplitSlotIssue(err);
+      } else {
+        console.error("分件导出失败:", err);
+      }
+      toast("error", `${current ? "" : "先前版本的"}分件导出失败：${err instanceof Error ? err.message : "未知错误"}`);
     }
   }, [
     blockingReason,
@@ -263,10 +266,12 @@ export function useSteppedCadSplitOrchestration(
     exportSplitParts,
     params,
     toast,
+    transactionRevision,
   ]);
 
   return {
     splitPreviewParts,
+    splitSlotIssue,
     isGeneratingSplitPreview,
     handleGenerateSplitPreview,
     clearSplitPreview,

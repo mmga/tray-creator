@@ -15,6 +15,13 @@ export interface STLExportResult {
   meshWarning?: boolean;
 }
 
+/** 分件失败时让工作区按原槽位定位，错误文案可以独立更新。 */
+export class SteppedSplitSlotError extends Error {
+  constructor(readonly slotId: string, message: string) {
+    super(message);
+  }
+}
+
 export interface SteppedSplitPartResult {
   index: number;
   filenameLabel: string;

@@ -369,6 +369,11 @@ describe("worker service", () => {
       message: "boom",
     });
     await expect(errorPromise).rejects.toThrow("boom");
+
+    const split = service.generateSteppedSplitParts(STEPPED_LAYOUT_DEFAULTS);
+    const { requestId } = worker.postMessage.mock.calls[2][0];
+    worker.emit({ type: "ERROR", requestId, message: "装配干涉", slotId: "slot-7" });
+    await expect(split).rejects.toMatchObject({ slotId: "slot-7", message: "装配干涉" });
   });
 
   it("rejects unexpected response types and terminates the worker", async () => {

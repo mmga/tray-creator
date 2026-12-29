@@ -69,6 +69,7 @@ export type SteppedWorkspaceModel = Pick<
   | "cancelGeneration"
   | "handleExportSTL"
   | "handleExportSplitParts"
+  | "splitSlotIssue"
 >;
 
 /**

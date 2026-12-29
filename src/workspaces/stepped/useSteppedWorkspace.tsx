@@ -129,7 +129,16 @@ export function useSteppedWorkspace({
       };
       const full = covered.filter(slot => slot.fullyCovered).length;
       const issues = model.slotIssues;
+      const splitIssue = model.splitSlotIssue;
+      const slotIndex = splitIssue ? persistedParams.slots.findIndex(slot => slot.id === splitIssue.slotId) : -1;
       return <>
+        {splitIssue && slotIndex >= 0 && (
+          <div className="mb-2 flex items-center justify-between gap-1 text-xs text-red-400">
+            <span>{splitIssue.message}</span>
+            <Button type="button" size="xs" variant="link" className="shrink-0 underline"
+              onClick={() => onLocateSlots([splitIssue.slotId])}>选中槽位 {slotIndex + 1}</Button>
+          </div>
+        )}
         {issues && (issues.missing.length > 0 || issues.clipped.length > 0) && (
           <div className="mb-2 flex items-center justify-between gap-1 text-xs">
             <span>{issues.clipped.length > 0 ? `${issues.clipped.length} 个凹槽切穿侧边，请检查` : "凹槽在所属层以外"}</span>

@@ -36,7 +36,7 @@ import { validateManualSplitSettings, type ManualSplitScene } from "../manual-sp
 import { planManualSplitRoutes, type ManualSplitRoute } from "../manual-split-routes";
 import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometry";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { BoxGeometry, PreparedLayerMesh, STLExportResult } from "../model-ports";
+import { SteppedSplitSlotError, type BoxGeometry, type PreparedLayerMesh, type STLExportResult } from "../model-ports";
 import {
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
@@ -186,7 +186,7 @@ export type WorkerResponse =
       assemblyOffset: [number, number, number];
     }
   | ({ type: "EXPORT_SUCCESS"; requestId: string } & STLExportResult)
-  | { type: "ERROR"; requestId: string; message: string };
+  | { type: "ERROR"; requestId: string; message: string; slotId?: string };
 
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
@@ -346,6 +346,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       type: "ERROR",
       requestId,
       message: err instanceof Error ? err.message : "Unknown worker error",
+      ...(err instanceof SteppedSplitSlotError && { slotId: err.slotId }),
     });
   }
 };

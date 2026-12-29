@@ -9,7 +9,7 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { CustomGeometry, GridGeometry, STLExportResult } from "../model-ports";
+import { SteppedSplitSlotError, type CustomGeometry, type GridGeometry, type STLExportResult } from "../model-ports";
 
 let _nextId = 0;
 function generateRequestId(): string {
@@ -119,7 +119,7 @@ class TrayWorkerService {
     this.pendingRequests.delete(data.requestId);
 
     if (data.type === "ERROR") {
-      pending.reject(new Error(data.message));
+      pending.reject(data.slotId ? new SteppedSplitSlotError(data.slotId, data.message) : new Error(data.message));
     } else {
       pending.resolveResponse(data);
     }

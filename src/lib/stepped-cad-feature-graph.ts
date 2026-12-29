@@ -171,6 +171,7 @@ export interface SteppedCadSlotHoleFeature {
 }
 
 export interface SteppedCadBaseHoleFeature {
+  slotId: string;
   groupId: string;
   cx: number;
   cy: number;
@@ -761,6 +762,7 @@ export function buildSteppedCadFeatureGraph(
     const instruction = instructionBySlotId.get(slot.slot.id);
     return instruction?.kind === "magnetic-base-hole"
       ? [{
+          slotId: slot.slot.id,
           groupId: slot.groupId,
           cx: slot.cx,
           cy: slot.cy,

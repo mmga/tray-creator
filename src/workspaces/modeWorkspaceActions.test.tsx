@@ -522,13 +522,15 @@ describe("Mode Workspace Draft Action Area", () => {
       handleGenerate: vi.fn(),
       handleExportSTL: vi.fn(async () => {}),
       handleExportSplitParts: vi.fn(async () => {}),
+      splitSlotIssue: { slotId: "slot-1", message: "磁铁桩孔补强与阶梯分件装配干涉" },
       isGenerating: false,
       isPreviewStale: false,
     };
+    const onLocateSlots = vi.fn();
     const resetInteractionState = vi.fn();
     const { result } = renderHook(() =>
       useSteppedWorkspace({
-        onLocateSlots: vi.fn(),
+        onLocateSlots,
         model: model as never,
         interactionState: {
           selectedSlotIds: [],
@@ -549,6 +551,9 @@ describe("Mode Workspace Draft Action Area", () => {
       "data-can-split",
       "true",
     );
+    expect(screen.getByText(/磁铁桩孔补强/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "选中槽位 1" }));
+    expect(onLocateSlots).toHaveBeenCalledExactlyOnceWith(["slot-1"]);
     fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
     fireEvent.click(screen.getByRole("button", { name: "完整导出" }));
     fireEvent.click(screen.getByRole("button", { name: "分件导出" }));

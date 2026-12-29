@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as THREE from "three";
+import { SteppedSplitSlotError } from "@/lib/model-ports";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 
@@ -76,6 +77,30 @@ describe("useSteppedCadSplitOrchestration", () => {
     exportSplitPartsMock.mockReset();
     editMock.mockReset();
     previewEditMock.mockReset();
+  });
+
+  it("拆件预览和导出共享出错槽位，修改后迟到的失败不会标记新版", async () => {
+    const issue = new SteppedSplitSlotError("slot-1", "装配干涉");
+    const pending = Promise.withResolvers<void>();
+    generateSplitPreviewMock.mockRejectedValueOnce(issue);
+    exportSplitPartsMock.mockRejectedValueOnce(issue).mockReturnValueOnce(pending.promise);
+    const params = createParams();
+    const { result, rerender } = renderHook(transactionRevision =>
+      useSteppedCadSplitOrchestration({
+        ...editPorts, params, transactionRevision, generateSplitPreview: generateSplitPreviewMock,
+        exportSplitParts: exportSplitPartsMock,
+      }), { initialProps: 0 });
+    await act(() => result.current.handleGenerateSplitPreview());
+    expect(result.current.splitSlotIssue).toBe(issue);
+    rerender(1);
+    expect(result.current.splitSlotIssue).toBeNull();
+    await act(() => result.current.handleExportSplitParts());
+    expect(result.current.splitSlotIssue).toBe(issue);
+    const exporting = result.current.handleExportSplitParts();
+    rerender(2);
+    await act(async () => { pending.reject(issue); await exporting; });
+    expect(result.current.splitSlotIssue).toBeNull();
+    expect(toastMock).toHaveBeenLastCalledWith("error", expect.stringContaining("先前版本"));
   });
 
   it("总开关关闭时阻断分件预览和导出", async () => {
