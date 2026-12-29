@@ -685,6 +685,11 @@ describe("CAD Stepped Construction geometry", () => {
     const { cx, cy } = buildSteppedCadFeatureGraph(params).slotHoles.find(hole => hole.id === "slot-high")!;
     const [lower, upper] = createSteppedCadSplitParts(params);
     const base = measureBoundingBox(upper.geometry)[0][2];
+    for (const { geometry } of [lower, upper]) {
+      const heights = new Set(geometry.polygons.flatMap(({ vertices }) =>
+        vertices.map(v => +(v[2] - base).toFixed(4)).filter(z => z > 0 && z <= 1.8)));
+      expect([...heights].sort((a, b) => a - b)).toEqual([0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8]);
+    }
     // 只取穿过测量高度的竖壁，避免把台阶面混入圆周。
     const radiusAt = (part: typeof lower, z: number) => {
       const wall = part.geometry.polygons.find(({ vertices }) =>

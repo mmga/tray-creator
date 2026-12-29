@@ -274,52 +274,33 @@ function getLocatorFeatureDepth(requestedDepth: number, availableDepth: number) 
   );
 }
 
-function buildLocatorBands(radius: number, depth: number, fromHeight: number) {
+function locatorLayers(point: LocatorPoint, base: number, depth: number, clearance = 0): LocatorLayer[] {
+  const { radius } = point;
   const taperDepth = Math.min(depth, radius * 0.4);
-  const straightDepth = Math.max(depth - taperDepth, 0);
+  const straightDepth = depth - taperDepth;
   const tipRadius = Math.max(1, radius - taperDepth);
-  const bands: { from: number; to: number; radius: number }[] = [];
+  const layers: LocatorLayer[] = [];
 
-  if (straightDepth > FEATURE_EPSILON) {
-    bands.push({
-      from: 0,
-      to: straightDepth,
-      radius,
-    });
-  }
-
-  const stepCount = Math.max(1, LOCATOR_TAPER_STEPS);
-  for (let index = 0; index < stepCount; index += 1) {
-    const from = straightDepth + (taperDepth * index) / stepCount;
-    const to = straightDepth + (taperDepth * (index + 1)) / stepCount;
-    if (to - from <= FEATURE_EPSILON) {
-      continue;
-    }
-
-    const t = (index + 1) / stepCount;
-    bands.push({
-      from,
-      to,
-      radius: radius + (tipRadius - radius) * t,
-    });
-  }
-
-  return bands.map((band) => ({
-    from: fromHeight + Math.max(0, band.from - FEATURE_EPSILON),
-    to: fromHeight + band.to + FEATURE_EPSILON,
-    radius: band.radius,
-  }));
-}
-
-function locatorLayers(point: LocatorPoint, from: number, depth: number, clearance = 0): LocatorLayer[] {
-  // 孔沿用销的收尖高度，每层只增加径向间隙，避免两个台阶错位。
-  return buildLocatorBands(point.radius, depth, from).map(band => {
-    const center = { ...point, radius: band.radius + clearance };
-    return {
-      point: center, fromHeight: band.from, toHeight: band.to,
+  // 分层网格共用上下截面，重叠会把整件外壁切出多余的高度带。
+  function addLayer(height: number, layerRadius: number) {
+    const center = { ...point, radius: layerRadius + clearance };
+    layers.push({
+      point: center,
+      fromHeight: layers.at(-1)?.toHeight ?? base,
+      toHeight: base + height,
       footprint: buildLocatorFootprint(center),
-    };
-  });
+    });
+  }
+
+  if (straightDepth > FEATURE_EPSILON) addLayer(straightDepth, radius);
+  // 孔沿用销的收尖高度，每层只增加径向间隙，避免两个台阶错位。
+  if (taperDepth / LOCATOR_TAPER_STEPS > FEATURE_EPSILON) {
+    for (let i = 1; i <= LOCATOR_TAPER_STEPS; i++) {
+      const t = i / LOCATOR_TAPER_STEPS;
+      addLayer(straightDepth + taperDepth * t, radius + (tipRadius - radius) * t);
+    }
+  }
+  return layers;
 }
 
 function buildInterfaceLocatorMap(
@@ -468,8 +449,7 @@ function buildSplitPartRealizationPlans({
 
           const femaleDepth =
             activeLowerInterfacesByHeight.get(locator.interfaceHeight)?.femaleDepth ?? 0;
-          const pinBaseHeight =
-            locator.interfaceHeight - femaleDepth - FEATURE_EPSILON;
+          const pinBaseHeight = locator.interfaceHeight - femaleDepth;
           return locator.points.flatMap(point => locatorLayers(point, pinBaseHeight, locator.depth));
         }),
       );
@@ -489,8 +469,7 @@ function buildSplitPartRealizationPlans({
             grooveDepth,
             splitUnit.maxHeight - splitUnitBaseHeight,
           );
-          const socketBaseHeight =
-            splitUnitBaseHeight - upperTabDepth - FEATURE_EPSILON;
+          const socketBaseHeight = splitUnitBaseHeight - upperTabDepth;
           if (socketDepth > 0) {
             assemblyCuts.push(
               ...selectInterfaceLocatorPoints(splitUnit).flatMap(point =>
