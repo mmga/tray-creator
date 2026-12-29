@@ -54,6 +54,9 @@ export function convertSimpleSteppedToStepped(
   }
   let recoveredRowCount = 0;
   const assigned = simpleParams.slots.map((slot, index) => {
+    if (slot?.shape !== undefined && slot.shape !== "circle") {
+      throw new Error(`slots[${index}].shape: 旧简易阶梯仅支持圆槽`);
+    }
     if (rows.has(slot?.rowId)) return slot;
     // 老文件有时只保留行内清单。归属不明确时不能静默跳过凹槽。
     const matches = simpleParams.rows.filter(row => Array.isArray(row.slotIds) && row.slotIds.includes(slot?.id));

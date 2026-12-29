@@ -872,6 +872,27 @@ it("JSON 指数溢出在旧格式迁移和范围调整前按原字段拒绝", ()
 });
 
 describe("损坏的槽位快照", () => {
+  it("阶梯未知槽形和形状缺失的长槽不能改成圆槽，保留等径旧圆槽", () => {
+    const slot = { id: "a", x: 30, y: 40, width: 25, height: 25, rotation: 0, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id };
+    const file = (patch: object) => ({
+      version: 1, mode: "stepped-cad", params: { ...STEPPED_LAYOUT_DEFAULTS, slots: [{ ...slot, ...patch }] },
+    });
+    for (const patch of [{ shape: "triangle" }, { shape: null }, { height: 50 }, { profileExponent: 3 }]) {
+      expect(() => readDraftParamArtifact(file(patch), "stepped")).toThrow(/slots\[0\]\.shape.*重建/);
+      expect(() => prepareParamFileObject(file(patch))).toThrow("slots[0].shape");
+    }
+    expect(readDraftParamArtifact(file({ slotWidth: 25.2 }), "stepped").slots[0])
+      .toMatchObject({ shape: "circle", slotWidth: 25.2, slotHeight: 25.2 });
+  });
+
+  it("旧简易阶梯明确写了不支持的槽形时，在转换前报出原序号", () => {
+    const input = structuredClone(historicalStepped);
+    input.params.slots[1].shape = "ellipse";
+    expect(() => prepareParamFileObject(input)).toThrow(/slots\[1\]\.shape.*重建/);
+    expect(() => readDraftParamArtifact(input, "stepped")).toThrow("slots[1].shape");
+    expect(input.params.slots[1].shape).toBe("ellipse");
+  });
+
   it.each([
     ["circle", "slotWidth", -1], ["circle", "slotHeight", "25.2"],
     ["ellipse", "profileExponent", 0], ["ellipse", "outerOffset", -0.1],

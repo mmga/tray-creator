@@ -1155,8 +1155,12 @@ function normalizeSteppedSlotInstances(
       }
     }
 
-    if (slot.shape !== "circle" && slot.shape !== "ellipse") {
+    if (slot.shape === undefined && slot.width === slot.height &&
+        slot.outerOffset === undefined && slot.profileExponent === undefined) {
       slot.shape = "circle";
+    }
+    if (slot.shape !== "circle" && slot.shape !== "ellipse") {
+      throw new Error(`slots[${index}].shape: 无法确定阶梯凹槽形状`);
     }
     if (slot.shape === "circle") {
       slot.height = slot.width;
