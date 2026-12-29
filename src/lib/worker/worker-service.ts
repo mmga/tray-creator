@@ -299,6 +299,7 @@ class TrayWorkerService {
 
   public async generateSteppedSplitParts(
     params: SteppedLayoutParams,
+    signal?: AbortSignal,
   ): Promise<{ parts: {
     index: number;
     filenameLabel: string;
@@ -319,6 +320,7 @@ class TrayWorkerService {
         }
         return { parts: data.parts };
       },
+      signal,
     );
   }
 

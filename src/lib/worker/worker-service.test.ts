@@ -84,8 +84,10 @@ describe("worker service", () => {
     const kept = new AbortController();
     const base = service.generateBaseConverter(BASE_CONVERTER_DEFAULTS, kept.signal);
     const preview = service.generateCustom(CUSTOM_LAYOUT_DEFAULTS, canceled.signal);
+    const split = service.generateSteppedSplitParts(STEPPED_LAYOUT_DEFAULTS, canceled.signal);
     canceled.abort();
     await expect(preview).rejects.toHaveProperty("name", "AbortError");
+    await expect(split).rejects.toHaveProperty("name", "AbortError");
     await expect(service.generateStepped(STEPPED_LAYOUT_DEFAULTS, canceled.signal))
       .rejects.toHaveProperty("name", "AbortError");
     const next = service.generateGrid(DEFAULT_TRAY_PARAMS);

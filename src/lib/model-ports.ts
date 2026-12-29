@@ -126,5 +126,6 @@ export interface SteppedWorkerPort
   ) => Promise<{ geometry: Geom3; volume: number }>;
   generateSteppedSplitParts: (
     params: SteppedLayoutParams,
+    signal?: AbortSignal,
   ) => Promise<{ parts: SteppedSplitPartResult[] }>;
 }

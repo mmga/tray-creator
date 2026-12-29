@@ -162,6 +162,28 @@ describe("useSteppedCadSplitOrchestration", () => {
     });
   });
 
+  it.each(["修改设计", "卸载"])("%s时中止未完成的拆件预览，释放迟到的零件", async (action) => {
+    const pending = Promise.withResolvers<ReturnType<typeof createPart>[]>();
+    const dispose = vi.fn();
+    generateSplitPreviewMock.mockReturnValueOnce(pending.promise);
+    const params = createParams();
+    const { result, rerender, unmount } = renderHook(transactionRevision =>
+      useSteppedCadSplitOrchestration({
+        ...editPorts, params, transactionRevision,
+        generateSplitPreview: generateSplitPreviewMock, exportSplitParts: exportSplitPartsMock,
+      }), { initialProps: 0 });
+
+    let loading: Promise<void>;
+    act(() => { loading = result.current.handleGenerateSplitPreview(); });
+    const signal = generateSplitPreviewMock.mock.calls[0][2];
+    if (action === "卸载") unmount();
+    else rerender(1);
+    await act(async () => { pending.resolve([createPart(dispose)]); await loading; });
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(signal.aborted).toBe(true);
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
   it("生成拆件预览并在 params 失效时释放旧资源", async () => {
     const dispose = vi.fn();
     const params = createParams();
@@ -186,6 +208,7 @@ describe("useSteppedCadSplitOrchestration", () => {
     expect(generateSplitPreviewMock).toHaveBeenCalledWith(
       params,
       trayWorkerServiceMock,
+      expect.any(AbortSignal),
     );
     expect(result.current.splitPreviewParts).toHaveLength(1);
     expect(result.current.isGeneratingSplitPreview).toBe(false);

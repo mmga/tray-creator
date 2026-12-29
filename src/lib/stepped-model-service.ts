@@ -70,13 +70,19 @@ export async function exportSteppedModelFiles(
 export async function generateSteppedSplitPreview(
   params: SteppedLayoutParams,
   workerPort: SteppedWorkerPort,
+  signal?: AbortSignal,
 ): Promise<SteppedSplitPreviewPart[]> {
-  const { parts } = await workerPort.generateSteppedSplitParts(params);
-
-  return Promise.all(parts.map(async ({ geometry, ...part }) => ({
-    ...part,
-    threeGeometry: await loadThreeGeometry(geometry),
-  })));
+  const { parts } = await workerPort.generateSteppedSplitParts(params, signal);
+  const preview: SteppedSplitPreviewPart[] = [];
+  try {
+    for (const { geometry, ...part } of parts) {
+      preview.push({ ...part, threeGeometry: await loadThreeGeometry(geometry, signal) });
+    }
+    return preview;
+  } catch (error) {
+    for (const part of preview) part.threeGeometry.dispose();
+    throw error;
+  }
 }
 
 export function getSteppedSplitBaseFilename(

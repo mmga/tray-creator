@@ -135,12 +135,27 @@ describe("stepped model service", () => {
     };
     jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
 
+    const { signal } = new AbortController();
     await expect(
-      generateSteppedSplitPreview(STEPPED_LAYOUT_DEFAULTS, workerPort),
+      generateSteppedSplitPreview(STEPPED_LAYOUT_DEFAULTS, workerPort, signal),
     ).resolves.toEqual([expect.objectContaining({
       filenameLabel: "part_01_low",
       threeGeometry,
     })]);
+    expect(workerPort.generateSteppedSplitParts).toHaveBeenCalledWith(STEPPED_LAYOUT_DEFAULTS, signal);
+  });
+
+  it("拆件转换中途失败时释放已创建的几何并保留错误", async () => {
+    const dispose = vi.fn();
+    const workerPort = {
+      generateStepped: vi.fn(), generateSteppedOutlinePreview: vi.fn(), exportSTL: vi.fn(),
+      generateSteppedSplitParts: vi.fn().mockResolvedValue({ parts: [{ geometry: {} }, { geometry: {} }] }),
+    };
+    jscadToThreeGeometryMock.mockReturnValueOnce({ dispose }).mockImplementationOnce(() => {
+      throw new Error("零件网格异常");
+    });
+    await expect(generateSteppedSplitPreview(STEPPED_LAYOUT_DEFAULTS, workerPort)).rejects.toThrow("零件网格异常");
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("以统一阶梯 Mode 导出分件 STL 与参数文件", async () => {

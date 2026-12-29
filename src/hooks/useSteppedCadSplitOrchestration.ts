@@ -35,6 +35,7 @@ interface UseSteppedCadSplitOrchestrationOptions {
   generateSplitPreview: (
     params: SteppedLayoutParams,
     workerPort: SteppedWorkerPort,
+    signal: AbortSignal,
   ) => Promise<SteppedSplitPreviewPart[]>;
   exportSplitParts: (
     snapshot: ModeParamSnapshot<"stepped">,
@@ -94,7 +95,7 @@ export function useSteppedCadSplitOrchestration(
   const [splitSlotIssue, setSplitSlotIssue] = useState<SteppedSplitSlotError | null>(null);
   const splitPreviewPartsRef =
     useRef<SteppedSplitPreviewPart[] | null>(null);
-  const splitPreviewRequestRef = useRef(0);
+  const splitPreviewRequestRef = useRef<AbortController | null>(null);
   const [splitPreviewParts, setSplitPreviewParts] = useState<
     SteppedSplitPreviewPart[] | null
   >(null);
@@ -139,13 +140,14 @@ export function useSteppedCadSplitOrchestration(
   );
 
   const clearSplitPreview = useCallback(() => {
-    splitPreviewRequestRef.current += 1;
+    splitPreviewRequestRef.current?.abort();
     setIsGeneratingSplitPreview(false);
     replaceSplitPreviewParts(null);
   }, [replaceSplitPreviewParts]);
 
   useEffect(
     () => () => {
+      splitPreviewRequestRef.current?.abort();
       disposeSplitPreviewParts(splitPreviewPartsRef.current);
       splitPreviewPartsRef.current = null;
     },
@@ -181,25 +183,20 @@ export function useSteppedCadSplitOrchestration(
       return;
     }
 
-    const generationRevision = transactionRevision;
-    const requestId = ++splitPreviewRequestRef.current;
+    splitPreviewRequestRef.current?.abort();
+    const controller = new AbortController();
+    splitPreviewRequestRef.current = controller;
     setIsGeneratingSplitPreview(true);
     try {
-      const parts = await generateSplitPreview(
-        currentParams,
-        workerPort,
-      );
-      if (
-        revisionRef.current !== generationRevision ||
-        splitPreviewRequestRef.current !== requestId
-      ) {
+      const parts = await generateSplitPreview(currentParams, workerPort, controller.signal);
+      if (controller.signal.aborted || revisionRef.current !== transactionRevision) {
         disposeSplitPreviewParts(parts);
         return;
       }
       setSplitSlotIssue(null);
       replaceSplitPreviewParts(parts);
     } catch (err) {
-      if (splitPreviewRequestRef.current !== requestId) return;
+      if (controller.signal.aborted) return;
       if (err instanceof SteppedSplitSlotError) setSplitSlotIssue(err);
       else console.error("拆件预览生成失败:", err);
       toast(
@@ -207,7 +204,8 @@ export function useSteppedCadSplitOrchestration(
         `拆件预览失败：${err instanceof Error ? err.message : "未知错误"}`,
       );
     } finally {
-      if (splitPreviewRequestRef.current === requestId) {
+      if (!controller.signal.aborted) {
+        splitPreviewRequestRef.current = null;
         setIsGeneratingSplitPreview(false);
       }
     }
