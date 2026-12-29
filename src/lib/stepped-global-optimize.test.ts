@@ -5,7 +5,7 @@ import { buildCanvasCollisionState, getHeightGroupSpacing, HEIGHT_GROUP_PROTECTI
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { buildSteppedBridgeWarning } from "@/lib/stepped-bridge-warning";
 import { calculateSteppedEffectiveDimensions, steppedContouredStateForTest } from "@/test/contoured-state";
-import { buildSteppedCadFeatureGraph, findCoveredSteppedSlots } from "@/lib/stepped-cad-feature-graph";
+import { buildSteppedCadFeatureGraph, findCoveredSteppedSlots, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
 import { normalizeSlotsToOrigin } from "@/lib/stepped-optimize-slot-geometry";
 import {
@@ -286,6 +286,27 @@ describe("stepped global optimize", () => {
     expect(generateSteppedOptimizationProposals(params)).toEqual([]);
     expect(params).toEqual(before);
     expect(generateSteppedOptimizationProposals(fixed(4, 66.2, 66.2, 30))).toEqual([]);
+  });
+
+  it.each([4, 6, 8])("自动矩形的主选和轮换方案不得让 %s 个槽口切穿底板圆角", count => {
+    const params = { ...fixed(count, 260, 260, 30), traySizingMode: "auto" as const, spacing: 3 };
+    const before = structuredClone(params);
+    expect(inspectRectangularSteppedSlots(params)?.clipped).toEqual([]);
+    for (const variantIndex of [0, 1, 2, 3, 4]) {
+      const [proposal] = generateSteppedOptimizationProposals(params, { variantIndex });
+      expect(proposal.params.slots).toHaveLength(count);
+      expect(proposal.params.cornerRadius).toBe(30);
+      expect(inspectRectangularSteppedSlots(proposal.params)).toMatchObject({ clipped: [], blockingReason: null });
+      expect(proposal.metrics.isOversized).toBe(false);
+    }
+    expect(params).toEqual(before);
+  });
+
+  it("自动矩形的候选都切穿圆角时给出可操作提示，保留原布局", () => {
+    const params = { ...fixed(10, 260, 260, 30), traySizingMode: "auto" as const, spacing: 3 };
+    const before = structuredClone(params);
+    expect(() => generateSteppedOptimizationProposals(params)).toThrow(/未找到.*圆角/);
+    expect(params).toEqual(before);
   });
 
   it("在固定尺寸内校验完整边距，不能因摘要取整吞掉真实欠量", () => {

@@ -4,7 +4,7 @@
  * 从 stepped-global-optimize.ts 提取，把核心业务偏好（横向优先 → 宽深比 →
  * 对称性 → 高度带材料成本 → 面积）集中到一处，便于审查和单独测试。
  */
-import { calculateSteppedEffectiveDimensions } from "@/lib/stepped-layout-math";
+import { calculateSteppedEffectiveDimensions, steppedBoundarySpacing } from "@/lib/stepped-layout-math";
 import { buildSteppedCadFeatureGraph, coveredSlotOpenings, inspectRectangularSteppedSlots } from "@/lib/stepped-cad-feature-graph";
 import { getBaseHoleFitBlockingReason } from "@/lib/base-hole-construction-plan";
 import { measurements } from "@jscad/modeling";
@@ -49,10 +49,15 @@ export function calculateHeightBandFootprintCost(
   const graph = buildSteppedCadFeatureGraph(candidateParams, candidateState);
   const blockingReason = getBaseHoleFitBlockingReason(graph.baseHolePlan.violations);
   if (blockingReason) return { ...empty, blockingReason };
-  if (params.footprintStyle === "rectangular" && params.groups.some(group => group.legacyRectangularFootprint)) {
+  // 固定板已按可用区筛选。自动板的圆角超出边距后，需检查槽口所在层的实际截面。
+  const hasStoredBands = params.groups.some(group => group.legacyRectangularFootprint);
+  const checkCorners = params.traySizingMode !== "fixed" && (params.cornerRadius ?? 0) > steppedBoundarySpacing(params);
+  if (params.footprintStyle === "rectangular" && (checkCorners || hasStoredBands)) {
     const issues = inspectRectangularSteppedSlots(candidateParams, graph);
     if (issues?.blockingReason || issues?.clipped.length) {
-      return { ...empty, blockingReason: "排布超出历史行带的承托范围，请调整对应分组的槽位" };
+      return { ...empty, blockingReason: hasStoredBands
+        ? "排布超出历史行带的承托范围，请调整对应分组的槽位"
+        : issues.blockingReason ?? "本轮未找到槽口完整的排布，请减小底板圆角或增大边界间距" };
     }
   }
   const heightByGroupId = new Map(

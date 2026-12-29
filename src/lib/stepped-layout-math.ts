@@ -13,7 +13,7 @@ import type { SteppedLayoutParams } from "@/types/custom-tray";
 // avoid duplicating the interface definition.
 export type { LayoutExtents as SteppedLayoutExtents } from "@/lib/custom-layout-math";
 
-function steppedBoundarySpacing(params: SteppedLayoutParams) {
+export function steppedBoundarySpacing(params: SteppedLayoutParams) {
   return params.boundarySpacingIndependent ? params.boundarySpacing ?? params.spacing : params.spacing;
 }
 
