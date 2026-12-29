@@ -261,12 +261,21 @@ describe("Mode Workspace Draft Action Area", () => {
     );
   });
 
-  it("简版孔位非法时阻断 3D 与 STL，但保留自动预览编辑上下文", () => {
-    const params = {
-      ...BASE_CONVERTER_DEFAULTS,
+  it.each([
+    { name: "简版贯穿孔", patch: {
       generationKind: "push-fit" as const,
       pushFitHexHole: { acrossFlats: 3, offsetX: 30, offsetY: 0 },
-    };
+    } },
+    { name: "转换底盘桩孔", patch: {
+      floorThickness: 3,
+      magnetPostHolesEnabled: true,
+      magnetPostHoles: {
+        schemaVersion: 1 as const, overridesByTargetId: {},
+        defaultPattern: { diameter: 5, depth: 1.5, holes: [{ id: "p", offsetX: 6.647, offsetY: 6.647 }] },
+      },
+    } },
+  ])("$name 不适配时阻断 3D 与 STL，但保留自动预览编辑上下文", ({ patch }) => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, ...patch };
     const model = {
       params,
       viewParams: params,

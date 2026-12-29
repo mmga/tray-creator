@@ -24,7 +24,7 @@ import { useToast } from "@/hooks/useToast";
 import { MagnetHoleTargetTool } from "@/workspaces/MagnetPostHoleWorkspaceTool";
 import { getBaseConverterMagnetTarget } from "@/lib/base-converter-model";
 import {
-  getBaseConverterMagnetHoleLayout, prepareBaseConverterMagnetHoleApplication,
+  getBaseConverterBlockingReason, getBaseConverterMagnetHoleLayout, prepareBaseConverterMagnetHoleApplication,
 } from "@/lib/base-converter-magnet-hole-application";
 import { getMagnetPatternForTarget } from "@/lib/magnet-post-hole-layout";
 
@@ -41,7 +41,6 @@ interface BaseConverterActionAreaProps {
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
   draftActions: WorkspaceDraftActions;
-  blockingReason: string | null;
 }
 
 function BaseConverterActionArea({
@@ -52,9 +51,9 @@ function BaseConverterActionArea({
   onReset,
   onRequestParamImport,
   draftActions,
-  blockingReason,
 }: BaseConverterActionAreaProps) {
   const [autoPreview, setAutoPreview] = useState(true);
+  const blockingReason = useMemo(() => getBaseConverterBlockingReason(params), [params]);
   useAutoPreview(params, {
     enabled: autoPreview,
     isGenerating,
@@ -174,7 +173,6 @@ export function useBaseConverterWorkspace({
       onReset={onRequestReset}
       onRequestParamImport={onRequestParamImport}
       draftActions={draftActions}
-      blockingReason={validateBaseConverterParams(model.params)}
     />
   ), [draftActions, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, onRequestParamImport, onRequestReset]);
 

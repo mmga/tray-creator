@@ -6,7 +6,6 @@ import type { BaseConverterParams } from "@/types/custom-tray";
 import {
   BASE_CONVERTER_DEFAULTS,
   normalizeBaseConverterParams,
-  validateBaseConverterParams,
 } from "@/lib/base-converter-config";
 import {
   exportBaseConverterModelFiles,
@@ -22,7 +21,7 @@ import {
 } from "@/lib/mode-param-snapshot";
 
 import {
-  getBaseConverterMagnetHoleError, prepareBaseConverterMagnetHoleApplication,
+  getBaseConverterBlockingReason, prepareBaseConverterMagnetHoleApplication,
 } from "@/lib/base-converter-magnet-hole-application";
 import {
   isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession,
@@ -76,8 +75,7 @@ export function useBaseConverter(): UseBaseConverterReturn {
     captureExportContext: () => undefined,
     fingerprintSnapshot: createModelGeometryFingerprint,
     normalize: normalizeBaseConverterParams,
-    validateSnapshot: (snapshot) =>
-      validateBaseConverterParams(snapshot.params),
+    validateSnapshot: (snapshot) => getBaseConverterBlockingReason(snapshot.params),
     guard: () => trayWorkerService !== null,
     generatePreview: async (snapshot) =>
       generateBaseConverterPreview(snapshot.params, trayWorkerService!),
@@ -106,7 +104,7 @@ export function useBaseConverter(): UseBaseConverterReturn {
   const setMagnetPostHolesEnabled = useCallback((enabled: boolean) => {
     const candidate = { ...getParams(), magnetPostHolesEnabled: enabled };
     if (enabled) {
-      const error = getBaseConverterMagnetHoleError(candidate);
+      const error = getBaseConverterBlockingReason(candidate);
       if (error) return error;
     }
     if (applyChange(() => candidate).status === "rejected") return "请先结束当前编辑";

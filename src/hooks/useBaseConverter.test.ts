@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useToast", () => ({ useToast: () => ({ toast }) }));
+
 vi.mock("@/lib/worker/worker-service", () => ({
   trayWorkerService: null,
 }));
@@ -9,6 +12,32 @@ import { useBaseConverter } from "@/hooks/useBaseConverter";
 import { BASE_CONVERTER_DEFAULTS } from "@/lib/base-converter-config";
 
 describe("useBaseConverter", () => {
+  it("生成和导出都能定位旧档中的非法桩孔，关闭后保留可编辑的原孔位", async () => {
+    const { result } = renderHook(() => useBaseConverter());
+    const magnetPostHoles = {
+      schemaVersion: 1 as const,
+      defaultPattern: { diameter: 5, depth: 1.5, holes: [
+        { id: "center", offsetX: 0, offsetY: 0 }, { id: "outside", offsetX: 30, offsetY: 0 },
+      ] },
+      overridesByTargetId: {},
+    };
+    act(() => result.current.replaceParams({
+      ...BASE_CONVERTER_DEFAULTS, floorThickness: 3, magnetPostHolesEnabled: true, magnetPostHoles,
+    }));
+    await act(async () => {
+      await result.current.handleGenerate();
+      await result.current.handleExportSTL();
+    });
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenCalledWith("error", expect.stringMatching(/孔 2.*超出/));
+    act(() => { result.current.setMagnetPostHolesEnabled(false); });
+    await act(() => result.current.handleGenerate());
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(result.current.params.magnetPostHoles).toEqual(magnetPostHoles);
+    expect(result.current.setMagnetPostHolesEnabled(true)).toMatch(/孔 2.*超出/);
+    expect(result.current.params.magnetPostHolesEnabled).toBe(false);
+  });
+
   it("零孔追加不会为旧底盘写入孔位布局或撤销记录", () => {
     const { result } = renderHook(() => useBaseConverter());
     const before = result.current.params;

@@ -25,9 +25,13 @@ function checkBaseConverterHoles(params: BaseConverterParams) {
   return holes && getMagnetHolePlanIssue(holes);
 }
 
-export function getBaseConverterMagnetHoleError(params: BaseConverterParams) {
+export function getBaseConverterBlockingReason(params: BaseConverterParams): string | null {
+  if (!params.magnetPostHolesEnabled || !params.magnetPostHoles) return validateBaseConverterParams(params);
   try {
-    return checkBaseConverterHoles(params)?.message;
+    const issue = checkBaseConverterHoles(params);
+    if (!issue) return null;
+    const holes = issue.locations?.flatMap(({ holeNumber }) => holeNumber ? [`孔 ${holeNumber}`] : []);
+    return holes?.length ? `${holes.join("、")} · ${issue.message}` : issue.message;
   } catch (error) {
     return error instanceof Error ? error.message : "磁铁桩孔不适配当前底盘";
   }
