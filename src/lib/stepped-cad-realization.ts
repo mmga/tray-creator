@@ -103,6 +103,7 @@ function trayCuts(
 }
 
 type LocatorPoint = {
+  slot: SteppedCadSlotHoleFeature;
   cx: number;
   cy: number;
   radius: number;
@@ -191,6 +192,7 @@ function selectInterfaceLocatorPoints(
   splitUnit: SteppedCadSplitPartitionUnit,
 ) {
   const candidates = splitUnit.slotHoles.map((slotHole) => ({
+    slot: slotHole,
     cx: slotHole.cx,
     cy: slotHole.cy,
     radius: Math.min(
@@ -497,6 +499,14 @@ function buildSplitPartRealizationPlans({
           }
         }
       }
+    }
+
+    // 下件销与上件孔各自受所在分件的高度限制，均不能碰到所对应的槽底。
+    const conflict = [...assemblyAdditions, ...assemblyCuts].find(({ point, toHeight }) =>
+      toHeight >= point.slot.topHeight - point.slot.depth - 1e-6);
+    if (conflict) {
+      const index = params.slots.findIndex(slot => slot.id === conflict.point.slot.id);
+      throw new Error(`槽位 ${index + 1} 的定位柱或定位孔触及槽底，请增大组间高度差、关闭定位柱或合并分件`);
     }
 
     const label = buildSplitPartLabel(splitUnit.groups, params);

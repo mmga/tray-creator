@@ -625,6 +625,21 @@ describe("CAD Stepped Construction geometry", () => {
     expect(groovedHighMinZ).toBeLessThan(plainHighMinZ);
   });
 
+  it.each([
+    [false, 2, true], [false, 4.8, true], [false, 4.9, false],
+    [true, 2, true], [true, 2.8, true], [true, 3, false],
+  ] as const)("分件定位柱和孔不得打穿上层槽底（装配槽 %s，高差 %s mm）", (recess, rise, blocked) => {
+    const base = createParams();
+    const params = {
+      ...base, enableSplitRecess: recess, enableSplitLocators: true,
+      groups: [base.groups[0], { ...base.groups[1], bottomHeight: 10 + rise }],
+    };
+    expect(measureVolume(createSteppedCadTrayModel(params))).toBeGreaterThan(0);
+    if (blocked) expect(() => createSteppedCadSplitParts(params)).toThrow(/槽位 2.*定位.*槽底.*高度差/);
+    else expect(createSteppedCadSplitParts(params)).toHaveLength(2);
+    expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: false })).toHaveLength(2);
+  });
+
   it("builds printable locator pins when selected", () => {
     const baseParams = createParams();
     const params = {
