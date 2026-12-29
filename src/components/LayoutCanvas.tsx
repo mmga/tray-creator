@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect, useEffectEvent, useMemo, type CSSProperties } from "react";
-import { Undo2 } from "lucide-react";
+import { Redo2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type {
   FreeSlot,
@@ -70,6 +70,7 @@ const MIDDLE_MOUSE_BUTTON = 1;
 interface LayoutCanvasProps {
   isActive?: boolean;
   canUndo?: boolean;
+  canRedo?: boolean;
   locateSlotIds?: string[];
   model: LayoutEditorViewportModel;
   commands: LayoutEditorViewportCommands;
@@ -78,6 +79,7 @@ interface LayoutCanvasProps {
 export default function LayoutCanvas({
   isActive = true,
   canUndo = false,
+  canRedo = false,
   locateSlotIds,
   model,
   commands,
@@ -92,6 +94,7 @@ export default function LayoutCanvas({
     insertSlots,
     duplicateSlots,
     undo,
+    redo,
     saveSnapshot,
     beginContinuousEdit,
     commitContinuousEdit,
@@ -437,12 +440,13 @@ export default function LayoutCanvas({
     clearPointerInteractionState();
   }, [cancelContinuousEdit, clearPointerInteractionState, editInteractionChanged, flushScheduledLiveUpdates]);
 
-  const handleCanvasUndo = useCallback(() => {
+  const restoreCanvasHistory = (restore?: () => void) => {
+    if (!restore || transformPreview) return;
     flushScheduledLiveUpdates();
-    undo?.();
+    restore();
     editInteractionChanged?.(false);
     clearPointerInteractionState();
-  }, [clearPointerInteractionState, editInteractionChanged, flushScheduledLiveUpdates, undo]);
+  };
 
   const selectedMagnetRef = useRef(selectedMagnet);
   useEffect(() => {
@@ -494,7 +498,8 @@ export default function LayoutCanvas({
     onRemoveSlot: removeSlot,
     onRemoveSlots: removeSlots,
     onDuplicateSlots: duplicateSlots,
-    onUndo: handleCanvasUndo,
+    onUndo: () => restoreCanvasHistory(undo),
+    onRedo: canRedo ? () => restoreCanvasHistory(redo) : undefined,
     onCancelInteraction: cancelCanvasInteraction,
     selectedMagnetRef,
     onRemoveMagnet: magnetEditing
@@ -1139,31 +1144,37 @@ export default function LayoutCanvas({
           />
         </div>
 
-        {undo && (
-          <Button type="button" size="sm" variant="outline" aria-label="撤销上一步"
-            className="absolute right-2 top-2 size-11 bg-[#1c1a16]/95 text-[#d8c29a] lg:right-4 lg:top-3 lg:size-9 @min-[26rem]/canvas:w-auto"
-            title={transformPreview ? "请先应用或还原变换预览" : canUndo ? "撤销上一步（Ctrl/⌘ + Z）" : "没有可撤销的编辑"}
-            disabled={!canUndo || !canNavigate || !!transformPreview}
-            onClick={() => {
-              handleCanvasUndo();
-              svgRef.current?.focus({ preventScroll: true });
-            }}>
-            <Undo2 aria-hidden="true" />
-            <span className="hidden text-xs @min-[26rem]/canvas:inline">撤销</span>
-          </Button>
-        )}
-
-        {isEffectiveOversized && (
-          <div role="alert" className="absolute top-14 right-3 z-72 px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm">
-            {fixedUsableArea ? "打印边框超限" : "有效底板超限"}:{" "}
-            {(fixedUsableArea ? trayWidth : effectiveBaseplate.width).toFixed(0)}{" "}
-            ×{" "}
-            {(fixedUsableArea ? trayDepth : effectiveBaseplate.height).toFixed(0)}{" "}
-            mm
+        {/* 窄画布的首行留给视图切换与拆件工具，历史和问题定位在下一行自动换行。 */}
+        <div className="pointer-events-none absolute inset-x-2 top-14 z-10 flex flex-row-reverse flex-wrap items-center gap-1.5 lg:inset-x-4 @min-[25rem]/canvas:top-2 @min-[25rem]/canvas:flex-col @min-[25rem]/canvas:items-end lg:@min-[25rem]/canvas:top-3">
+          <div className="pointer-events-auto flex gap-1.5">
+            {[
+              { label: "撤销", name: "撤销上一步", shortcut: "Ctrl/⌘ + Z", action: undo, available: canUndo, Icon: Undo2 },
+              { label: "重做", name: "重做下一步", shortcut: "Ctrl/⌘ + Shift + Z", action: redo, available: canRedo, Icon: Redo2 },
+            ].map(({ label, name, shortcut, action, available, Icon }) => action && (
+              <Button key={label} type="button" size="sm" variant="outline" aria-label={name}
+                className="size-11 bg-[#1c1a16]/95 text-[#d8c29a] lg:size-9 @min-[28rem]/canvas:w-auto"
+                title={transformPreview ? "请先应用或还原变换预览" : available ? `${name}（${shortcut}）` : `没有可${label}的编辑`}
+                disabled={!available || !canNavigate || !!transformPreview}
+                onClick={() => {
+                  restoreCanvasHistory(action);
+                  svgRef.current?.focus({ preventScroll: true });
+                }}>
+                <Icon aria-hidden="true" />
+                <span className="hidden text-xs @min-[28rem]/canvas:inline">{label}</span>
+              </Button>
+            ))}
           </div>
-        )}
 
-        <div className={`absolute ${isEffectiveOversized ? "top-24" : "top-14"} right-3 z-10`}>
+          {isEffectiveOversized && (
+            <div role="alert" className="px-3 py-1.5 bg-[#3b1515]/90 border border-[#8b1a1a] rounded-sm text-xs text-[#f2b8b8] font-mono backdrop-blur-sm">
+              {fixedUsableArea ? "打印边框超限" : "有效底板超限"}:{" "}
+              {(fixedUsableArea ? trayWidth : effectiveBaseplate.width).toFixed(0)}{" "}
+              ×{" "}
+              {(fixedUsableArea ? trayDepth : effectiveBaseplate.height).toFixed(0)}{" "}
+              mm
+            </div>
+          )}
+
           <CanvasIssueNavigator
             boundaryIds={boundaryIds}
             boundaryLabels={boundaryLabels}

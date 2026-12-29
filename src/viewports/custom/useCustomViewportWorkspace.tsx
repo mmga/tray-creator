@@ -83,6 +83,7 @@ export function useCustomViewportWorkspace({
         key="custom"
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
+        canRedo={model.canRedo}
         model={viewportModel}
         commands={{
           updateSlotPosition: model.updateSlotPosition,
@@ -93,6 +94,7 @@ export function useCustomViewportWorkspace({
           insertSlots: model.insertSlots,
           duplicateSlots: model.duplicateSlots,
           undo: model.undo,
+          redo: model.redo,
           beginContinuousEdit: model.beginContinuousEdit,
           commitContinuousEdit: model.commitContinuousEdit,
           cancelContinuousEdit: model.cancelContinuousEdit,

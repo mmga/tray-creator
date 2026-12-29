@@ -111,6 +111,8 @@ export interface UseSteppedLayoutControllerReturn {
   cancelContinuousEdit: () => void;
   undo: () => void;
   canUndo: boolean;
+  redo: () => void;
+  canRedo: boolean;
   threeGeometry: THREE.BufferGeometry | null;
   volume: number;
   isGenerating: boolean;
@@ -212,6 +214,8 @@ export function useSteppedLayoutController({
     sessionEpoch,
     undo,
     canUndo,
+    redo,
+    canRedo,
     threeGeometry,
     volume,
     isGenerating,
@@ -611,6 +615,8 @@ export function useSteppedLayoutController({
     cancelContinuousEdit,
     undo,
     canUndo,
+    redo,
+    canRedo,
     threeGeometry,
     volume,
     isGenerating,

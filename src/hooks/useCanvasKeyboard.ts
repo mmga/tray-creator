@@ -19,6 +19,7 @@ interface UseCanvasKeyboardOptions {
   onRemoveSlots?: (ids: string[]) => void;
   onDuplicateSlots?: (ids: string[]) => string[] | void;
   onUndo?: () => void;
+  onRedo?: () => void;
   onCancelInteraction?: () => void;
   onSelectAll?: () => void;
   onFocusSelection?: () => void;
@@ -54,7 +55,7 @@ function isInteractiveKeyboardTarget(target: EventTarget | null): boolean {
 /**
  * 画布键盘事件 hook
  *
- * 处理：Delete/Backspace 删除、Ctrl+Z 撤销、方向键微调、
+ * 处理：Delete/Backspace 删除、撤销与重做、方向键微调、
  * Space 平移、Esc 取消、? 快捷键提示
  */
 export function useCanvasKeyboard({
@@ -72,6 +73,7 @@ export function useCanvasKeyboard({
   onRemoveSlots,
   onDuplicateSlots,
   onUndo,
+  onRedo,
   onCancelInteraction,
   onSelectAll,
   onFocusSelection,
@@ -97,7 +99,8 @@ export function useCanvasKeyboard({
     }
 
     const command = event.ctrlKey || event.metaKey;
-    if (command && event.key.toLowerCase() === "z" && !event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase();
+    if (command && key === "z" && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       onUndo?.();
       return;
@@ -112,13 +115,22 @@ export function useCanvasKeyboard({
     }
     if (isPointerBusy?.()) return;
 
+    if (onRedo && !event.altKey && (
+      (command && event.shiftKey && key === "z") ||
+      (event.ctrlKey && !event.metaKey && !event.shiftKey && key === "y")
+    )) {
+      event.preventDefault();
+      onRedo();
+      return;
+    }
+
     if (!event.altKey && !event.shiftKey) {
-      if (command && event.key.toLowerCase() === "a" && onSelectAll) {
+      if (command && key === "a" && onSelectAll) {
         event.preventDefault();
         onSelectAll();
         return;
       }
-      if (!command && event.key.toLowerCase() === "f" && onFocusSelection) {
+      if (!command && key === "f" && onFocusSelection) {
         event.preventDefault();
         onFocusSelection();
         return;

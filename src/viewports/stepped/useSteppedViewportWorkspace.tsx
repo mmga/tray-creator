@@ -103,6 +103,7 @@ export function useSteppedViewportWorkspace({
         locateSlotIds={locateSlotIds}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
+        canRedo={model.canRedo}
         model={buildSteppedLayoutEditorViewportModel({
           params: model.params,
           focusedGroupId: previewGroupId,
@@ -128,6 +129,7 @@ export function useSteppedViewportWorkspace({
             ),
           duplicateSlots: model.duplicateSlots,
           undo: model.undo,
+          redo: model.redo,
           beginContinuousEdit: model.beginContinuousEdit,
           commitContinuousEdit: model.commitContinuousEdit,
           cancelContinuousEdit: model.cancelContinuousEdit,

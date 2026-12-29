@@ -88,6 +88,12 @@ describe("useCustomLayout", () => {
     expect(result.current.params.boundarySpacing).toBe(8);
     expect(result.current.canUndo).toBe(true);
     expect(result.current.isPreviewStale).toBe(true);
+
+    act(() => result.current.undo());
+    expect(result.current.canRedo).toBe(true);
+    act(() => result.current.redo());
+    expect(result.current.params).toMatchObject({ spacing: 8, boundarySpacing: 8 });
+    expect(result.current.canRedo).toBe(false);
   });
 
   it("adds, inserts, duplicates, trims, and removes slots", () => {

@@ -81,6 +81,7 @@ export interface LayoutEditorViewportCommands {
   insertSlots?: (slots: SymmetryInsertSlot[]) => void;
   duplicateSlots?: (ids: string[]) => string[] | void;
   undo?: () => void;
+  redo?: () => void;
   saveSnapshot?: () => void;
   beginContinuousEdit?: () => boolean | void;
   commitContinuousEdit?: () => void;

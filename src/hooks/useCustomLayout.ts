@@ -124,6 +124,8 @@ interface UseCustomLayoutReturn {
   };
   undo: () => void;
   canUndo: boolean;
+  redo: () => void;
+  canRedo: boolean;
   // 3D 相关
   threeGeometry: THREE.BufferGeometry | null;
   volume: number; // in mm^3
@@ -178,6 +180,8 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     sessionEpoch,
     undo,
     canUndo,
+    redo,
+    canRedo,
     threeGeometry,
     volume,
     bodyVolume,
@@ -500,6 +504,8 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     effectiveDimensions,
     undo,
     canUndo,
+    redo,
+    canRedo,
     threeGeometry,
     volume,
     bodyVolume,

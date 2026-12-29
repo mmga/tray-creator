@@ -96,6 +96,8 @@ export type SteppedViewportModel = Pick<
   | "duplicateSlots"
   | "undo"
   | "canUndo"
+  | "redo"
+  | "canRedo"
   | "beginContinuousEdit"
   | "commitContinuousEdit"
   | "pauseOutlinePreview"

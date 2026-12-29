@@ -347,6 +347,8 @@ interface TestLayoutCanvasProps {
   onInsertSlots?: (slots: SymmetryInsertSlot[]) => void;
   onDuplicateSlots?: (ids: string[]) => string[] | void;
   onUndo?: () => void;
+  onRedo?: () => void;
+  canRedo?: boolean;
   onSaveSnapshot?: () => void;
   onSelectionChange?: (ids: string[]) => void;
   onEditInteractionChange?: (isInteracting: boolean) => void;
@@ -374,6 +376,8 @@ function TestLayoutCanvas({
   onInsertSlots,
   onDuplicateSlots,
   onUndo,
+  onRedo,
+  canRedo,
   onSaveSnapshot,
   onSelectionChange,
   onEditInteractionChange,
@@ -392,6 +396,7 @@ function TestLayoutCanvas({
   return (
     <LayoutCanvas
       isActive={isActive}
+      canRedo={canRedo}
       model={{
         trayFrame: {
           width: params.trayWidth,
@@ -424,6 +429,7 @@ function TestLayoutCanvas({
         insertSlots: onInsertSlots,
         duplicateSlots: onDuplicateSlots,
         undo: onUndo,
+        redo: onRedo,
         saveSnapshot: onSaveSnapshot,
         selectionChanged: onSelectionChange,
         editInteractionChanged: onEditInteractionChange,
@@ -1112,6 +1118,23 @@ describe("LayoutCanvas", { timeout: 15000 }, () => {
       );
     });
     expect(onSelectionChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("重做只在当前画布有记录时开放，点击后焦点回到画布", () => {
+    const props = {
+      params: createCustomParams(), onUpdateSlot: vi.fn(), onRemoveSlot: vi.fn(),
+      onUndo: vi.fn(), onRedo: vi.fn(),
+    };
+    const { container, rerender } = render(<TestLayoutCanvas {...props} />);
+    const redo = screen.getByRole("button", { name: "重做下一步" });
+    expect(redo).toBeDisabled();
+    rerender(<TestLayoutCanvas {...props} canRedo isActive={false} />);
+    expect(redo).toBeDisabled();
+    rerender(<TestLayoutCanvas {...props} canRedo />);
+    fireEvent.click(redo);
+    expect(props.onRedo).toHaveBeenCalledTimes(1);
+    expect(props.onUndo).not.toHaveBeenCalled();
+    expect(container.querySelector("svg[tabindex]")).toHaveFocus();
   });
 
   it("routes zoom controls, keyboard hints, and action panel resize interactions", async () => {

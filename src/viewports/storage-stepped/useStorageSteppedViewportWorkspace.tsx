@@ -51,6 +51,8 @@ export type StorageSteppedViewportModel = Pick<
   | "duplicateSlots"
   | "undo"
   | "canUndo"
+  | "redo"
+  | "canRedo"
   | "beginContinuousEdit"
   | "commitContinuousEdit"
   | "cancelContinuousEdit"
@@ -102,6 +104,7 @@ export function useStorageSteppedViewportWorkspace({
         key={`storage-stepped-${model.currentStepIndex}`}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
+        canRedo={model.canRedo}
         model={buildStorageSteppedLayoutEditorViewportModel({
           params: model.params,
           stepIndex: model.currentStepIndex,
@@ -117,6 +120,7 @@ export function useStorageSteppedViewportWorkspace({
           insertSlots: model.insertSlots,
           duplicateSlots: model.duplicateSlots,
           undo: model.undo,
+          redo: model.redo,
           beginContinuousEdit: model.beginContinuousEdit,
           commitContinuousEdit: model.commitContinuousEdit,
           cancelContinuousEdit: model.cancelContinuousEdit,

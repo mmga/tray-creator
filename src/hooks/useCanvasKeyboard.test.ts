@@ -129,6 +129,29 @@ describe("useCanvasKeyboard", () => {
     button.remove();
   });
 
+  it("重做支持 Ctrl/⌘+Shift+Z 和 Ctrl+Y，避开输入框、拖动和浏览器快捷键", () => {
+    const onRedo = vi.fn();
+    let busy = false;
+    renderHook(() => useCanvasKeyboard({
+      selectedIdsRef, slotsRef, onUpdateSlot, onRemoveSlot, onUndo, onRedo,
+      setSelectedIds, setIsRotating, setIsSpacePressed, setIsPanning, setShowHints,
+      isPointerBusy: () => busy,
+    }));
+    const input = document.body.appendChild(document.createElement("input"));
+    const chord = { key: "Z", ctrlKey: true, shiftKey: true };
+    expect(dispatchKeyboardEvent("keydown", chord).defaultPrevented).toBe(true);
+    dispatchKeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey: true });
+    dispatchKeyboardEvent("keydown", { key: "y", ctrlKey: true });
+    expect(dispatchKeyboardEvent("keydown", chord, input).defaultPrevented).toBe(false);
+    input.remove();
+    dispatchKeyboardEvent("keydown", { key: "y", metaKey: true });
+    dispatchKeyboardEvent("keydown", { ...chord, altKey: true });
+    busy = true;
+    dispatchKeyboardEvent("keydown", chord);
+    expect(onRedo).toHaveBeenCalledTimes(3);
+    expect(onUndo).not.toHaveBeenCalled();
+  });
+
   it("拖动时保留取消和撤销，阻止同时移动、删除或打开帮助", () => {
     renderHook(() => useCanvasKeyboard({
       selectedIdsRef, slotsRef, onUpdateSlot, onUpdateSlots, onRemoveSlot, onRemoveSlots,

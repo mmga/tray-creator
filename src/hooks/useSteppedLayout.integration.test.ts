@@ -148,6 +148,10 @@ describe("useSteppedLayout", () => {
     expect(result.current.blockingReason).toBeNull();
     act(() => { result.current.undo(); });
     expect(result.current.blockingReason).toContain("至少添加一个凹槽");
+    expect(result.current.canRedo).toBe(true);
+    act(() => result.current.redo());
+    expect(result.current.blockingReason).toBeNull();
+    expect(result.current.params.slots).toHaveLength(1);
   });
 
   it("固定底板外的槽保留在草稿，整件和分件受阻，移回底板后自动恢复", async () => {
