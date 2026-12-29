@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type * as THREE from "three";
 import { useEditableParams } from "@/hooks/useEditableParams";
-import { useRequestSequence } from "@/hooks/useRequestSequence";
 import { useToast } from "@/hooks/useToast";
 import { isCurrentMagnetHoleEditSession, type ApplyFlatMagnetHoleRequest, type MagnetHoleEditSession } from "@/lib/flat-magnet-hole-application";
 import { prepareStorageMagnetHoleApplication } from "@/lib/stepped-magnet-hole-application";
@@ -211,13 +210,12 @@ export function useStorageStepped(
     areEqual: (left, right) => JSON.stringify(left) === JSON.stringify(right),
   });
 
-  const { nextSeq, isStale } = useRequestSequence();
   const [partsById, setPartsById] = useState<Record<string, CachedPart>>({});
   const [workerErrors, setWorkerErrors] = useState<Record<string, string>>({});
   const [isGenerating, setIsGenerating] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [requestedStepIndex, setCurrentStepIndexState] = useState(0);
-  const latestRequestSeqRef = useRef(0);
+  const generationRef = useRef<AbortController | null>(null);
   const [liftedStepIndex, setLiftedStepIndex] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"assembly" | "single">("assembly");
   const [selectedPartId, setSelectedPartId] = useState<string>(
@@ -229,10 +227,8 @@ export function useStorageStepped(
   }, [partsById]);
 
   useEffect(() => {
-    // 参数提交或 Session 替换后，让在途 Worker 结果失效，避免旧结果覆盖新参数。
-    // loading 状态由请求自身在发现过期后清理，不在 effect 内同步 setState。
-    nextSeq();
-  }, [editable.transactionRevision, editable.sessionEpoch, nextSeq]);
+    generationRef.current?.abort();
+  }, [editable.transactionRevision, editable.sessionEpoch]);
 
   useEffect(
     () => () => {
@@ -240,10 +236,10 @@ export function useStorageStepped(
         part.threeGeometry.dispose();
       }
       partsRef.current = {};
-      latestRequestSeqRef.current = 0;
-      nextSeq();
+      generationRef.current?.abort();
+      generationRef.current = null;
     },
-    [nextSeq],
+    [],
   );
 
   const params = editable.viewParams;
@@ -648,21 +644,24 @@ export function useStorageStepped(
       return;
     }
 
-    const seq = nextSeq();
-    latestRequestSeqRef.current = seq;
+    generationRef.current?.abort();
+    const controller = new AbortController();
+    generationRef.current = controller;
+    const { signal } = controller;
     setIsGenerating(true);
     try {
       const settled = await Promise.allSettled(
         targets.map(async (partId) =>
-          workerPort.generateStorageSteppedPart(snapshot.params, partId),
+          workerPort.generateStorageSteppedPart(snapshot.params, partId, signal),
         ),
       );
-      if (isStale(seq)) return;
+      if (signal.aborted) return;
 
       const nextParts: Record<string, CachedPart> = {};
       const nextErrors: Record<string, string> = {};
       const superseded: THREE.BufferGeometry[] = [];
       for (let index = 0; index < settled.length; index += 1) {
+        if (signal.aborted) break;
         const partId = targets[index];
         const result = settled[index];
         if (result.status !== "fulfilled") {
@@ -672,7 +671,7 @@ export function useStorageStepped(
           continue;
         }
         try {
-          const threeGeometry = await loadThreeGeometry(result.value.geometry);
+          const threeGeometry = await loadThreeGeometry(result.value.geometry, signal);
           nextParts[partId] = {
             ...result.value,
             fingerprint: getStorageSteppedPartFingerprint(
@@ -687,7 +686,7 @@ export function useStorageStepped(
             : "三维几何转换失败";
         }
       }
-      if (isStale(seq)) {
+      if (signal.aborted) {
         for (const part of Object.values(nextParts)) part.threeGeometry.dispose();
         return;
       }
@@ -710,10 +709,12 @@ export function useStorageStepped(
         );
       }
     } finally {
-      // 参数变化可使任一阶段过期，只有请求的所有者可以结束生成状态。
-      if (latestRequestSeqRef.current === seq) setIsGenerating(false);
+      if (generationRef.current === controller) {
+        generationRef.current = null;
+        setIsGenerating(false);
+      }
     }
-  }, [editable, isStale, nextSeq, toast, workerPort]);
+  }, [editable, toast, workerPort]);
 
   const runExport = useCallback(
     async (operation: () => Promise<void>) => {

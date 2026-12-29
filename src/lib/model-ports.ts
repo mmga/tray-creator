@@ -103,6 +103,7 @@ export interface StorageSteppedWorkerPort extends STLExportWorkerPort {
   generateStorageSteppedPart: (
     params: StorageSteppedParams,
     partId: string,
+    signal?: AbortSignal,
   ) => Promise<StorageSteppedPartResult>;
 }
 

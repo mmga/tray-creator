@@ -140,6 +140,29 @@ describe("worker service", () => {
     await expect(promise).resolves.toEqual({ geometry, volume: 321 });
   });
 
+  it("同时撤销整组收纳预览只终止一次线程，不再投递过期托盘，其他请求继续", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const service = trayWorkerService!;
+    const params = createDefaultStorageSteppedParams();
+    const controller = new AbortController();
+    const requests = ["body", "tray-1", "tray-2", "tray-3"].map(partId =>
+      service.generateStorageSteppedPart(params, partId, controller.signal),
+    );
+    const output = service.exportSTL({} as never, "keep.stl");
+    const settled = Promise.allSettled(requests);
+    controller.abort();
+
+    expect(FakeWorker.instances).toHaveLength(2);
+    const [first, next] = FakeWorker.instances;
+    expect(first.terminate).toHaveBeenCalledOnce();
+    expect(first.postMessage).toHaveBeenCalledOnce();
+    const [request] = next.postMessage.mock.calls[0];
+    expect(request.type).toBe("EXPORT_STL");
+    next.emit({ type: "EXPORT_SUCCESS", requestId: request.requestId, filename: "keep.stl", blob: new Blob() });
+    await expect(output).resolves.toMatchObject({ filename: "keep.stl" });
+    for (const result of await settled) expect(result).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+  });
+
   it("routes storage stepped part requests and keeps the assembly offset", async () => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const worker = FakeWorker.instances[0];

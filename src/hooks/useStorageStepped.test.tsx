@@ -351,9 +351,13 @@ describe("useStorageStepped", () => {
       generatePromise = result.current.handleGenerate();
     });
     expect(resolvers).toHaveLength(4);
+    const calls = vi.mocked(worker.generateStorageSteppedPart).mock.calls;
+    const signal = calls[0][2];
+    expect(signal?.aborted).toBe(false);
+    expect(calls.every(call => call[2] === signal)).toBe(true);
 
-    // 参数变化让在途请求过期
     act(() => result.current.setHeightSpec("storage"));
+    expect(signal?.aborted).toBe(true);
 
     await act(async () => {
       for (const resolve of resolvers) {

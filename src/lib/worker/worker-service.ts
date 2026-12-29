@@ -18,6 +18,7 @@ function generateRequestId(): string {
 
 interface PendingRequest {
   request: WorkerRequest;
+  signal?: AbortSignal;
   resolveResponse: (response: WorkerResponse) => void;
   reject: (reason: Error) => void;
 }
@@ -153,11 +154,14 @@ class TrayWorkerService {
 
     const requestId = generateRequestId();
     const abort = () => {
-      const pending = this.pendingRequests.get(requestId);
-      if (!pending) return;
-      const running = this.pendingRequests.keys().next().value === requestId;
-      this.pendingRequests.delete(requestId);
-      pending.reject(signal?.reason);
+      if (!signal || !this.pendingRequests.has(requestId)) return;
+      const running = this.pendingRequests.values().next().value?.signal === signal;
+      // 同一收纳预览的零件共享信号，先整组出队，避免逐件重启线程。
+      for (const [id, pending] of this.pendingRequests) {
+        if (pending.signal !== signal) continue;
+        this.pendingRequests.delete(id);
+        pending.reject(signal.reason);
+      }
       if (running) {
         this.worker?.terminate();
         this.worker = null;
@@ -167,6 +171,7 @@ class TrayWorkerService {
     return new Promise<TResult>((resolve, reject) => {
       this.pendingRequests.set(requestId, {
         request: createRequest(requestId),
+        signal,
         reject,
         resolveResponse: (response) => {
           try {
@@ -388,6 +393,7 @@ class TrayWorkerService {
   public async generateStorageSteppedPart(
     params: StorageSteppedParams,
     partId: string,
+    signal?: AbortSignal,
   ): Promise<{ partId: string; geometry: Geom3; volume: number; assemblyOffset: [number, number, number] }> {
     return this.request(
       (requestId) => ({
@@ -407,6 +413,7 @@ class TrayWorkerService {
           assemblyOffset: data.assemblyOffset,
         };
       },
+      signal,
     );
   }
 
