@@ -25,6 +25,7 @@ import {
   migrateGridLegacyShape,
   migrateSteppedLegacyShape,
   normalizeSlotIds,
+  readImportedBaseHoleParams,
 } from "@/lib/param-legacy-migration";
 import {
   STEPPED_LAYOUT_DEFAULTS,
@@ -42,16 +43,14 @@ import {
   recordValueAdjustment,
 } from "@/lib/param-import-report";
 import {
-  isBaseHoleStructure,
   MAGNET_POST_HOLE_LIMITS,
-  normalizeBaseHoleParams,
   resolveLargestMagneticBaseHolePreset,
 } from "@/lib/base-hole-config";
 import {
   CUSTOM_BOTTOM_HOLLOWING_LIMITS,
 } from "@/lib/custom-config";
 import { getBottomHollowingConfig } from "@/lib/custom-bottom-hollowing";
-import type { BaseHoleStructure, StackableBoxParams } from "@/types/tray";
+import type { StackableBoxParams } from "@/types/tray";
 import {
   applyFlatTrayBaseHoleSupportingThickness,
 } from "@/lib/base-hole-planning";
@@ -208,34 +207,12 @@ function normalizeStackableBoxParams(
 
 function normalizeReportedBaseHoleParams(
   obj: Record<string, unknown>,
-  defaultStructure: BaseHoleStructure,
   recorder?: ImportNormalizationRecorder,
 ) {
-  const previousStructure = obj.baseHoleStructure;
-  const previousLegacyEnabled = obj.enableBaseHole;
   const previousDiameter = obj.magnetPostHoleDiameter;
   const previousDepth = obj.magnetPostHoleDepth;
   const previousSmallBaseHoleSize = obj.smallBaseHoleSize;
-  const normalized = normalizeBaseHoleParams(obj, defaultStructure);
-
-  if (!isBaseHoleStructure(previousStructure)) {
-    if (typeof previousLegacyEnabled === "boolean") {
-      recordMigration(recorder, {
-        path: "baseHoleStructure",
-        label: "底板孔位结构",
-        previousValue: previousLegacyEnabled,
-        normalizedValue: normalized.baseHoleStructure,
-        reason: "旧磁吸孔开关已迁移为互斥的底板孔位结构",
-      });
-    } else {
-      recordDefault(recorder, {
-        path: "baseHoleStructure",
-        label: "底板孔位结构",
-        normalizedValue: normalized.baseHoleStructure,
-        reason: "旧文件未记录底板孔位结构",
-      });
-    }
-  }
+  const normalized = readImportedBaseHoleParams(obj, recorder);
 
   for (const [key, previousValue, normalizedValue] of [
     ["magnetPostHoleDiameter", previousDiameter, normalized.magnetPostHoleDiameter],
@@ -615,7 +592,7 @@ function normalizeGridSlotInstances(
   const previousSlotDiameter = obj.slotDiameter;
   const previousHalfCircleSlots = obj.halfCircleSlots;
   const previousBaseThickness = obj.baseThickness;
-  normalizeReportedBaseHoleParams(obj, "none", recorder);
+  normalizeReportedBaseHoleParams(obj, recorder);
   if (obj.basePlateOnly) {
     obj.baseHoleStructure = "magnetic-base-hole";
   }
@@ -934,7 +911,7 @@ function clampAndFillCustomDerivedFields(
       });
     }
   }
-  normalizeReportedBaseHoleParams(obj, "none", recorder);
+  normalizeReportedBaseHoleParams(obj, recorder);
   normalizeBottomHollowingParams(obj, recorder);
   obj.baseHoleSize = resolveLargestMagneticBaseHolePreset(
     slots.map((slot) => ({
@@ -1351,7 +1328,7 @@ function clampAndFillSteppedDerivedFields(
     clampField(obj, "cornerRadius", STEPPED_LIMITS.cornerRadius, recorder, "cornerRadius", "底板圆角");
   }
 
-  normalizeReportedBaseHoleParams(obj, "none", recorder);
+  normalizeReportedBaseHoleParams(obj, recorder);
   if (obj.splitGrooveDepth !== STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth) {
     recordValueAdjustment(recorder, {
       path: "splitGrooveDepth",

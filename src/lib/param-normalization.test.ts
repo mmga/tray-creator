@@ -871,6 +871,45 @@ it("JSON 指数溢出在旧格式迁移和范围调整前按原字段拒绝", ()
   }
 });
 
+describe("历史底板孔位", () => {
+  it("按实际恢复的铁片孔记录收纳托盘的旧开关迁移", () => {
+    const params = createDefaultStorageSteppedParams();
+    Object.assign(params.trays[0], { baseHoleStructure: undefined, enableBaseHole: true, smallBaseHoleSize: "25" });
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    const tray = normalizeMagnetHoleCandidate("storage-stepped", params, recorder).trays[0];
+    expect(tray).toMatchObject({ baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "25" });
+    expect(adjustments).toContainEqual(expect.objectContaining({
+      path: "trays[0].baseHoleStructure", category: "migration", normalizedValue: tray.baseHoleStructure,
+    }));
+  });
+
+  it("显式零孔布局优先于休眠的旧开关与单孔尺寸", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, baseHoleStructure: "magnet-post-hole", enableBaseHole: "true",
+      magnetPostHoleDepth: null, magnetPostHoles: { schemaVersion: 1, overridesByTargetId: {},
+        defaultPattern: { diameter: 4, depth: 1.5, holes: [] } } };
+    const restored = readDraftParamArtifact({ version: 2, mode: "grid", params }, "grid");
+    expect(restored.magnetPostHoles).toEqual(params.magnetPostHoles);
+  });
+
+  it.each([
+    ["baseHoleStructure", { baseHoleStructure: "unknown" }],
+    ["enableBaseHole", { baseHoleStructure: undefined, enableBaseHole: "true" }],
+    ["smallBaseHoleSize", { baseHoleStructure: "magnetic-base-hole", smallBaseHoleSize: "30" }],
+    ["magnetPostHoleDiameter", { baseHoleStructure: "magnet-post-hole", magnetPostHoleDiameter: "4" }],
+    ["magnetPostHoleDepth", { baseHoleStructure: "magnet-post-hole", magnetPostHoleDepth: null }],
+  ] as const)("明确写入的 %s 无效时不能变成无孔或另一种孔", (key, patch) => {
+    for (const [mode, params] of [
+      ["grid", DEFAULT_TRAY_PARAMS], ["custom", CUSTOM_LAYOUT_DEFAULTS],
+      ["stepped", STEPPED_LAYOUT_DEFAULTS], ["simple-stepped", historicalStepped.params],
+    ] as const) {
+      expect(() => prepareParamFileObject({ version: 1, mode, params: { ...params, ...patch } })).toThrow(key);
+    }
+    const storage = createDefaultStorageSteppedParams();
+    Object.assign(storage.trays[0], patch);
+    expect(() => readDraftParamArtifact(storage, "storage-stepped")).toThrow(`trays[0].${key}`);
+  });
+});
+
 describe("损坏的槽位快照", () => {
   it("阶梯未知槽形和形状缺失的长槽不能改成圆槽，保留等径旧圆槽", () => {
     const slot = { id: "a", x: 30, y: 40, width: 25, height: 25, rotation: 0, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id };

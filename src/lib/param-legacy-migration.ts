@@ -15,6 +15,7 @@ import type {
   SteppedLayoutParams,
 } from "@/types/custom-tray";
 import type { TrayParams } from "@/types/tray";
+import { isBaseHoleStructure, normalizeBaseHoleParams } from "@/lib/base-hole-config";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import {
   GROUP_COLORS,
@@ -26,6 +27,45 @@ import {
   recordDefault,
   recordMigration,
 } from "@/lib/param-import-report";
+
+export function readImportedBaseHoleParams(
+  obj: Record<string, unknown>,
+  recorder?: ImportNormalizationRecorder,
+  stepIndex?: number,
+) {
+  const prefix = stepIndex === undefined ? "" : `trays[${stepIndex}].`;
+  if (obj.baseHoleStructure !== undefined && !isBaseHoleStructure(obj.baseHoleStructure)) {
+    throw new Error(`${prefix}baseHoleStructure: 底板孔位结构无效`);
+  }
+  const normalized = normalizeBaseHoleParams(obj, "none");
+  if (obj.baseHoleStructure === undefined) {
+    const path = `${prefix}baseHoleStructure`;
+    const label = stepIndex === undefined ? "底板孔位结构" : `第 ${stepIndex + 1} 阶底板孔位`;
+    const normalizedValue = normalized.baseHoleStructure;
+    if (obj.enableBaseHole === undefined) {
+      recordDefault(recorder, { path, label, normalizedValue, reason: "旧文件未记录底板孔位结构" });
+    } else if (typeof obj.enableBaseHole === "boolean") {
+      recordMigration(recorder, {
+        path, label, normalizedValue, previousValue: obj.enableBaseHole,
+        reason: "旧磁吸孔开关已迁移为互斥的底板孔位结构",
+      });
+    } else {
+      throw new Error(`${prefix}enableBaseHole: 旧磁吸孔开关必须为布尔值`);
+    }
+  }
+  if (normalized.baseHoleStructure === "magnetic-base-hole" &&
+      obj.smallBaseHoleSize !== undefined && obj.smallBaseHoleSize !== normalized.smallBaseHoleSize) {
+    throw new Error(`${prefix}smallBaseHoleSize: 小尺寸铁片规格必须为 "20" 或 "25"`);
+  }
+  if (normalized.baseHoleStructure === "magnet-post-hole" && obj.magnetPostHoles === undefined) {
+    for (const key of ["magnetPostHoleDiameter", "magnetPostHoleDepth"] as const) {
+      if (obj[key] !== undefined && !Number.isFinite(obj[key])) {
+        throw new Error(`${prefix}${key}: 磁铁桩孔尺寸必须为有限数字`);
+      }
+    }
+  }
+  return normalized;
+}
 
 function requireNumber(obj: Record<string, unknown>, key: string) {
   if (typeof obj[key] !== "number") {

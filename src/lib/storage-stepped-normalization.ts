@@ -1,4 +1,3 @@
-import { isBaseHoleStructure, normalizeBaseHoleParams } from "@/lib/base-hole-config";
 import { normalizeFreeSlotInstanceSnapshot } from "@/lib/slot-instance-factory";
 import {
   STORAGE_STEPPED_HEIGHT_SPECS,
@@ -16,7 +15,7 @@ import type {
 } from "@/types/storage-stepped";
 import type { ImportNormalizationRecorder } from "@/lib/param-import-report";
 import { recordDefault } from "@/lib/param-import-report";
-import { normalizeSlotIds } from "@/lib/param-legacy-migration";
+import { normalizeSlotIds, readImportedBaseHoleParams } from "@/lib/param-legacy-migration";
 
 const EPSILON = 1e-6;
 
@@ -79,21 +78,7 @@ function normalizeTray(
   );
   normalizeSlotIds(slots, raw, recorder, `${path}.slots`);
 
-  if (
-    raw.baseHoleStructure !== undefined &&
-    !isBaseHoleStructure(raw.baseHoleStructure)
-  ) {
-    throw new Error(`${path}.baseHoleStructure: 底板孔位结构无效`);
-  }
-  const baseHole = normalizeBaseHoleParams(raw, "none");
-  if (raw.baseHoleStructure === undefined) {
-    recordDefault(recorder, {
-      path: `${path}.baseHoleStructure`,
-      label: `第 ${expectedStepIndex + 1} 阶底板孔位`,
-      normalizedValue: "none",
-      reason: "旧文件未记录该托盘的底板孔位，按关闭处理",
-    });
-  }
+  const baseHole = readImportedBaseHoleParams(raw, recorder, expectedStepIndex);
 
   const presetId =
     typeof raw.presetId === "string" && raw.presetId
