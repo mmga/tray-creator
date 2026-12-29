@@ -148,7 +148,56 @@ def check_conversion_posts(file):
     check_post_mesh(file, target["width"], target["depth"], floor + params["recessDepth"], floor, holes)
 
 
-def check_post_mesh(file, width, depth, height, floor, holes):
+def circle_samples(x, y, radius):
+    for i in range(64):
+        angle = i * math.tau / 64
+        yield x + radius * math.cos(angle), y + radius * math.sin(angle)
+
+
+def check_grid_posts(file):
+    snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
+    p = snapshot["params"]
+    if (snapshot["version"] != 2 or snapshot["mode"] != "grid" or p["basePlateOnly"] or p["halfCircleSlots"]
+            or p["stackableBox"]["enabled"] or p["baseHoleStructure"] not in ("none", "magnet-post-hole")):
+        raise ValueError(f"{file.name} 需要完整网格托盘与同名现行参数，仅支持无孔或磁铁桩孔")
+    sx, sy = (p["spacingX"], p["spacingY"]) if p["spacingIndependent"] else (p["spacing"], p["spacing"])
+    mx, my = (p["boundarySpacing"],) * 2 if p["boundarySpacingIndependent"] else (sx, sy)
+    if p["slotShape"] == "circle":
+        w = d = p["slotDiameter"]
+        pitch_x, pitch_y = w + sx, d + sy
+    elif p["slotShape"] == "rectangle":
+        w, d = p["slotWidth"], p["slotHeight"]
+        pitch_x, pitch_y = p["slotBaseWidth"] + sx, p["slotBaseHeight"] + sy
+    else:
+        raise ValueError(f"{file.name} 不支持该网格槽形")
+    if pitch_x <= w or pitch_y <= d:
+        raise ValueError(f"{file.name} 仅支持横纵方向均有隔墙的独立槽")
+    columns, rows = p["columns"], p["rows"]
+    if not all(type(n) is int and 1 <= n <= 30 for n in (columns, rows)):
+        raise ValueError(f"{file.name} 网格行列数无效")
+    width = w + (columns - 1) * pitch_x + 2 * (mx + p["sideBevelWidth"])
+    depth = d + (rows - 1) * pitch_y + 2 * (my + p["sideBevelWidth"])
+    floor = p["baseThickness"]
+    has_posts = p["baseHoleStructure"] == "magnet-post-hole"
+    if has_posts and not p.get("magnetPostHoles"):
+        raise ValueError(f"{file.name} 需要已记录的磁铁桩孔布局")
+    slots, holes = [], []
+    for row in range(rows):
+        y = (row - (rows - 1) / 2) * pitch_y
+        for col in range(columns):
+            x = (col - (columns - 1) / 2) * pitch_x
+            key = f"grid-{row}-{col}"
+            samples = (circle_samples(x, y, w / 2) if p["slotShape"] == "circle" else
+                       [(x + i * w / 2, y + j * d / 2) for i in (-1, 1) for j in (-1, 1)])
+            slots.append((key, samples))
+            if has_posts:
+                layout = p["magnetPostHoles"]
+                pattern = layout["overridesByTargetId"].get(key, layout["defaultPattern"])
+                holes.extend(post_holes(pattern, floor, x, y))
+    check_post_mesh(file, width, depth, floor + p["holeDepth"], floor, holes, slots)
+
+
+def check_post_mesh(file, width, depth, height, floor, holes, slots=()):
     mesh = read_mesh(file)
     box = mesh.BoundBox
     tol = 0.003
@@ -157,7 +206,7 @@ def check_post_mesh(file, width, depth, height, floor, holes):
     if mesh.countComponents() != 1 or not all(abs(a - b) <= tol for a, b in zip(actual, expected)):
         raise ValueError(f"{file.name} 网格断连或轮廓尺寸不符，期望 {expected}，实测 {actual}")
 
-    # 这两种样件在槽底以下只有桩孔底面，面积可发现多切孔和休眠布局误启用。
+    # 这些样件在槽底以下只有桩孔底面，面积可发现多切孔和休眠布局误启用。
     floors = [face for face in mesh.Facets if face.Normal.z > 0.99999]
     if not any(abs(face.Points[0][2] - floor) <= tol for face in floors):
         raise ValueError(f"{file.name} 未找到 Z={floor} mm 的槽底")
@@ -168,26 +217,30 @@ def check_post_mesh(file, width, depth, height, floor, holes):
 
     points = sorted((p.x, p.y, p.z) for p in mesh.Topology[0])
     xs = [p[0] for p in points]
+
+    def check_outline(label, samples, top, bottom):
+        worst = 0
+        for x, y in samples:
+            nearby = points[bisect_left(xs, x - tol):bisect_right(xs, x + tol)]
+            for z in (top, bottom):
+                delta = min((math.dist((x, y, z), p) for p in nearby), default=math.inf)
+                if not delta <= tol:
+                    raise ValueError(f"{file.name} {label} 在 Z={z} mm 的轮廓不完整或偏移超差")
+                worst = max(worst, delta)
+        return worst
+
+    worst = 0
+    for key, samples in slots:
+        worst = max(worst, check_outline(key, samples, height, floor))
     probes = [(x + 0.073, y + 0.113) for x, y, _, _ in holes]
     intersections = vertical_hits((face.Points for face in mesh.Facets), probes)
-    worst = 0
     for index, (x, y, radius, bottom) in enumerate(holes, 1):
         actual = max(intersections[index - 1], default=None)
         if actual is None or not math.isclose(actual, bottom, abs_tol=tol):
             raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm，实测 {actual}")
-        nearby = points[bisect_left(xs, x - radius - tol):bisect_right(xs, x + radius + tol)]
-        for z in (floor, bottom):
-            ring = [p for p in nearby if abs(p[2] - z) <= tol
-                    and abs(math.hypot(p[0] - x, p[1] - y) - radius) <= tol]
-            # 独立定位圆柱的 64 个采样点，允许三角剖分在弦上增加接缝点。
-            for i in range(64):
-                angle = i * math.tau / 64
-                sample = (x + radius * math.cos(angle), y + radius * math.sin(angle), z)
-                delta = min((math.dist(sample, p) for p in ring), default=math.inf)
-                if not delta <= tol:
-                    raise ValueError(f"{file.name} 孔 {index} 在 Z={z} mm 的圆周不完整或偏移超差")
-                worst = max(worst, delta)
-    print(f"{file.name} 共 {len(holes)} 孔，孔底总面积 {area:.5f} mm²，圆周采样位置最大偏差 {worst:.6f} mm")
+        worst = max(worst, check_outline(f"孔 {index} 圆周", circle_samples(x, y, radius), floor, bottom))
+    slot_count = f"{len(slots)} 槽 " if slots else ""
+    print(f"{file.name} 共 {slot_count}{len(holes)} 孔，孔底总面积 {area:.5f} mm²，采样位置最大偏差 {worst:.6f} mm")
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -197,8 +250,9 @@ options.add_argument("--paired-stl", action="store_true", help="要求 STEP 和 
 options.add_argument("--stepped-slots", action="store_true", help="回读无底孔的阶梯圆槽样本及同名现行参数")
 options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--storage-posts", action="store_true", help="回读收纳单件托盘与同名现行参数，核对磁铁桩孔")
+options.add_argument("--grid-posts", action="store_true", help="回读独立网格槽与同名现行参数，核对槽口和磁铁桩孔")
 args = parser.parse_args()
-with_params = args.stepped_slots or args.conversion_posts or args.storage_posts
+with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts
 extension = "stl" if with_params else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
@@ -211,6 +265,9 @@ if args.paired_stl or with_params:
 print("FreeCAD", ".".join(FreeCAD.Version()[:3]), args.folder.resolve(), flush=True)
 
 for file in files:
+    if args.grid_posts:
+        check_grid_posts(file)
+        continue
     if args.storage_posts:
         check_storage_posts(file)
         continue

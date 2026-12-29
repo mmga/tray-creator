@@ -113,6 +113,43 @@ const pattern = (diameter: number, ...positions: [number, number][]) => ({
 const ring = pattern(4, ...Array.from({ length: 8 }, (_, i): [number, number] =>
   [7.5 * Math.cos(i * Math.PI / 4), 7.5 * Math.sin(i * Math.PI / 4)]));
 
+it("网格按独立节距核对槽口、槽底和逐孔覆盖", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/grid-posts-");
+  console.log("网格槽孔样本", folder);
+  const cases: Record<string, Partial<TrayParams>> = {
+    dense: {
+      holeDiameter: 25, slotDiameter: 25.4, baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: { schemaVersion: 1, defaultPattern: ring, overridesByTargetId: {} },
+    },
+    rectangle: {
+      ...createOldWorldGridSlotSnapshot(findOldWorldRectangularPreset("old-world-25x50")!),
+      spacingIndependent: true, spacingX: 2.5, spacingY: 4.2, boundarySpacingIndependent: true, boundarySpacing: 4,
+      baseThickness: 4, baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: {
+        schemaVersion: 1,
+        defaultPattern: { diameter: 4, depth: 1.5, holes: [0, 1, 2, 3].map(i => ({
+          id: String(i), offsetX: 7.5 * Math.cos(i * Math.PI / 2), offsetY: 7.5 * Math.sin(i * Math.PI / 2),
+          diameter: 1 + i * 1.3, depth: 0.8 + i * 0.5,
+        })) },
+        overridesByTargetId: { "grid-1-2": pattern(4), "grid-3-4": pattern(3, [1, 6]) },
+      },
+    },
+    narrow: {
+      rows: 2, columns: 30, spacing: 0.1, cornerRadius: 3.35, baseThickness: 2.42, holeDepth: 2.78,
+      holeDiameter: 20, slotDiameter: 20.54, baseHoleStructure: "none",
+    },
+  };
+  for (const [name, patch] of Object.entries(cases)) {
+    const base = join(folder, name);
+    const params = await roundTrip(base, {
+      mode: "grid", params: normalizeParamsForMode("grid", { ...DEFAULT_TRAY_PARAMS, rows: 4, columns: 5, spacing: 3, ...patch }),
+    });
+    await writeModel(base, createTrayModel(params));
+  }
+  verify(folder, "--grid-posts");
+});
+
 it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未启用布局", async () => {
   await mkdir("tmp", { recursive: true });
   const folder = await mkdtemp("tmp/conversion-");
