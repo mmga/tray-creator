@@ -44,16 +44,15 @@ describe("stepped model service", () => {
     };
     jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
 
+    const { signal } = new AbortController();
     await expect(
-      generateSteppedPreview(STEPPED_LAYOUT_DEFAULTS, workerPort),
+      generateSteppedPreview(STEPPED_LAYOUT_DEFAULTS, workerPort, signal),
     ).resolves.toEqual({
       geometry,
       threeGeometry,
       volume: 789,
     });
-    expect(workerPort.generateStepped).toHaveBeenCalledWith(
-      STEPPED_LAYOUT_DEFAULTS,
-    );
+    expect(workerPort.generateStepped).toHaveBeenCalledWith(STEPPED_LAYOUT_DEFAULTS, signal);
   });
 
   it("builds stepped filenames and exports param file blobs", async () => {

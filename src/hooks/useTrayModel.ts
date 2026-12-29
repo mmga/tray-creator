@@ -106,8 +106,8 @@ export function useTrayModel(): UseTrayModelReturn {
     captureExportContext: () => undefined,
     fingerprintSnapshot: createModelGeometryFingerprint,
     guard: () => trayWorkerService !== null,
-    generatePreview: async (snapshot) =>
-      generateGridPreview(snapshot.params, trayWorkerService!),
+    generatePreview: async (snapshot, signal) =>
+      generateGridPreview(snapshot.params, trayWorkerService!, signal),
     exportModel: async (snapshot, geometry) => {
       return exportGridModelFiles(
         snapshot,

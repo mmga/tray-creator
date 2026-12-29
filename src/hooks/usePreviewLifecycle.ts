@@ -21,7 +21,7 @@ interface UsePreviewLifecycleOptions<P, S, E> {
   /** 校验通过后、任何异步生成前调用；返回值必须与 Snapshot 配对且不再引用可变状态。 */
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
-  generatePreview: (snapshot: S) => Promise<PreviewLifecycleResult | null>;
+  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult | null>;
   exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   onInvalidate?: () => void;
@@ -31,6 +31,7 @@ interface PreviewRequest {
   seq: number;
   fingerprint: string;
   forExport: boolean;
+  controller: AbortController;
 }
 
 interface UsePreviewLifecycleReturn {
@@ -72,19 +73,25 @@ export function usePreviewLifecycle<P, S, E>({
   } | null>(null);
   const { nextSeq, isStale } = useRequestSequence();
 
+  const retirePreview = useCallback(() => {
+    const previous = pendingRef.current?.request;
+    pendingRef.current = null;
+    // 已有导出在等同一份几何时，编辑只废弃显示结果，继续保留点击时的快照。
+    if (previous && !previous.forExport) previous.controller.abort();
+    return nextSeq();
+  }, [nextSeq]);
+
   useEffect(
     () => () => {
-      nextSeq();
-      pendingRef.current = null;
+      retirePreview();
       threeGeometryRef.current?.dispose();
       threeGeometryRef.current = null;
     },
-    [nextSeq],
+    [retirePreview],
   );
 
   const invalidatePreview = useCallback(() => {
-    nextSeq();
-    pendingRef.current = null;
+    retirePreview();
     geometryRef.current = null;
     geometryFingerprintRef.current = null;
     setVolume(0);
@@ -93,7 +100,7 @@ export function usePreviewLifecycle<P, S, E>({
     setIsGenerating(false);
     setIsPreviewStale(true);
     onInvalidate?.();
-  }, [nextSeq, onInvalidate]);
+  }, [retirePreview, onInvalidate]);
 
   const captureValidatedSnapshot = useCallback(() => {
     const snapshot = captureSnapshot(getParams());
@@ -110,7 +117,7 @@ export function usePreviewLifecycle<P, S, E>({
     request: PreviewRequest,
   ): Promise<Geom3 | null> => {
     try {
-      const result = await generatePreview(snapshot);
+      const result = await generatePreview(snapshot, request.controller.signal);
       if (!result) {
         return null;
       }
@@ -155,7 +162,7 @@ export function usePreviewLifecycle<P, S, E>({
         return pending.geometry;
       }
     }
-    const request = { seq: nextSeq(), fingerprint, forExport };
+    const request = { seq: retirePreview(), fingerprint, forExport, controller: new AbortController() };
     setIsGenerating(true);
     try {
       const geometry = generateCurrentPreview(snapshot, request);
@@ -167,7 +174,7 @@ export function usePreviewLifecycle<P, S, E>({
         setIsGenerating(false);
       }
     }
-  }, [generateCurrentPreview, isStale, nextSeq]);
+  }, [generateCurrentPreview, isStale, retirePreview]);
 
   const handleGenerate = useCallback(async () => {
     const current = captureValidatedSnapshot();

@@ -53,6 +53,56 @@ describe("worker service", () => {
     vi.stubGlobal("Worker", FakeWorker as unknown as typeof Worker);
   });
 
+  it("终止运行中的预览后，原队列的导出交给新线程，旧响应与重复取消均无效", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const service = trayWorkerService!;
+    const controller = new AbortController();
+    const old = FakeWorker.instances[0];
+    const preview = service.generateGrid(DEFAULT_TRAY_PARAMS, controller.signal);
+    const output = service.exportSTL({} as never, "saved.stl");
+    expect(old.postMessage).toHaveBeenCalledTimes(1);
+    const { requestId } = old.postMessage.mock.calls[0][0];
+    controller.abort();
+    await expect(preview).rejects.toHaveProperty("name", "AbortError");
+    expect(old.terminate).toHaveBeenCalledTimes(1);
+
+    const next = FakeWorker.instances[1];
+    const [file] = next.postMessage.mock.calls[0];
+    expect(file).toMatchObject({ type: "EXPORT_STL", filename: "saved.stl" });
+    old.emit({ type: "ERROR", requestId, message: "过期的错误" });
+    old.emitError("过期线程退出");
+    next.emit({ type: "EXPORT_SUCCESS", requestId: file.requestId, filename: "saved.stl", blob: new Blob() });
+    await expect(output).resolves.toMatchObject({ filename: "saved.stl" });
+    expect(next.terminate).not.toHaveBeenCalled();
+  });
+
+  it("预先取消和中途撤销排队请求都不打断另一份建模，完成后取消不影响后续任务", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const service = trayWorkerService!;
+    const worker = FakeWorker.instances[0];
+    const canceled = new AbortController();
+    const kept = new AbortController();
+    const base = service.generateBaseConverter(BASE_CONVERTER_DEFAULTS, kept.signal);
+    const preview = service.generateCustom(CUSTOM_LAYOUT_DEFAULTS, canceled.signal);
+    canceled.abort();
+    await expect(preview).rejects.toHaveProperty("name", "AbortError");
+    await expect(service.generateStepped(STEPPED_LAYOUT_DEFAULTS, canceled.signal))
+      .rejects.toHaveProperty("name", "AbortError");
+    const next = service.generateGrid(DEFAULT_TRAY_PARAMS);
+    expect(worker.postMessage).toHaveBeenCalledTimes(1);
+    const success = (i: number) => worker.emit({
+      type: "GENERATION_SUCCESS", requestId: worker.postMessage.mock.calls[i][0].requestId,
+      geometry: {} as never, volumeInfo: 1,
+    });
+    success(0);
+    kept.abort();
+    await expect(base).resolves.toMatchObject({ volume: 1 });
+    expect(worker.postMessage.mock.calls[1][0].type).toBe("GENERATE_GRID");
+    success(1);
+    await expect(next).resolves.toMatchObject({ volume: 1 });
+    expect(worker.terminate).not.toHaveBeenCalled();
+  });
+
   it("将排布轮次交给建模线程并按请求编号接收建议", async () => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const worker = FakeWorker.instances[0];
@@ -436,6 +486,25 @@ describe("worker service", () => {
 
     const settlement = await observeSettlement(promise);
     expect(settlement).toMatchObject({ status: "rejected" });
+  });
+
+  it("排队任务发送失败时，后续请求仍能出队", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const service = trayWorkerService!;
+    const worker = FakeWorker.instances[0];
+    const first = service.generateGrid(DEFAULT_TRAY_PARAMS);
+    const failed = service.generateCustom(CUSTOM_LAYOUT_DEFAULTS);
+    const last = service.generateStepped(STEPPED_LAYOUT_DEFAULTS);
+    worker.postMessage.mockImplementationOnce(() => { throw new Error("发送失败"); });
+    const reply = (i: number) => worker.emit({
+      type: "GENERATION_SUCCESS", requestId: worker.postMessage.mock.calls[i][0].requestId,
+      geometry: {} as never, volumeInfo: i + 1,
+    });
+    reply(0);
+    await expect(failed).rejects.toThrow("发送失败");
+    await expect(first).resolves.toMatchObject({ volume: 1 });
+    reply(2);
+    await expect(last).resolves.toMatchObject({ volume: 3 });
   });
 
   it("propagates synchronous postMessage failures", async () => {

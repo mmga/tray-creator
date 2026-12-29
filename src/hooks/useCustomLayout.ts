@@ -216,8 +216,8 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     },
     fingerprintSnapshot: createModelGeometryFingerprint,
     guard: () => trayWorkerService !== null,
-    generatePreview: async (snapshot) =>
-      generateCustomPreview(snapshot.params, trayWorkerService!),
+    generatePreview: async (snapshot, signal) =>
+      generateCustomPreview(snapshot.params, trayWorkerService!, signal),
     exportModel: async (snapshot, geometry, effectiveDimensions) => {
       return exportCustomModelFiles(
         snapshot,

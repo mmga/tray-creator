@@ -30,9 +30,10 @@ export interface CustomPreviewResult {
 export async function generateCustomPreview(
   params: CustomLayoutParams,
   workerPort: CustomWorkerPort,
+  signal?: AbortSignal,
 ): Promise<CustomPreviewResult> {
-  const result = await workerPort.generateCustom(params);
-  const threeGeometry = await loadThreeGeometry(result.geometry);
+  const result = await workerPort.generateCustom(params, signal);
+  const threeGeometry = await loadThreeGeometry(result.geometry, signal);
 
   return {
     geometry: result.geometry,

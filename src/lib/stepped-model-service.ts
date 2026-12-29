@@ -25,9 +25,10 @@ export interface SteppedSplitPreviewPart
 export async function generateSteppedPreview(
   params: SteppedLayoutParams,
   workerPort: SteppedWorkerPort,
+  signal?: AbortSignal,
 ): Promise<SteppedPreviewResult> {
-  const result = await workerPort.generateStepped(params);
-  const threeGeometry = await loadThreeGeometry(result.geometry);
+  const result = await workerPort.generateStepped(params, signal);
+  const threeGeometry = await loadThreeGeometry(result.geometry, signal);
 
   return {
     geometry: result.geometry,

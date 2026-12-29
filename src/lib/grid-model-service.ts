@@ -26,9 +26,10 @@ export interface GridPreviewResult {
 export async function generateGridPreview(
   params: TrayParams,
   workerPort: GridWorkerPort,
+  signal?: AbortSignal,
 ): Promise<GridPreviewResult> {
-  const result = await workerPort.generateGrid(params);
-  const threeGeometry = await loadThreeGeometry(result.geometry);
+  const result = await workerPort.generateGrid(params, signal);
+  const threeGeometry = await loadThreeGeometry(result.geometry, signal);
 
   return {
     geometry: result.geometry,

@@ -17,6 +17,7 @@ function generateRequestId(): string {
 }
 
 interface PendingRequest {
+  request: WorkerRequest;
   resolveResponse: (response: WorkerResponse) => void;
   reject: (reason: Error) => void;
 }
@@ -106,12 +107,34 @@ class TrayWorkerService {
     } else {
       pending.resolveResponse(data);
     }
+    this.postNext();
+  }
+
+  // 同步建模无法中途读消息。线程只接收队首，取消时仅需重启它，其他请求留在本地。
+  private postNext() {
+    if (!this.pendingRequests.size) return;
+    if (!this.worker && !this.explicitlyTerminated) this.initWorker();
+    if (!this.worker) {
+      this.rejectAllPending(this.workerUnavailableReason ?? new Error("后台建模 Worker 当前不可用"));
+      return;
+    }
+    for (const [id, pending] of this.pendingRequests) {
+      try {
+        this.worker.postMessage(pending.request);
+        return;
+      } catch (error) {
+        this.pendingRequests.delete(id);
+        pending.reject(toWorkerError(error, "后台建模 Worker 请求失败"));
+      }
+    }
   }
 
   private request<TResult>(
     createRequest: (requestId: string) => WorkerRequest,
     decodeResponse: (response: WorkerResponse) => TResult,
+    signal?: AbortSignal,
   ): Promise<TResult> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     // 开发热更新不会替换已启动的 Worker；空闲时重建以加载最新算法，正式版继续复用。
     if (
       process.env.NODE_ENV === "development" &&
@@ -121,39 +144,35 @@ class TrayWorkerService {
       this.worker.terminate();
       this.worker = null;
     }
-    if (!this.worker && !this.explicitlyTerminated) {
-      this.initWorker();
-    }
-    const worker = this.worker;
-    if (!worker) {
-      return Promise.reject(
-        this.workerUnavailableReason ?? new Error("后台建模 Worker 当前不可用"),
-      );
-    }
 
     const requestId = generateRequestId();
+    const abort = () => {
+      const pending = this.pendingRequests.get(requestId);
+      if (!pending) return;
+      const running = this.pendingRequests.keys().next().value === requestId;
+      this.pendingRequests.delete(requestId);
+      pending.reject(signal?.reason);
+      if (running) {
+        this.worker?.terminate();
+        this.worker = null;
+        this.postNext();
+      }
+    };
     return new Promise<TResult>((resolve, reject) => {
-      const rejectWithError = (reason: unknown) => {
-        reject(toWorkerError(reason, "后台建模 Worker 请求失败"));
-      };
       this.pendingRequests.set(requestId, {
-        reject: rejectWithError,
+        request: createRequest(requestId),
+        reject,
         resolveResponse: (response) => {
           try {
             resolve(decodeResponse(response));
           } catch (error) {
-            rejectWithError(error);
+            reject(toWorkerError(error, "后台建模 Worker 请求失败"));
           }
         },
       });
-
-      try {
-        worker.postMessage(createRequest(requestId));
-      } catch (error) {
-        this.pendingRequests.delete(requestId);
-        rejectWithError(error);
-      }
-    });
+      signal?.addEventListener("abort", abort, { once: true });
+      if (this.pendingRequests.size === 1) this.postNext();
+    }).finally(() => signal?.removeEventListener("abort", abort));
   }
 
   public prepareManualSplit(snapshot: ModeParamSnapshot<"grid"> | ModeParamSnapshot<"custom">) {
@@ -188,6 +207,7 @@ class TrayWorkerService {
 
   public async generateGrid(
     params: TrayParams,
+    signal?: AbortSignal,
   ): Promise<{ geometry: Geom3; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_GRID", requestId, params }),
@@ -202,11 +222,13 @@ class TrayWorkerService {
           lidVolume: data.lidVolume,
         };
       },
+      signal,
     );
   }
 
   public async generateCustom(
     params: CustomLayoutParams,
+    signal?: AbortSignal,
   ): Promise<{ geometry: Geom3; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_CUSTOM", requestId, params }),
@@ -221,6 +243,7 @@ class TrayWorkerService {
           lidVolume: data.lidVolume,
         };
       },
+      signal,
     );
   }
 
@@ -264,6 +287,7 @@ class TrayWorkerService {
 
   public async generateBaseConverter(
     params: BaseConverterParams,
+    signal?: AbortSignal,
   ): Promise<{ geometry: Geom3; volume: number }> {
     return this.request(
       (requestId) => ({
@@ -277,6 +301,7 @@ class TrayWorkerService {
         }
         return { geometry: data.geometry, volume: data.volumeInfo };
       },
+      signal,
     );
   }
 
@@ -294,6 +319,7 @@ class TrayWorkerService {
 
   public async generateStepped(
     params: SteppedLayoutParams,
+    signal?: AbortSignal,
   ): Promise<{ geometry: Geom3; volume: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_STEPPED", requestId, params }),
@@ -303,6 +329,7 @@ class TrayWorkerService {
         }
         return { geometry: data.geometry, volume: data.volumeInfo };
       },
+      signal,
     );
   }
 

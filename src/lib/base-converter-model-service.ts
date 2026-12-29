@@ -19,9 +19,10 @@ export interface BaseConverterPreviewResult {
 export async function generateBaseConverterPreview(
   params: BaseConverterParams,
   workerPort: BaseConverterWorkerPort,
+  signal?: AbortSignal,
 ): Promise<BaseConverterPreviewResult> {
-  const result = await workerPort.generateBaseConverter(params);
-  const threeGeometry = await loadThreeGeometry(result.geometry);
+  const result = await workerPort.generateBaseConverter(params, signal);
+  const threeGeometry = await loadThreeGeometry(result.geometry, signal);
   return {
     geometry: result.geometry,
     threeGeometry,

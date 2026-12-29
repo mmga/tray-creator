@@ -65,7 +65,7 @@ describe("usePreviewLifecycle", () => {
     expect(validateSnapshot).toHaveBeenCalledTimes(2);
     expect(fingerprintSnapshot).toHaveBeenCalledTimes(2);
     expect(generatePreview).toHaveBeenCalledTimes(2);
-    expect(generatePreview).toHaveBeenLastCalledWith({ rows: 2 });
+    expect(generatePreview).toHaveBeenLastCalledWith({ rows: 2 }, expect.objectContaining({ aborted: false }));
     expect(toastMock).toHaveBeenCalledWith("info", "请检查网格闭合");
     expect(exportModel).toHaveBeenCalledWith(
       { rows: 2 },
@@ -106,6 +106,7 @@ describe("usePreviewLifecycle", () => {
     await act(async () => { await done; });
 
     expect(generatePreview).toHaveBeenCalledTimes(1);
+    expect(generatePreview.mock.calls[0][1]).toMatchObject({ aborted: false });
     expect(exportModel).toHaveBeenCalledWith({ rows: 1, name: "导出时" }, geometry, "导出时");
     expect(threeGeometry.dispose).toHaveBeenCalledTimes(1);
     expect(result.current.threeGeometry).toBeNull();
@@ -248,6 +249,8 @@ describe("usePreviewLifecycle", () => {
         void result.current.handleGenerate();
       }
     });
+    expect(generatePreview.mock.calls[0][1]).toMatchObject({ aborted: true });
+    expect(generatePreview.mock.calls[1][1]).toMatchObject({ aborted: false });
     first.resolve({ geometry: {} as never, threeGeometry: firstGeometry, volume: 1 });
     await act(async () => { await Promise.resolve(); });
     expect(result.current.isGenerating).toBe(true);

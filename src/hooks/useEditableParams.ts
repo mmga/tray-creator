@@ -32,7 +32,7 @@ interface UseEditableParamsOptions<P, S, E> {
   /** 捕获文件名、尺寸等导出派生值，禁止在 exportModel 中重新读取当前编辑状态。 */
   captureExportContext: (snapshot: S) => E;
   fingerprintSnapshot: (snapshot: S) => string;
-  generatePreview: (snapshot: S) => Promise<PreviewLifecycleResult | null>;
+  generatePreview: (snapshot: S, signal: AbortSignal) => Promise<PreviewLifecycleResult | null>;
   exportModel: (snapshot: S, geometry: Geom3, context: E) => Promise<string | void>;
   validateSnapshot?: (snapshot: S) => string | null;
   /**
@@ -140,9 +140,9 @@ export function useEditableParams<P, S, E>({
 
   // 用 guard 包裹回调，统一吸收"worker 不可用则降级"的重复守卫
   const guardedGeneratePreview = useCallback(
-    async (snapshot: S): Promise<PreviewLifecycleResult | null> => {
+    async (snapshot: S, signal: AbortSignal): Promise<PreviewLifecycleResult | null> => {
       if (guard && !guard()) return null;
-      return generatePreview(snapshot);
+      return generatePreview(snapshot, signal);
     },
     [generatePreview, guard],
   );

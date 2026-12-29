@@ -232,6 +232,7 @@ describe("useCustomLayout", () => {
     expect(generateCustomPreviewMock).toHaveBeenLastCalledWith(
       result.current.persistedParams,
       trayWorkerServiceMock,
+      expect.objectContaining({ aborted: false }),
     );
   });
 

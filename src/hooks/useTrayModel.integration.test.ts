@@ -272,6 +272,7 @@ describe("useTrayModel", () => {
     expect(generateGridPreviewMock).toHaveBeenCalledWith(
       result.current.params,
       trayWorkerServiceMock,
+      expect.objectContaining({ aborted: false }),
     );
 
     act(() => {

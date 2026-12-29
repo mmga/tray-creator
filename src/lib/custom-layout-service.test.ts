@@ -53,16 +53,15 @@ describe("custom layout service", () => {
     };
     jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
 
+    const { signal } = new AbortController();
     await expect(
-      generateCustomPreview(CUSTOM_LAYOUT_DEFAULTS, workerPort),
+      generateCustomPreview(CUSTOM_LAYOUT_DEFAULTS, workerPort, signal),
     ).resolves.toEqual({
       geometry,
       threeGeometry,
       volume: 456,
     });
-    expect(workerPort.generateCustom).toHaveBeenCalledWith(
-      CUSTOM_LAYOUT_DEFAULTS,
-    );
+    expect(workerPort.generateCustom).toHaveBeenCalledWith(CUSTOM_LAYOUT_DEFAULTS, signal);
   });
 
   it("uses the actual tray footprint for filenames and exports JSON alongside STL", async () => {

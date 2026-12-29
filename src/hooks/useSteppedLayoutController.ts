@@ -144,6 +144,7 @@ interface UseSteppedLayoutControllerOptions {
   generatePreview: (
     params: SteppedLayoutParams,
     workerPort: SteppedWorkerPort,
+    signal: AbortSignal,
   ) => Promise<SteppedPreviewResult>;
   exportModel: (
     snapshot: ModeParamSnapshot<"stepped">,
@@ -230,11 +231,11 @@ export function useSteppedLayoutController({
         contouredFootprintStateRef.current,
       ),
     fingerprintSnapshot: createModelGeometryFingerprint,
-    generatePreview: async (snapshot) => {
+    generatePreview: async (snapshot, signal) => {
       if (!trayWorkerService) {
         return null;
       }
-      return generatePreviewForMode(snapshot.params, trayWorkerService);
+      return generatePreviewForMode(snapshot.params, trayWorkerService, signal);
     },
     exportModel: async (snapshot, geometry, effectiveDimensions) => {
       if (!trayWorkerService) {

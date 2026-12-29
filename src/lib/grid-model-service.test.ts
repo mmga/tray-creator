@@ -30,15 +30,26 @@ describe("grid model service", () => {
     };
     jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
 
+    const { signal } = new AbortController();
     await expect(
-      generateGridPreview(DEFAULT_TRAY_PARAMS, workerPort),
+      generateGridPreview(DEFAULT_TRAY_PARAMS, workerPort, signal),
     ).resolves.toEqual({
       geometry,
       threeGeometry,
       volume: 123,
     });
-    expect(workerPort.generateGrid).toHaveBeenCalledWith(DEFAULT_TRAY_PARAMS);
+    expect(workerPort.generateGrid).toHaveBeenCalledWith(DEFAULT_TRAY_PARAMS, signal);
     expect(jscadToThreeGeometryMock).toHaveBeenCalledWith(geometry);
+  });
+
+  it("参数刚失效时不再把已返回的模型转换为预览网格", async () => {
+    const controller = new AbortController();
+    const geometry = {} as never;
+    const workerPort = { generateGrid: vi.fn().mockResolvedValue({ geometry, volume: 1 }), exportSTL: vi.fn() };
+    const pending = generateGridPreview(DEFAULT_TRAY_PARAMS, workerPort, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toHaveProperty("name", "AbortError");
+    expect(jscadToThreeGeometryMock).not.toHaveBeenCalledWith(geometry);
   });
 
   it("builds filenames and exports both STL and JSON blobs", async () => {

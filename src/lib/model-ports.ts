@@ -50,6 +50,7 @@ export interface BoxPartsResult {
 export interface GridWorkerPort extends STLExportWorkerPort {
   generateGrid: (
     params: TrayParams,
+    signal?: AbortSignal,
   ) => Promise<{
     geometry: Geom3;
     volume: number;
@@ -63,6 +64,7 @@ export interface GridWorkerPort extends STLExportWorkerPort {
 export interface CustomWorkerPort extends STLExportWorkerPort {
   generateCustom: (
     params: CustomLayoutParams,
+    signal?: AbortSignal,
   ) => Promise<{
     geometry: Geom3;
     volume: number;
@@ -76,6 +78,7 @@ export interface CustomWorkerPort extends STLExportWorkerPort {
 export interface BaseConverterWorkerPort extends STLExportWorkerPort {
   generateBaseConverter: (
     params: BaseConverterParams,
+    signal?: AbortSignal,
   ) => Promise<{ geometry: Geom3; volume: number }>;
 }
 
@@ -108,6 +111,7 @@ export interface SteppedWorkerPort
     SteppedOutlinePreviewPort {
   generateStepped: (
     params: SteppedLayoutParams,
+    signal?: AbortSignal,
   ) => Promise<{ geometry: Geom3; volume: number }>;
   generateSteppedSplitParts: (
     params: SteppedLayoutParams,

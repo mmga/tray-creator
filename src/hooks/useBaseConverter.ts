@@ -77,8 +77,8 @@ export function useBaseConverter(): UseBaseConverterReturn {
     normalize: normalizeBaseConverterParams,
     validateSnapshot: (snapshot) => getBaseConverterBlockingReason(snapshot.params),
     guard: () => trayWorkerService !== null,
-    generatePreview: async (snapshot) =>
-      generateBaseConverterPreview(snapshot.params, trayWorkerService!),
+    generatePreview: async (snapshot, signal) =>
+      generateBaseConverterPreview(snapshot.params, trayWorkerService!, signal),
     exportModel: async (snapshot, geometry) =>
       exportBaseConverterModelFiles(
         snapshot,
