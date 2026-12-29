@@ -54,8 +54,8 @@ export async function exportGridModelFiles(
   downloadPort: DownloadPort,
 ): Promise<string | void> {
   const box = resolveStackableBoxParams(snapshot.params.stackableBox);
-  if (box.enabled) {
-    const parts = await workerPort.generateGridBoxParts!(snapshot.params);
+  if (box.enabled !== ("body" in geometry)) throw new Error("盒体预览与导出参数不一致，请重新锻造");
+  if ("body" in geometry) {
     const bodyFilename = generateGridBoxSTLFilename(
       box.outerWidth,
       box.outerDepth,
@@ -76,8 +76,8 @@ export async function exportGridModelFiles(
       snapshot,
       async () => {
         const [bodyStl, lidStl] = await Promise.all([
-          workerPort.exportSTL(parts.body, bodyFilename),
-          workerPort.exportSTL(parts.lid, lidFilename),
+          workerPort.exportSTL(geometry.body, bodyFilename),
+          workerPort.exportSTL(geometry.lid, lidFilename),
         ]);
         return {
           files: [bodyStl, lidStl],

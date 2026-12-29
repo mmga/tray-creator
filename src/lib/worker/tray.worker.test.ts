@@ -191,11 +191,12 @@ describe("tray worker", () => {
     });
   });
 
-  it("returns a combined preview and split volumes for an enabled box", async () => {
+  it("盒体响应同时保留原始打印件和旁置预览缓冲区", async () => {
     const workerSelf = await loadWorkerModule();
     const geometry = { id: "grid-geom" };
     const lid = { id: "lid-geom" };
-    const preview = { id: "preview-geom" };
+    const { primitives } = await import("@jscad/modeling");
+    const preview = primitives.cuboid();
     createTrayModel.mockReturnValue(geometry);
     createStackableBoxLid.mockReturnValue(lid);
     createBoxSideBySidePreviewSpacing.mockReturnValue(60);
@@ -219,14 +220,13 @@ describe("tray worker", () => {
 
     expect(createStackableBoxLid).toHaveBeenCalled();
     expect(composeBoxAndLidPreview).toHaveBeenCalledWith(geometry, lid, 60);
-    expect(workerSelf.postMessage).toHaveBeenCalledWith({
-      type: "GENERATION_SUCCESS",
-      requestId: "req-box",
-      geometry: preview,
-      volumeInfo: 120,
-      bodyVolume: 100,
-      lidVolume: 20,
+    const [result, options] = workerSelf.postMessage.mock.lastCall!;
+    expect(result).toMatchObject({
+      type: "BOX_PARTS_SUCCESS", requestId: "req-box", bodyVolume: 100, lidVolume: 20,
+      geometry: { body: geometry, lid },
     });
+    expect(result.geometry.positions).toHaveLength(12 * 9);
+    expect(options.transfer).toEqual([result.geometry.positions.buffer, result.geometry.normals.buffer]);
   });
 
   it("posts generation success for base converter requests", async () => {

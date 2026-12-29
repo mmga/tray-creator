@@ -121,7 +121,27 @@ describe("grid model service", () => {
     );
   });
 
-  it("exports two STLs and a JSON for an enabled box", async () => {
+  it("盒体快照缺少原位零件或盖子未通过磁铁桩孔闭合检查时不触发下载", async () => {
+    const snapshot = captureModeParamSnapshot("grid", {
+      ...DEFAULT_TRAY_PARAMS,
+      stackableBox: { ...DEFAULT_TRAY_PARAMS.stackableBox!, enabled: true },
+      baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: { schemaVersion: 1, overridesByTargetId: {}, defaultPattern: {
+        diameter: 4, depth: 1.5, holes: [{ id: "a", offsetX: 0, offsetY: 0 }],
+      } },
+    });
+    const workerPort = { generateGrid: vi.fn(), exportSTL: vi.fn()
+      .mockResolvedValueOnce({ filename: "body.stl", blob: new Blob() })
+      .mockResolvedValueOnce({ filename: "lid.stl", blob: new Blob(), meshWarning: true }) };
+    const port = { downloadBlob: vi.fn() };
+    await expect(exportGridModelFiles(snapshot, {} as never, workerPort, port)).rejects.toThrow("重新锻造");
+    expect(workerPort.exportSTL).not.toHaveBeenCalled();
+    const parts = { body: {} as never, lid: {} as never, positions: new Float32Array(), normals: new Float32Array() };
+    await expect(exportGridModelFiles(snapshot, parts, workerPort, port)).rejects.toThrow(/lid\.stl.*停止/);
+    expect(port.downloadBlob).not.toHaveBeenCalled();
+  });
+
+  it("网格盒体复用旁置预览中的原位零件，分别导出两个 STL 和同一份参数", async () => {
     const boxParams = {
       ...DEFAULT_TRAY_PARAMS,
       stackableBox: {
@@ -136,14 +156,9 @@ describe("grid model service", () => {
     const lid = { id: "lid-geom" } as never;
     const bodyBlob = new Blob(["body"], { type: "application/sla" });
     const lidBlob = new Blob(["lid"], { type: "application/sla" });
+    const geometry = { body, lid, positions: new Float32Array(), normals: new Float32Array() };
     const workerPort = {
-      generateGrid: vi.fn(),
-      generateGridBoxParts: vi.fn().mockResolvedValue({
-        body,
-        lid,
-        bodyVolume: 100,
-        lidVolume: 20,
-      }),
+      generateGrid: vi.fn().mockResolvedValue({ geometry, volume: 120, bodyVolume: 100, lidVolume: 20 }),
       exportSTL: vi
         .fn()
         .mockResolvedValueOnce({
@@ -157,14 +172,16 @@ describe("grid model service", () => {
     };
     const downloadPort = { downloadBlob: vi.fn() };
 
+    const preview = await generateGridPreview(boxParams, workerPort);
     await exportGridModelFiles(
       captureModeParamSnapshot("grid", boxParams),
-      { id: "unused" } as never,
+      preview.geometry,
       workerPort,
       downloadPort,
     );
 
-    expect(workerPort.generateGridBoxParts).toHaveBeenCalledWith(boxParams);
+    expect(workerPort.generateGrid).toHaveBeenCalledTimes(1);
+    expect(workerPort.exportSTL.mock.calls.map(([part]) => part)).toEqual([body, lid]);
     expect(downloadPort.downloadBlob).toHaveBeenCalledTimes(3);
     expect(downloadPort.downloadBlob).toHaveBeenNthCalledWith(
       1,

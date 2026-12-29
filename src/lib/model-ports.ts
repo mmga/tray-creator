@@ -40,12 +40,10 @@ export interface STLExportWorkerPort {
   ) => Promise<STLExportResult>;
 }
 
-/** 盒体与盖子的打印几何（未旁移）。 */
-export interface BoxPartsResult {
+/** 显示缓冲区中盖子旁置，打印零件保留各自的原坐标。 */
+export interface BoxGeometry extends TriangleBuffers {
   body: Geom3;
   lid: Geom3;
-  bodyVolume: number;
-  lidVolume: number;
 }
 
 /** 分层网格在 Worker 内一次生成预览和通过闭合检查的 STL。 */
@@ -53,7 +51,8 @@ export interface PreparedLayerMesh extends TriangleBuffers {
   stl: Blob;
 }
 
-export type GridGeometry = Geom3 | PreparedLayerMesh;
+export type GridGeometry = Geom3 | PreparedLayerMesh | BoxGeometry;
+export type CustomGeometry = Geom3 | BoxGeometry;
 
 export interface GridWorkerPort extends STLExportWorkerPort {
   generateGrid: (
@@ -65,8 +64,6 @@ export interface GridWorkerPort extends STLExportWorkerPort {
     bodyVolume?: number;
     lidVolume?: number;
   }>;
-  /** 盒体专用：返回未旁移的盒体与盖子打印几何。 */
-  generateGridBoxParts?: (params: TrayParams) => Promise<BoxPartsResult>;
 }
 
 export interface CustomWorkerPort extends STLExportWorkerPort {
@@ -74,13 +71,11 @@ export interface CustomWorkerPort extends STLExportWorkerPort {
     params: CustomLayoutParams,
     signal?: AbortSignal,
   ) => Promise<{
-    geometry: Geom3;
+    geometry: CustomGeometry;
     volume: number;
     bodyVolume?: number;
     lidVolume?: number;
   }>;
-  /** 盒体专用：返回未旁移的盒体与盖子打印几何。 */
-  generateCustomBoxParts?: (params: CustomLayoutParams) => Promise<BoxPartsResult>;
 }
 
 export interface BaseConverterWorkerPort extends STLExportWorkerPort {

@@ -34,6 +34,7 @@ import {
   exportCustomModelFiles,
   generateCustomPreview,
 } from "@/lib/custom-layout-service";
+import type { CustomGeometry } from "@/lib/model-ports";
 import { useEditableParams } from "@/hooks/useEditableParams";
 import { useCustomContouredFootprint } from "@/hooks/useCustomContouredFootprint";
 import { trayWorkerService } from "@/lib/worker/worker-service";
@@ -190,7 +191,8 @@ export function useCustomLayout(): UseCustomLayoutReturn {
   } = useEditableParams<
     CustomLayoutParams,
     ModeParamSnapshot<"custom">,
-    LayoutExtents
+    LayoutExtents,
+    CustomGeometry
   >({
     initialState: CUSTOM_LAYOUT_DEFAULTS,
     normalize: applyCustomBaseHoleSupportingThickness,

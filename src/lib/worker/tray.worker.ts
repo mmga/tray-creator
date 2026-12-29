@@ -36,7 +36,7 @@ import { validateManualSplitSettings, type ManualSplitScene } from "../manual-sp
 import { planManualSplitRoutes, type ManualSplitRoute } from "../manual-split-routes";
 import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometry";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { PreparedLayerMesh, STLExportResult } from "../model-ports";
+import type { BoxGeometry, PreparedLayerMesh, STLExportResult } from "../model-ports";
 import {
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
@@ -55,23 +55,18 @@ function buildSteppedContouredState(
     : { status: "failed", error: outcome.error };
 }
 
-/** 生成与盒体相同外部长宽的打印方向盖子。 */
-function buildBoxLid(box: StackableBoxParams): Geom3 {
-  return createStackableBoxLid({
-    outerWidth: box.outerWidth,
-    outerDepth: box.outerDepth,
-    lidThickness: box.lidThickness,
-    xyFitClearance: box.xyFitClearance,
-  });
-}
-
-/** 组合直立盒体与旁置盖子预览几何。 */
-function buildBoxPreviewGeometry(box: StackableBoxParams, body: Geom3, lid: Geom3) {
-  const spacing = createBoxSideBySidePreviewSpacing(
-    box.outerWidth,
-    box.outerDepth,
-  );
-  return composeBoxAndLidPreview(body, lid, spacing);
+function postBoxPreview(requestId: string, box: StackableBoxParams, body: Geom3) {
+  const lid = createStackableBoxLid(box);
+  const spacing = createBoxSideBySidePreviewSpacing(box.outerWidth, box.outerDepth);
+  const preview = composeBoxAndLidPreview(body, lid, spacing);
+  const { positions, normals } = triangleBuffers(triangulateJscad(preview));
+  self.postMessage({
+    type: "BOX_PARTS_SUCCESS",
+    requestId,
+    geometry: { body, lid, positions, normals },
+    bodyVolume: measureVolume(body),
+    lidVolume: measureVolume(lid),
+  } satisfies WorkerResponse, { transfer: [positions.buffer, normals.buffer] });
 }
 
 // 定义通信接口
@@ -130,16 +125,6 @@ export type WorkerRequest =
       partId: string;
     }
   | {
-      type: "GENERATE_GRID_BOX_PARTS";
-      requestId: string;
-      params: TrayParams;
-    }
-  | {
-      type: "GENERATE_CUSTOM_BOX_PARTS";
-      requestId: string;
-      params: CustomLayoutParams;
-    }
-  | {
       type: "EXPORT_STL";
       requestId: string;
       geometry: Geom3;
@@ -161,15 +146,11 @@ export type WorkerResponse =
       requestId: string;
       geometry: Geom3;
       volumeInfo: number;
-      /** 盒体预览时的盒体/盖子分项体积（普通托盘不返回）。 */
-      bodyVolume?: number;
-      lidVolume?: number;
     }
   | {
       type: "BOX_PARTS_SUCCESS";
       requestId: string;
-      body: Geom3;
-      lid: Geom3;
+      geometry: BoxGeometry;
       bodyVolume: number;
       lidVolume: number;
     }
@@ -249,17 +230,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       const geometry = createTrayModel(req.params);
       const box = resolveStackableBoxParams(req.params.stackableBox);
       if (box.enabled) {
-        const lid = buildBoxLid(box);
-        const bodyVolume = measureVolume(geometry);
-        const lidVolume = measureVolume(lid);
-        self.postMessage({
-          type: "GENERATION_SUCCESS",
-          requestId,
-          geometry: buildBoxPreviewGeometry(box, geometry, lid),
-          volumeInfo: bodyVolume + lidVolume,
-          bodyVolume,
-          lidVolume,
-        });
+        postBoxPreview(requestId, box, geometry);
       } else {
         const volume = measureVolume(geometry);
         if (layerMeshStep(geometry)) {
@@ -296,17 +267,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       const geometry = createCustomTrayModel(req.params, contouredState, undefined, plan);
       const box = resolveStackableBoxParams(req.params.stackableBox);
       if (box.enabled) {
-        const lid = buildBoxLid(box);
-        const bodyVolume = measureVolume(geometry);
-        const lidVolume = measureVolume(lid);
-        self.postMessage({
-          type: "GENERATION_SUCCESS",
-          requestId,
-          geometry: buildBoxPreviewGeometry(box, geometry, lid),
-          volumeInfo: bodyVolume + lidVolume,
-          bodyVolume,
-          lidVolume,
-        });
+        postBoxPreview(requestId, box, geometry);
       } else {
         const volume = measureVolume(geometry);
         self.postMessage({
@@ -316,37 +277,6 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
           volumeInfo: volume,
         });
       }
-    } else if (req.type === "GENERATE_GRID_BOX_PARTS") {
-      const box = resolveStackableBoxParams(req.params.stackableBox);
-      const body = createTrayModel(req.params);
-      const lid = buildBoxLid(box);
-      self.postMessage({
-        type: "BOX_PARTS_SUCCESS",
-        requestId,
-        body,
-        lid,
-        bodyVolume: measureVolume(body),
-        lidVolume: measureVolume(lid),
-      });
-    } else if (req.type === "GENERATE_CUSTOM_BOX_PARTS") {
-      const contouredState = buildCustomContouredState(req.params);
-      const plan = planCustomTrayConstruction(req.params, contouredState);
-      if (plan.bottomHollowing.blocked) {
-        throw new Error(
-          getBottomHollowingBlockingReason(plan.bottomHollowing) ?? "底部镂空结构不适配",
-        );
-      }
-      const box = resolveStackableBoxParams(req.params.stackableBox);
-      const body = createCustomTrayModel(req.params, contouredState, undefined, plan);
-      const lid = buildBoxLid(box);
-      self.postMessage({
-        type: "BOX_PARTS_SUCCESS",
-        requestId,
-        body,
-        lid,
-        bodyVolume: measureVolume(body),
-        lidVolume: measureVolume(lid),
-      });
     } else if (req.type === "GENERATE_BASE_CONVERTER") {
       const geometry = createBaseConverterModel(req.params);
       const volume = measureVolume(geometry);

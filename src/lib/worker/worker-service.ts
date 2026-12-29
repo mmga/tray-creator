@@ -9,7 +9,7 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import type { GridGeometry, STLExportResult } from "../model-ports";
+import type { CustomGeometry, GridGeometry, STLExportResult } from "../model-ports";
 
 let _nextId = 0;
 function generateRequestId(): string {
@@ -35,6 +35,15 @@ function toWorkerError(reason: unknown, fallbackMessage: string): Error {
     return new Error(`${fallbackMessage}：${reason.message}`);
   }
   return new Error(fallbackMessage);
+}
+
+function readTrayPreview(data: WorkerResponse) {
+  if (data.type === "BOX_PARTS_SUCCESS") {
+    const { geometry, bodyVolume, lidVolume } = data;
+    return { geometry, volume: bodyVolume + lidVolume, bodyVolume, lidVolume };
+  }
+  if (data.type !== "GENERATION_SUCCESS") throw new Error(`Unexpected worker response: ${data.type}`);
+  return { geometry: data.geometry, volume: data.volumeInfo };
 }
 
 class TrayWorkerService {
@@ -222,18 +231,9 @@ class TrayWorkerService {
   ): Promise<{ geometry: GridGeometry; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_GRID", requestId, params }),
-      (data) => {
-        if (data.type === "LAYER_MESH_SUCCESS") return { geometry: data.geometry, volume: data.volumeInfo };
-        if (data.type !== "GENERATION_SUCCESS") {
-          throw new Error(`Unexpected worker response: ${data.type}`);
-        }
-        return {
-          geometry: data.geometry,
-          volume: data.volumeInfo,
-          bodyVolume: data.bodyVolume,
-          lidVolume: data.lidVolume,
-        };
-      },
+      (data) => data.type === "LAYER_MESH_SUCCESS"
+        ? { geometry: data.geometry, volume: data.volumeInfo }
+        : readTrayPreview(data),
       signal,
     );
   }
@@ -241,59 +241,11 @@ class TrayWorkerService {
   public async generateCustom(
     params: CustomLayoutParams,
     signal?: AbortSignal,
-  ): Promise<{ geometry: Geom3; volume: number; bodyVolume?: number; lidVolume?: number }> {
+  ): Promise<{ geometry: CustomGeometry; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_CUSTOM", requestId, params }),
-      (data) => {
-        if (data.type !== "GENERATION_SUCCESS") {
-          throw new Error(`Unexpected worker response: ${data.type}`);
-        }
-        return {
-          geometry: data.geometry,
-          volume: data.volumeInfo,
-          bodyVolume: data.bodyVolume,
-          lidVolume: data.lidVolume,
-        };
-      },
+      readTrayPreview,
       signal,
-    );
-  }
-
-  public async generateGridBoxParts(
-    params: TrayParams,
-  ): Promise<{ body: Geom3; lid: Geom3; bodyVolume: number; lidVolume: number }> {
-    return this.request(
-      (requestId) => ({ type: "GENERATE_GRID_BOX_PARTS", requestId, params }),
-      (data) => {
-        if (data.type !== "BOX_PARTS_SUCCESS") {
-          throw new Error(`Unexpected worker response: ${data.type}`);
-        }
-        return {
-          body: data.body,
-          lid: data.lid,
-          bodyVolume: data.bodyVolume,
-          lidVolume: data.lidVolume,
-        };
-      },
-    );
-  }
-
-  public async generateCustomBoxParts(
-    params: CustomLayoutParams,
-  ): Promise<{ body: Geom3; lid: Geom3; bodyVolume: number; lidVolume: number }> {
-    return this.request(
-      (requestId) => ({ type: "GENERATE_CUSTOM_BOX_PARTS", requestId, params }),
-      (data) => {
-        if (data.type !== "BOX_PARTS_SUCCESS") {
-          throw new Error(`Unexpected worker response: ${data.type}`);
-        }
-        return {
-          body: data.body,
-          lid: data.lid,
-          bodyVolume: data.bodyVolume,
-          lidVolume: data.lidVolume,
-        };
-      },
     );
   }
 

@@ -209,7 +209,7 @@ describe("custom layout service", () => {
     ).toBe("tray_custom_46x28_4slots.stl");
   });
 
-  it("exports two STLs and a JSON for an enabled custom box", async () => {
+  it("自定义盒体复用旁置预览中的原位零件，分别导出两个 STL 和同一份参数", async () => {
     const boxParams = {
       ...CUSTOM_LAYOUT_DEFAULTS,
       stackableBox: {
@@ -235,14 +235,9 @@ describe("custom layout service", () => {
     const lid = { id: "lid-geom" } as never;
     const bodyBlob = new Blob(["body"], { type: "application/sla" });
     const lidBlob = new Blob(["lid"], { type: "application/sla" });
+    const geometry = { body, lid, positions: new Float32Array(), normals: new Float32Array() };
     const workerPort = {
-      generateCustom: vi.fn(),
-      generateCustomBoxParts: vi.fn().mockResolvedValue({
-        body,
-        lid,
-        bodyVolume: 100,
-        lidVolume: 20,
-      }),
+      generateCustom: vi.fn().mockResolvedValue({ geometry, volume: 120, bodyVolume: 100, lidVolume: 20 }),
       exportSTL: vi
         .fn()
         .mockResolvedValueOnce({
@@ -256,15 +251,17 @@ describe("custom layout service", () => {
     };
     const downloadPort = { downloadBlob: vi.fn() };
 
+    const preview = await generateCustomPreview(boxParams, workerPort);
     await exportCustomModelFiles(
       captureModeParamSnapshot("custom", boxParams),
-      { id: "unused" } as never,
+      preview.geometry,
       workerPort,
       downloadPort,
       { width: 0, depth: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 },
     );
 
-    expect(workerPort.generateCustomBoxParts).toHaveBeenCalledWith(boxParams);
+    expect(workerPort.generateCustom).toHaveBeenCalledTimes(1);
+    expect(workerPort.exportSTL.mock.calls.map(([part]) => part)).toEqual([body, lid]);
     expect(downloadPort.downloadBlob).toHaveBeenCalledTimes(3);
     expect(downloadPort.downloadBlob).toHaveBeenNthCalledWith(
       1,
