@@ -90,15 +90,16 @@ export function createCustomTrayModel(
     return createStackableBoxCustomModel(params, box, contouredState, preparedPlan);
   }
   const plan = preparedPlan ?? planCustomTrayConstruction(params, contouredState);
-  // 拆件还需要原切体。只对留有实际间隙的直壁镂空整件共用槽底与孔壁交点。
-  if (!captureSplitSource && plan.bottomHollowing.enabled && !plan.bottomHollowing.blocked &&
-      plan.grooves.length && hasHollowTrayClearance(params)) {
+  // 拆件仍需要原切体。直壁整件可共用槽底与孔壁交点。
+  const hasPosts = plan.baseHoles.structure === "magnet-post-hole" && plan.baseHoles.instructions.length > 0;
+  if (!captureSplitSource && (plan.bottomHollowing.enabled || hasPosts) && !plan.bottomHollowing.blocked &&
+      plan.grooves.length && hasLayerClearance(params)) {
     if (plan.footprintStyle === "rectangular" && !params.sideBevelWidth) {
       const [base] = planTrayBodyProfiles(plan.width, plan.depth, plan.height, params.cornerRadius, 0);
-      return createHollowTrayMesh(plan, [createBaseOutline(base)]);
+      return createLayeredTrayMesh(plan, [createBaseOutline(base)]);
     }
     if (plan.footprintStyle !== "rectangular" && contouredState.status === "ready" && contouredState.value.bodies.length) {
-      return createHollowTrayMesh(plan, contouredState.value.bodies.map(body =>
+      return createLayeredTrayMesh(plan, contouredState.value.bodies.map(body =>
         translate([-plan.centerX, -plan.centerY], body.geometry)));
     }
   }
@@ -107,7 +108,7 @@ export function createCustomTrayModel(
   return realizeCustomTrayCuts(source, source.bottomHollowing);
 }
 
-function hasHollowTrayClearance(params: CustomLayoutParams) {
+function hasLayerClearance(params: CustomLayoutParams) {
   // 与网格托盘相同，给相邻轮廓各留一格量化余量。
   const margin = 2 / RENDER_CONFIG.steppedGridScale;
   if (resolveCustomBoundarySpacing(params) < margin) {
@@ -122,7 +123,7 @@ function hasHollowTrayClearance(params: CustomLayoutParams) {
   return !params.slots.some((a, i) => params.slots.some((b, j) => j < i && tooClose(a, b, margin)));
 }
 
-function createHollowTrayMesh(plan: CustomTrayConstructionPlan, outlines: Geom2[]) {
+function createLayeredTrayMesh(plan: CustomTrayConstructionPlan, outlines: Geom2[]) {
   assertBaseHolePlan(plan.baseHoles);
   const { height, bottomHollowing: layout } = plan;
   const cuts = plan.grooves.map(groove => ({
@@ -130,18 +131,22 @@ function createHollowTrayMesh(plan: CustomTrayConstructionPlan, outlines: Geom2[
     toHeight: height,
     footprint: translate([groove.cx, groove.cy], rotateZ(groove.rotation * DEG_TO_RAD, customGrooveProfile(groove))),
   }));
-  for (const region of buildHollowingRegions(layout)) {
-    cuts.push({ fromHeight: 0, toHeight: layout.baseThickness, footprint: hollowingRegionProfile(region) });
+  if (layout.enabled) {
+    for (const region of buildHollowingRegions(layout)) {
+      cuts.push({ fromHeight: 0, toHeight: layout.baseThickness, footprint: hollowingRegionProfile(region) });
+    }
   }
-  // 新版盲孔也投影到了底孔计划，只按镂空计划切一次。
-  for (const { x, y, radius, bottom, top } of layout.holes) {
+  // 镂空磁孔可能也已投影到底孔计划，两份计划只能取其一。
+  for (const hole of layout.enabled ? layout.holes : plan.baseHoles.instructions) {
+    const { x, y, bottom, top } = hole;
+    const radius = "radius" in hole ? hole.radius : hole.diameter / 2;
     cuts.push({
       fromHeight: bottom, toHeight: top,
       footprint: primitives.circle({ center: [x, y], radius, segments: RENDER_CONFIG.cylinderSegments }),
     });
   }
   const mesh = buildLayerMesh(outlines.map(footprint => ({ fromHeight: 0, toHeight: height, footprint })), cuts);
-  if (!mesh) throw new Error("镂空托盘没有可导出的实体，请检查轮廓和槽位");
+  if (!mesh) throw new Error("自定义托盘没有可导出的实体，请检查轮廓和槽位");
   return mesh;
 }
 

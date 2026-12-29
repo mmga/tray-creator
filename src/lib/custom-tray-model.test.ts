@@ -468,7 +468,7 @@ describe("custom tray model", () => {
   });
 });
 
-describe("custom tray bottom hollowing", () => {
+describe("自定义托盘底板与镂空", () => {
   function hollowParams(overrides: Partial<CustomLayoutParams> = {}): CustomLayoutParams {
     return {
       ...CUSTOM_LAYOUT_DEFAULTS,
@@ -493,10 +493,6 @@ describe("custom tray bottom hollowing", () => {
 
   function measureProbe(model: ReturnType<typeof createCustomTrayModel>, point: [number, number, number], size = 0.4) {
     const half = size / 2;
-    const cube = geometries.geom3.fromPoints([[
-      [point[0] - half, point[1] - half, point[2] - half],
-    ]]) as unknown;
-    void cube;
     const box = extrusions.extrudeLinear(
       { height: size },
       geometries.geom2.fromPoints([
@@ -510,6 +506,31 @@ describe("custom tray bottom hollowing", () => {
     const clipped = booleans.intersect(model, moved);
     return measureVolume(clipped) > 1e-6;
   }
+
+  it("普通直壁托盘按槽底和孔底分层，保留空槽与旋转后的偏心桩孔", () => {
+    const params: CustomLayoutParams = {
+      ...hollowingPairedParams,
+      bottomHollowing: undefined,
+      baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: hollowingPairedParams.bottomHollowing!.magnetPostHoles,
+      slots: hollowingPairedParams.slots.map(slot => ({ ...slot, rotation: 90 })),
+    };
+    const model = createCustomTrayModel(params);
+    const step = layerMeshStep(model);
+    expect(step).toBeDefined();
+    const faces = triangulateJscad(model, step).map(face => face.vertices);
+    expect(openEdges(faces)).toEqual([]);
+    // 1.5 mm 位于 0.2 mm 层高的半层边界，孔底的微小偏移也会改变切片层数。
+    expect(new Set(faces.flat().map(point => point[2]))).toEqual(new Set([0, 1.5, 3, 6]));
+    expect(measureProbe(model, [-44, 4, 2])).toBe(true);
+    expect(measureProbe(model, [36, 4, 2])).toBe(false);
+    expect(measureProbe(model, [36, 4, 1])).toBe(true);
+    expect(measureProbe(model, [44, 4, 2])).toBe(true);
+
+    const split = createCustomTrayModel(params, undefined, source => expect(source.grooves).toHaveLength(3));
+    expect(layerMeshStep(split)).toBeUndefined();
+    expect(layerMeshStep(createCustomTrayModel({ ...params, sideBevelWidth: 1 }))).toBeUndefined();
+  });
 
   it("镂空后的模型体积下降而外尺寸与槽位高度不变", () => {
     const solidParams = hollowParams({
