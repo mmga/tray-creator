@@ -150,17 +150,20 @@ describe("tray worker", () => {
     });
   });
 
-  it.each(["GENERATE_GRID", "GENERATE_STEPPED"])("%s 分层网格传回预览缓冲区和与常规导出一致的闭合 STL", async (type) => {
+  it.each([
+    { type: "GENERATE_GRID", params: DEFAULT_TRAY_PARAMS, create: createTrayModel },
+    { type: "GENERATE_CUSTOM", params: CUSTOM_LAYOUT_DEFAULTS, create: createCustomTrayModel },
+    { type: "GENERATE_STEPPED", params: STEPPED_LAYOUT_DEFAULTS, create: createSteppedCadTrayModel },
+  ])("$type 分层网格传回预览缓冲区和与常规导出一致的闭合 STL", async ({ type, params, create }) => {
     const workerSelf = await loadWorkerModule();
     const { primitives } = await import("@jscad/modeling");
     const { exportStl } = await import("../stl-export");
     const { jscadToThreeGeometry } = await import("../jscad-to-three");
     const source = Object.assign(primitives.cylinder({ segments: 24 }), { isLayerMesh: true });
-    const grid = type === "GENERATE_GRID";
-    (grid ? createTrayModel : createSteppedCadTrayModel).mockReturnValue(source);
+    create.mockReturnValue(source);
     measureVolume.mockReturnValue(12);
     await workerSelf.onmessage?.({
-      data: { type, requestId: "layer", params: grid ? DEFAULT_TRAY_PARAMS : STEPPED_LAYOUT_DEFAULTS },
+      data: { type, requestId: "layer", params },
     } as MessageEvent);
 
     const [response, options] = workerSelf.postMessage.mock.lastCall!;

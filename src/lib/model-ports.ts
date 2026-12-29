@@ -60,7 +60,7 @@ export interface PreparedLayerMesh extends TriangleBuffers {
 
 export type LayerGeometry = Geom3 | PreparedLayerMesh;
 export type GridGeometry = LayerGeometry | BoxGeometry;
-export type CustomGeometry = Geom3 | BoxGeometry;
+export type CustomGeometry = LayerGeometry | BoxGeometry;
 
 export interface GridWorkerPort extends STLExportWorkerPort {
   generateGrid: (

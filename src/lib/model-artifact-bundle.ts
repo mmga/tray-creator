@@ -4,8 +4,11 @@ import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type { DownloadPort, LayerGeometry, STLExportWorkerPort } from "@/lib/model-ports";
 import type { AppMode } from "@/types/custom-tray";
 
-export async function prepareLayerSTL(worker: STLExportWorkerPort, geometry: LayerGeometry, filename: string) {
-  return "stl" in geometry ? { blob: geometry.stl, filename } : worker.exportSTL(geometry, filename);
+export async function prepareLayerSTL(
+  worker: STLExportWorkerPort, geometry: LayerGeometry, filename: string, verifyClosed = false,
+) {
+  if ("stl" in geometry) return { blob: geometry.stl, filename };
+  return verifyClosed ? worker.exportSTL(geometry, filename, true) : worker.exportSTL(geometry, filename);
 }
 
 export interface NamedModelArtifact {

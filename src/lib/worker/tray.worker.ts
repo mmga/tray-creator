@@ -81,7 +81,8 @@ async function prepareLayerMesh(geometry: Geom3): Promise<PreparedLayerMesh | un
   return { ...triangleBuffers(triangles), stl };
 }
 
-async function postTrayPreview(requestId: string, geometry: Geom3) {
+async function postTrayPreview(requestId: string, geometry: Geom3, box?: StackableBoxParams) {
+  if (box?.enabled) return postBoxPreview(requestId, box, geometry);
   const volumeInfo = measureVolume(geometry);
   const mesh = await prepareLayerMesh(geometry);
   if (!mesh) {
@@ -245,12 +246,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       self.postMessage({ type: "MANUAL_SPLIT_ROUTE_SUCCESS", requestId, routes } satisfies WorkerResponse);
     } else if (req.type === "GENERATE_GRID") {
       const geometry = createTrayModel(req.params);
-      const box = resolveStackableBoxParams(req.params.stackableBox);
-      if (box.enabled) {
-        postBoxPreview(requestId, box, geometry);
-      } else {
-        await postTrayPreview(requestId, geometry);
-      }
+      await postTrayPreview(requestId, geometry, resolveStackableBoxParams(req.params.stackableBox));
     } else if (req.type === "GENERATE_CUSTOM") {
       const contouredState = buildCustomContouredState(req.params);
       // 生成前验证，不能仅依赖按钮禁用；同一快照只规划一次并复用。
@@ -261,18 +257,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         );
       }
       const geometry = createCustomTrayModel(req.params, contouredState, undefined, plan);
-      const box = resolveStackableBoxParams(req.params.stackableBox);
-      if (box.enabled) {
-        postBoxPreview(requestId, box, geometry);
-      } else {
-        const volume = measureVolume(geometry);
-        self.postMessage({
-          type: "GENERATION_SUCCESS",
-          requestId,
-          geometry,
-          volumeInfo: volume,
-        });
-      }
+      await postTrayPreview(requestId, geometry, resolveStackableBoxParams(req.params.stackableBox));
     } else if (req.type === "GENERATE_BASE_CONVERTER") {
       const geometry = createBaseConverterModel(req.params);
       const volume = measureVolume(geometry);

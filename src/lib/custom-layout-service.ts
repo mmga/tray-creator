@@ -9,7 +9,7 @@ import {
 import type { CustomGeometry, CustomWorkerPort, DownloadPort } from "@/lib/model-ports";
 import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
+import { exportModelArtifactBundle, prepareLayerSTL } from "@/lib/model-artifact-bundle";
 import {
   generateCustomBoxSTLFilename,
   generateCustomSTLFilename,
@@ -120,11 +120,8 @@ export async function exportCustomModelFiles(
       const verifyClosed = resolveCustomFootprintStyle(snapshot.params) === "contoured" &&
         snapshot.params.bottomHollowing?.enabled === true &&
         snapshot.params.slots.some(slot => slot.shape === "ellipse");
-      const stlResult = verifyClosed
-        ? await workerPort.exportSTL(geometry, stlFilename, true)
-        : await workerPort.exportSTL(geometry, stlFilename);
       return {
-        files: [stlResult],
+        files: [await prepareLayerSTL(workerPort, geometry, stlFilename, verifyClosed)],
         companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),
       };
     },

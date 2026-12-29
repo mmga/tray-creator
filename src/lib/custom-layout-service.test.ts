@@ -20,6 +20,18 @@ import {
 } from "@/lib/custom-layout-service";
 
 describe("custom layout service", () => {
+  it("贴合椭圆镂空沿用预览已验证的 STL，参数和文件名仍取自本次快照", async () => {
+    const geometry = { positions: new Float32Array(), normals: new Float32Array(), stl: new Blob(["checked"]) };
+    const workerPort = { generateCustom: vi.fn(), exportSTL: vi.fn() };
+    const downloadBlob = vi.fn();
+    const snapshot = captureModeParamSnapshot("custom", fixture as CustomLayoutParams);
+    await exportCustomModelFiles(snapshot, geometry, workerPort, { downloadBlob },
+      { width: 235.4, depth: 100.6, minX: 0, minY: 0, maxX: 235.4, maxY: 100.6 });
+    expect(workerPort.exportSTL).not.toHaveBeenCalled();
+    expect(downloadBlob).toHaveBeenCalledWith(geometry.stl, "tray_custom_235.4x100.6_4slots.stl");
+    expect(JSON.parse(await downloadBlob.mock.calls[1][0].text()).params.slots).toHaveLength(4);
+  });
+
   it("弧形贴合椭圆镂空导出要求 Worker 校验网格闭合", async () => {
     const geometry = { id: "custom-geom" } as never;
     const workerPort = {

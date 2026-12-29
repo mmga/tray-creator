@@ -315,6 +315,16 @@ describe("worker service", () => {
     });
   });
 
+  it("自定义分层响应保留显示缓冲区、已验证的 STL 和体积", async () => {
+    const { trayWorkerService } = await import("@/lib/worker/worker-service");
+    const worker = FakeWorker.instances[0];
+    const pending = trayWorkerService!.generateCustom(CUSTOM_LAYOUT_DEFAULTS);
+    const { requestId } = worker.postMessage.mock.lastCall![0];
+    const geometry = { positions: new Float32Array(), normals: new Float32Array(), stl: new Blob() };
+    worker.emit({ type: "LAYER_MESH_SUCCESS", requestId, geometry, volumeInfo: 128 });
+    await expect(pending).resolves.toEqual({ geometry, volume: 128 });
+  });
+
   it("网格和自定义盒体预览直接带回打印件与分项体积", async () => {
     const { trayWorkerService } = await import("@/lib/worker/worker-service");
     const worker = FakeWorker.instances[0];

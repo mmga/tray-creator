@@ -45,7 +45,9 @@ function readTrayPreview(data: WorkerResponse) {
     const { geometry, bodyVolume, lidVolume } = data;
     return { geometry, volume: bodyVolume + lidVolume, bodyVolume, lidVolume };
   }
-  if (data.type !== "GENERATION_SUCCESS") throw new Error(`Unexpected worker response: ${data.type}`);
+  if (data.type !== "GENERATION_SUCCESS" && data.type !== "LAYER_MESH_SUCCESS") {
+    throw new Error(`Unexpected worker response: ${data.type}`);
+  }
   return { geometry: data.geometry, volume: data.volumeInfo };
 }
 
@@ -234,9 +236,7 @@ class TrayWorkerService {
   ): Promise<{ geometry: GridGeometry; volume: number; bodyVolume?: number; lidVolume?: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_GRID", requestId, params }),
-      (data) => data.type === "LAYER_MESH_SUCCESS"
-        ? { geometry: data.geometry, volume: data.volumeInfo }
-        : readTrayPreview(data),
+      readTrayPreview,
       signal,
     );
   }
