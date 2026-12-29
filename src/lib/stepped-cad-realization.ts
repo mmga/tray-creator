@@ -177,11 +177,11 @@ function resolveSplitAssemblyMode(
   };
 }
 
-function buildLocatorFootprint(point: LocatorPoint, clearance = 0) {
+function buildLocatorFootprint(point: LocatorPoint) {
   return translate(
     [point.cx, point.cy],
     circle({
-      radius: point.radius + clearance,
+      radius: point.radius,
       segments: INTERFACE_FOOTPRINT_SEGMENTS,
     }),
   ) as Geom2;
@@ -310,8 +310,9 @@ function buildLocatorBands(radius: number, depth: number, fromHeight: number) {
 }
 
 function locatorLayers(point: LocatorPoint, from: number, depth: number, clearance = 0): LocatorLayer[] {
-  return buildLocatorBands(point.radius + clearance, depth, from).map(band => {
-    const center = { ...point, radius: band.radius };
+  // 孔沿用销的收尖高度，每层只增加径向间隙，避免两个台阶错位。
+  return buildLocatorBands(point.radius, depth, from).map(band => {
+    const center = { ...point, radius: band.radius + clearance };
     return {
       point: center, fromHeight: band.from, toHeight: band.to,
       footprint: buildLocatorFootprint(center),

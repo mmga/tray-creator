@@ -663,6 +663,27 @@ describe("CAD Stepped Construction geometry", () => {
     expect(groovedHighMinZ).toBeCloseTo(plainHighMinZ, 3);
   });
 
+  it.each([
+    [false, "profile"], [true, "profile"], [true, "inset"],
+  ] as const)("定位销与孔的收尖段保持单边间隙（装配槽 %s，%s）", (enableSplitRecess, splitGrooveType) => {
+    const params = { ...createParams(), enableSplitLocators: true, enableSplitRecess, splitGrooveType };
+    const { cx, cy } = buildSteppedCadFeatureGraph(params).slotHoles.find(hole => hole.id === "slot-high")!;
+    const [lower, upper] = createSteppedCadSplitParts(params);
+    const base = measureBoundingBox(upper.geometry)[0][2];
+    // 只取穿过测量高度的竖壁，避免把台阶面混入圆周。
+    const radiusAt = (part: typeof lower, z: number) => {
+      const wall = part.geometry.polygons.find(({ vertices }) =>
+        vertices.some(v => v[2] < z) && vertices.some(v => v[2] > z) &&
+        vertices.every(([x, y]) => Math.hypot(x - cx, y - cy) < 4));
+      const [x, y] = wall!.vertices[0];
+      return Math.hypot(x - cx, y - cy);
+    };
+    for (const height of [0.1, 0.59, 0.79, 0.99, 1.19, 1.39, 1.59, 1.79]) {
+      const pin = radiusAt(lower, base + height);
+      expect(radiusAt(upper, base + height) - pin, `距销根 ${height} mm`).toBeCloseTo(0.35, 3);
+    }
+  });
+
   it("builds matching 2mm outline recesses and upper tabs when selected", () => {
     const baseParams = createParams();
     const params = {
