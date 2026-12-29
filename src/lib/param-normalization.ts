@@ -839,12 +839,40 @@ function normalizeCustomSlotInstances(
   }
 }
 
+function normalizeFootprintOptions(
+  obj: Record<string, unknown>,
+  mode: "custom" | "stepped",
+  recorder?: ImportNormalizationRecorder,
+) {
+  const style = obj.footprintStyle;
+  if (style === undefined) {
+    obj.footprintStyle = mode === "custom" ? "rectangular" : "contoured";
+    recordDefault(recorder, {
+      path: "footprintStyle", label: "底座轮廓样式", normalizedValue: obj.footprintStyle,
+      reason: mode === "custom" ? "旧自定义文件默认矩形包络" : "旧阶梯文件默认贴合轮廓",
+    });
+  } else if (style !== "rectangular" && style !== "contoured" && !(mode === "custom" && style === "polygonal")) {
+    throw new Error("footprintStyle: 当前模式不支持该底座轮廓样式");
+  }
+
+  if (obj.traySizingMode === undefined) {
+    obj.traySizingMode = "auto";
+    recordDefault(recorder, {
+      path: "traySizingMode", label: "托盘尺寸模式", normalizedValue: "auto",
+      reason: "旧文件未记录托盘尺寸模式，默认使用自动尺寸",
+    });
+  } else if (obj.traySizingMode !== "auto" && obj.traySizingMode !== "fixed") {
+    throw new Error("traySizingMode: 无法确定托盘采用自动尺寸还是固定尺寸");
+  }
+}
+
 function clampAndFillCustomDerivedFields(
   params: CustomLayoutParams,
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
   const slots = obj.slots as Record<string, unknown>[];
+  normalizeFootprintOptions(obj, "custom", recorder);
   clampField(obj, "trayWidth", CUSTOM_LIMITS.trayWidth, recorder, "trayWidth", "托盘宽度");
   clampField(obj, "trayDepth", CUSTOM_LIMITS.trayDepth, recorder, "trayDepth", "托盘深度");
   clampField(obj, "spacing", CUSTOM_LIMITS.spacing, recorder, "spacing", "凹槽间距");
@@ -853,12 +881,14 @@ function clampAndFillCustomDerivedFields(
   clampField(obj, "holeDepth", CUSTOM_LIMITS.holeDepth, recorder, "holeDepth", "凹槽深度");
   clampField(obj, "cornerRadius", obj.footprintStyle === "polygonal"
     ? CUSTOM_LIMITS.polygonalCornerRadius : CUSTOM_LIMITS.cornerRadius, recorder, "cornerRadius", "圆角半径");
-  if (obj.polygonCornerStyle !== "manual" && obj.polygonCornerStyle !== "tangent") {
+  if (obj.polygonCornerStyle === undefined) {
     obj.polygonCornerStyle = "manual";
     recordDefault(recorder, {
       path: "polygonCornerStyle", label: "直边转角方式", normalizedValue: "manual",
-      reason: "未记录有效转角方式，保留手调圆角行为",
+      reason: "旧文件未记录转角方式，采用手调圆角",
     });
+  } else if (obj.polygonCornerStyle !== "manual" && obj.polygonCornerStyle !== "tangent") {
+    throw new Error("polygonCornerStyle: 无法确定直边转角方式");
   }
   clampField(obj, "sideBevelWidth", CUSTOM_LIMITS.sideBevelWidth, recorder, "sideBevelWidth", "侧面斜角宽度");
 
@@ -883,18 +913,6 @@ function clampAndFillCustomDerivedFields(
   }
   clampField(obj, "disconnectDistance", CUSTOM_LIMITS.disconnectDistance, recorder, "disconnectDistance", "槽群断连距离");
 
-  // 补全 Baseplate Footprint Style；缺失时默认 rectangular 以兼容旧自定义文件（CONTEXT:591）
-  const previousFootprintStyle = obj.footprintStyle;
-  if (previousFootprintStyle !== "rectangular" && previousFootprintStyle !== "contoured" && previousFootprintStyle !== "polygonal") {
-    obj.footprintStyle = "rectangular";
-    recordDefault(recorder, {
-      path: "footprintStyle",
-      label: "底座轮廓样式",
-      normalizedValue: "rectangular",
-      reason: "旧自定义文件未记录底座轮廓样式，默认矩形包络",
-    });
-  }
-
   normalizeStackableBoxParams(obj, recorder);
   const customBox = resolveStackableBoxParams(
     obj.stackableBox as StackableBoxParams | undefined,
@@ -910,17 +928,6 @@ function clampAndFillCustomDerivedFields(
       reason: obj.footprintStyle === "polygonal"
         ? "直边包络自定义托盘不支持堆叠盒体，已关闭"
         : "贴合轮廓自定义托盘不支持堆叠盒体，已关闭",
-    });
-  }
-
-  const previousSizingMode = obj.traySizingMode;
-  obj.traySizingMode = obj.traySizingMode === "fixed" ? "fixed" : "auto";
-  if (previousSizingMode !== obj.traySizingMode) {
-    recordDefault(recorder, {
-      path: "traySizingMode",
-      label: "托盘尺寸模式",
-      normalizedValue: obj.traySizingMode,
-      reason: "旧自定义文件默认使用自动尺寸",
     });
   }
 
@@ -1285,17 +1292,7 @@ function clampAndFillSteppedDerivedFields(
   clampField(obj, "spacing", STEPPED_LIMITS.spacing, recorder, "spacing", "凹槽间距");
   clampField(obj, "holeDepth", STEPPED_LIMITS.holeDepth, recorder, "holeDepth", "凹槽深度");
 
-  // 补全 Baseplate Footprint Style；缺失时默认 contoured 以兼容旧阶梯文件（CONTEXT:592）
-  const previousFootprintStyle = obj.footprintStyle;
-  if (previousFootprintStyle !== "rectangular" && previousFootprintStyle !== "contoured") {
-    obj.footprintStyle = "contoured";
-    recordDefault(recorder, {
-      path: "footprintStyle",
-      label: "底座轮廓样式",
-      normalizedValue: "contoured",
-      reason: "旧阶梯文件未记录底座轮廓样式，默认贴合轮廓",
-    });
-  }
+  normalizeFootprintOptions(obj, "stepped", recorder);
 
   // 补全 boundarySpacing / boundarySpacingIndependent（CONTEXT:611-613）
   if (typeof obj.boundarySpacingIndependent !== "boolean") {
@@ -1332,17 +1329,7 @@ function clampAndFillSteppedDerivedFields(
     }
   }
 
-  // 矩形阶梯专属字段：traySizingMode、cornerRadius（contoured 时休眠但保留）
-  const previousSizingMode = obj.traySizingMode;
-  obj.traySizingMode = obj.traySizingMode === "fixed" ? "fixed" : "auto";
-  if (previousSizingMode !== obj.traySizingMode) {
-    recordDefault(recorder, {
-      path: "traySizingMode",
-      label: "托盘尺寸模式",
-      normalizedValue: obj.traySizingMode,
-      reason: "旧阶梯文件默认使用自动尺寸",
-    });
-  }
+  // 贴合轮廓下保留矩形底板圆角，切回矩形时继续生效。
   if (typeof obj.cornerRadius !== "number" || !Number.isFinite(obj.cornerRadius as number)) {
     obj.cornerRadius = STEPPED_LAYOUT_DEFAULTS.cornerRadius;
     recordDefault(recorder, {

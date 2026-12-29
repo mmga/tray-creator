@@ -41,11 +41,24 @@ describe("Param Normalization Catalog types", () => {
 });
 
 describe("param normalization", () => {
-  it("相切方式经参数还原保留，旧配置和未知值仍使用手调方式", () => {
+  it("相切方式经参数还原保留，旧配置未记录转角方式时使用手调", () => {
     const params = { ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal" as const, polygonCornerStyle: "tangent" as const };
     expect(normalizeParamsForMode("custom", structuredClone(params)).polygonCornerStyle).toBe("tangent");
     expect(normalizeParamsForMode("custom", { ...params, polygonCornerStyle: undefined }).polygonCornerStyle).toBe("manual");
-    expect(normalizeParamsForMode("custom", { ...params, polygonCornerStyle: "unknown" } as never).polygonCornerStyle).toBe("manual");
+  });
+
+  it.each([
+    ["custom", "footprintStyle", "unknown"],
+    ["stepped", "footprintStyle", "polygonal"],
+    ["custom", "traySizingMode", "fixed-size"],
+    ["stepped", "traySizingMode", null],
+    ["custom", "polygonCornerStyle", "unknown"],
+  ] as const)("拒绝把 %s 未知的 %s 替换为其他外形", (mode, key, value) => {
+    const defaults = mode === "custom" ? CUSTOM_LAYOUT_DEFAULTS : STEPPED_LAYOUT_DEFAULTS;
+    const file = { mode, version: 2, params: { ...defaults, [key]: value } };
+    expect(() => prepareParamFileObject(file)).toThrow(key);
+    expect(() => readDraftParamArtifact(file, mode)).toThrow(/重建/);
+    expect(file.params).toMatchObject({ [key]: value });
   });
 
   it("直边圆角支持 30mm 且经快照还原保留，其他样式维持原有上限", () => {
@@ -60,7 +73,7 @@ describe("param normalization", () => {
     }
   });
 
-  it("自定义导入保留直边样式并关闭盒体，阶梯不接受直边", () => {
+  it("自定义导入保留直边样式并关闭盒体", () => {
     const custom = normalizeParamsForMode("custom", {
       ...CUSTOM_LAYOUT_DEFAULTS, footprintStyle: "polygonal",
       traySizingMode: "fixed", smoothingRadius: 23,
@@ -68,10 +81,6 @@ describe("param normalization", () => {
     });
     expect(custom).toMatchObject({ footprintStyle: "polygonal", traySizingMode: "fixed",
       smoothingRadius: 23, stackableBox: { enabled: false } });
-    const stepped = normalizeParamsForMode("stepped", {
-      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "polygonal",
-    } as unknown as SteppedLayoutParams);
-    expect(stepped.footprintStyle).toBe("contoured");
   });
 
   it("自定义模式默认启用磁吸孔并使用 25mm 磁片", () => {
