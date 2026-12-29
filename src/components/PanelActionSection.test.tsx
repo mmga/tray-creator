@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PanelActionSection } from "@/components/PanelActionSection";
+import { MagnetHoleSummaryDialog } from "@/components/MagnetHoleSummaryDialog";
 import { browserDownloadPort } from "@/lib/download-port";
 import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
@@ -137,6 +138,17 @@ describe("PanelActionSection", () => {
     expect(screen.getByText("当前预览已过期。")).toBeInTheDocument();
   });
 
+  it.each(["镂空磁孔", "磁铁桩孔"])("清单按实际孔型汇总%s并提示逐层核对盲孔深度", async label => {
+    render(<MagnetHoleSummaryDialog
+      summary={{ slotCount: 3, rows: [{ label, diameter: 4, depth: 1.5, count: 4, perStep: [] }] }}
+      onClose={vi.fn()} returnFocus={vi.fn()}
+    />);
+    const dialog = await screen.findByRole("dialog", { name: "磁孔清单" });
+    expect(dialog).toHaveTextContent(`3 个托盘槽位，共 4 个${label}`);
+    expect(dialog).toHaveTextContent("逐层核对盲孔深度");
+    expect(dialog).not.toHaveTextContent("腔内无支撑");
+  });
+
   it("打开磁孔清单后保留这次统计，重新打开读取最新计划，空清单不提供下载", async () => {
     const adapter: ManualDraftActionAreaAdapter = {
       kind: "manual",
@@ -159,6 +171,7 @@ describe("PanelActionSection", () => {
     expect(dialog).toHaveTextContent("10 个托盘槽位，共 10 个磁吸孔（每槽 1 个）");
     expect(dialog).toHaveTextContent("腔底 1.2 mm · 腔顶 2.4 mm");
     expect(dialog).toHaveTextContent("腔内无支撑");
+    expect(dialog).not.toHaveTextContent("盲孔深度");
     rerender(<PanelActionSection adapter={adapter} magnetHoles={{ mode: "grid", slotCount: 2, plan: { ...plan, instructions: [] } }} />);
     expect(dialog).toHaveTextContent("10 个托盘槽位");
     fireEvent.click(screen.getByRole("button", { name: "下载 CSV" }));
@@ -167,6 +180,7 @@ describe("PanelActionSection", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "更多操作" })).toHaveFocus());
     expect(await show()).toHaveTextContent("当前方案没有启用的磁孔");
     expect(screen.queryByText(/腔内无支撑/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/盲孔深度/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "下载 CSV" })).not.toBeInTheDocument();
     expect(adapter.perform).not.toHaveBeenCalled();
   });

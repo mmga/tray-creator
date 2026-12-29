@@ -20,8 +20,8 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
   const total = rows.reduce((sum, row) => sum + row.count, 0);
   const subject = slotCount === null ? "1 个底盘"
     : slotCount === 0 && total > 0 ? "1 块底板，无托盘槽位" : `${slotCount} 个托盘槽位`;
-  const holeType = rows.every(row => row.label === "磁铁桩孔") ? "磁铁桩孔"
-    : rows.every(row => row.cavities) ? "磁吸孔" : "磁孔";
+  const holeType = rows.every(row => row.cavities) ? "磁吸孔"
+    : rows.every(row => row.label === rows[0].label) ? rows[0].label : "磁孔";
   const distribution = holesPerSlot === undefined ? "" : `（每槽 ${holesPerSlot} 个）`;
 
   function download() {
@@ -94,7 +94,9 @@ export function MagnetHoleSummaryDialog({ summary, onClose, returnFocus }: Magne
               </p>
             )}
             <p className="text-xs leading-relaxed text-muted-foreground">
-              孔径和孔深均为设计尺寸（mm）。请按磁片标称规格或试装结果选购磁铁。
+              孔径和孔深均为设计尺寸（mm）。
+              {rows.some(row => !row.cavities) && "层高会影响孔深，请在切片预览中逐层核对盲孔深度。"}
+              请按磁片标称规格或试装结果选购磁铁。
             </p>
           </div>
         )}
