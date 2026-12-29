@@ -153,6 +153,7 @@ export function StackableBoxConfig({
                   互补导向斜面 {STACKABLE_BOX_SPECS.guideChamferHeight}mm × {STACKABLE_BOX_SPECS.guideChamferAngle}° ·
                   有效水平承重 {STACKABLE_BOX_SPECS.minLoadBearingWidth}mm · 无悬空水平面
                 </div>
+                <div>盒口顶端逐渐变薄。若切片缺少顶部走线，可试用薄壁检测或 Arachne，复核承重座和盒盖配合。</div>
               </div>
 
               {overflow ? (

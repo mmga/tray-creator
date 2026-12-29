@@ -51,6 +51,7 @@ describe("StackableBoxConfig", () => {
     expect(screen.getByText("最小内壁间距")).toBeInTheDocument();
     expect(screen.getByText(/带盖及堆叠净高 43\.00 mm/)).toBeInTheDocument();
     expect(screen.getByText(/承重座距底 46\.00 mm/)).toBeInTheDocument();
+    expect(screen.getByText(/盒口顶端.*薄壁检测或 Arachne/)).toBeInTheDocument();
     const clearance = screen.getByRole("spinbutton", { name: "XY 配合间隙" });
     expect(clearance).toHaveAttribute("step", "0.01");
     expect(clearance).toBeValid();
