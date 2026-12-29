@@ -73,7 +73,15 @@ function assertWholeExportable(params: StorageSteppedParams): void {
   if (reason) throw new Error(`整套模型当前不可导出：${reason}`);
 }
 
-type PreviewParts = Readonly<Record<string, { fingerprint: string; geometry: LayerGeometry }>>;
+export interface PendingStoragePart {
+  fingerprint: string;
+  request: Promise<StorageSteppedPartResult>;
+  signal: AbortSignal;
+}
+
+type PreviewParts = Readonly<Record<string,
+  { fingerprint: string; geometry: LayerGeometry } | PendingStoragePart
+>>;
 
 async function getPartGeometry(
   params: StorageSteppedParams,
@@ -83,7 +91,13 @@ async function getPartGeometry(
 ): Promise<LayerGeometry> {
   const part = previews?.[partId];
   if (part && part.fingerprint === getStorageSteppedPartFingerprint(params, partId)) {
-    return part.geometry;
+    if ("geometry" in part) return part.geometry;
+    try {
+      return (await part.request).geometry;
+    } catch (error) {
+      // 只有预览取消才按导出快照补建，不能用重试掩盖建模失败。
+      if (!part.signal.aborted || error !== part.signal.reason) throw error;
+    }
   }
   const result = await workerPort.generateStorageSteppedPart(params, partId);
   return result.geometry;

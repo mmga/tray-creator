@@ -47,6 +47,7 @@ import {
 import {
   exportStorageSteppedAllParts,
   exportStorageSteppedPart,
+  type PendingStoragePart,
 } from "@/lib/storage-stepped-model-service";
 import {
   applyStorageSteppedLayoutImport,
@@ -214,7 +215,10 @@ export function useStorageStepped(
   const [workerErrors, setWorkerErrors] = useState<Record<string, string>>({});
   const [isGenerating, setIsGenerating] = useState(false);
   const [requestedStepIndex, setCurrentStepIndexState] = useState(0);
-  const generationRef = useRef<AbortController | null>(null);
+  const generationRef = useRef<{
+    controller: AbortController;
+    pending: Record<string, PendingStoragePart>;
+  } | null>(null);
   const [liftedStepIndex, setLiftedStepIndex] = useState<number | null>(null);
   const [viewMode, setViewMode] = useState<"assembly" | "single">("assembly");
   const [selectedPartId, setSelectedPartId] = useState<string>(
@@ -226,7 +230,7 @@ export function useStorageStepped(
   }, [partsById]);
 
   useEffect(() => {
-    generationRef.current?.abort();
+    generationRef.current?.controller.abort();
   }, [editable.transactionRevision, editable.sessionEpoch]);
 
   useEffect(
@@ -235,7 +239,7 @@ export function useStorageStepped(
         part.threeGeometry.dispose();
       }
       partsRef.current = {};
-      generationRef.current?.abort();
+      generationRef.current?.controller.abort();
       generationRef.current = null;
     },
     [],
@@ -615,7 +619,7 @@ export function useStorageStepped(
   );
 
   const cancelGeneration = useCallback(() => {
-    generationRef.current?.abort();
+    generationRef.current?.controller.abort();
     generationRef.current = null;
     setIsGenerating(false);
   }, []);
@@ -649,16 +653,20 @@ export function useStorageStepped(
       return;
     }
 
-    generationRef.current?.abort();
+    generationRef.current?.controller.abort();
     const controller = new AbortController();
-    generationRef.current = controller;
+    const pending: Record<string, PendingStoragePart> = {};
+    generationRef.current = { controller, pending };
     const { signal } = controller;
     setIsGenerating(true);
     try {
       const settled = await Promise.allSettled(
-        targets.map(async (partId) =>
-          workerPort.generateStorageSteppedPart(snapshot.params, partId, signal),
-        ),
+        targets.map(async (partId) => {
+          const fingerprint = getStorageSteppedPartFingerprint(snapshot.params, partId);
+          const request = workerPort.generateStorageSteppedPart(snapshot.params, partId, signal);
+          pending[partId] = { fingerprint, request, signal };
+          return request;
+        }),
       );
       if (signal.aborted) return;
 
@@ -679,10 +687,7 @@ export function useStorageStepped(
           const threeGeometry = await loadThreeGeometry(result.value.geometry, signal);
           nextParts[partId] = {
             ...result.value,
-            fingerprint: getStorageSteppedPartFingerprint(
-              snapshot.params,
-              partId,
-            ),
+            fingerprint: pending[partId].fingerprint,
             threeGeometry,
           };
         } catch (error) {
@@ -714,7 +719,7 @@ export function useStorageStepped(
         );
       }
     } finally {
-      if (generationRef.current === controller) {
+      if (generationRef.current?.controller === controller) {
         generationRef.current = null;
         setIsGenerating(false);
       }
@@ -753,7 +758,7 @@ export function useStorageStepped(
           partId,
           workerPort,
           downloadPort,
-          partsRef.current,
+          { ...partsRef.current, ...generationRef.current?.pending },
         );
       }),
     [downloadPort, editable, runExport, workerPort],
@@ -777,7 +782,10 @@ export function useStorageStepped(
           "storage-stepped",
           editable.getParams(),
         );
-        await exportStorageSteppedAllParts(snapshot, workerPort, downloadPort, partsRef.current);
+        await exportStorageSteppedAllParts(snapshot, workerPort, downloadPort, {
+          ...partsRef.current,
+          ...generationRef.current?.pending,
+        });
       }),
     [downloadPort, editable, runExport, workerPort],
   );

@@ -321,6 +321,60 @@ describe("useStorageStepped", () => {
     ]);
   });
 
+  it("锻造时同时导出整套和当前托盘，每件只建模一次并保留各自的参数文件", async () => {
+    const { worker, generationCalls, exportCalls } = createFakeWorker();
+    const { port, files } = createDownloadRecorder();
+    const { result } = renderHook(() => useStorageStepped({ workerPort: worker, downloadPort: port }));
+    await act(async () => {
+      await Promise.all([
+        result.current.handleGenerate(),
+        result.current.handleExportAll(),
+        result.current.handleExportCurrentTray(),
+      ]);
+    });
+    expect(generationCalls.map(c => c.partId)).toEqual(["body", "tray-1", "tray-2", "tray-3"]);
+    expect(files).toHaveLength(7);
+    const trays = exportCalls.filter(c => c.filename.includes("tray-step1"));
+    expect(trays).toHaveLength(2);
+    expect(trays[0].geometry).toBe(trays[1].geometry);
+    expect(result.current.parts).toHaveLength(4);
+  });
+
+  it("收纳锻造被取消时仅补建导出所需的主体，保留点击时的高度", async () => {
+    const { worker, generationCalls } = createFakeWorker();
+    vi.mocked(worker.generateStorageSteppedPart).mockImplementationOnce((_params, _id, signal) =>
+      new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))),
+    );
+    const { port, files } = createDownloadRecorder();
+    const { result } = renderHook(() => useStorageStepped({ workerPort: worker, downloadPort: port }));
+    await act(async () => {
+      const preview = result.current.handleGenerate();
+      const exporting = result.current.handleExportBody();
+      expect(worker.generateStorageSteppedPart).toHaveBeenCalledTimes(4);
+      result.current.cancelGeneration();
+      result.current.setHeightSpec("storage");
+      await Promise.all([preview, exporting]);
+    });
+    expect(result.current.parts).toHaveLength(0);
+    expect(generationCalls.at(-1)).toMatchObject({ partId: "body", params: { heightSpecId: "standard" } });
+    expect(worker.generateStorageSteppedPart).toHaveBeenCalledTimes(5);
+    expect(files).toHaveLength(2);
+    expect(files[0].filename).toContain("standard_body");
+  });
+
+  it("锻造中的主体建模失败时整套不下载，不重试掩盖错误", async () => {
+    const { worker } = createFakeWorker();
+    vi.mocked(worker.generateStorageSteppedPart).mockRejectedValueOnce(new Error("主体生成失败"));
+    const { port, files } = createDownloadRecorder();
+    const { result } = renderHook(() => useStorageStepped({ workerPort: worker, downloadPort: port }));
+    await act(async () => {
+      await Promise.all([result.current.handleGenerate(), result.current.handleExportAll()]);
+    });
+    expect(worker.generateStorageSteppedPart).toHaveBeenCalledTimes(4);
+    expect(result.current.workerErrors.body).toBe("主体生成失败");
+    expect(files).toHaveLength(0);
+  });
+
   it("导出复用同一零件的打印几何，改高度只重建主体，改槽位只重建当前托盘", async () => {
     const { worker, generationCalls, exportCalls } = createFakeWorker();
     const { port, files } = createDownloadRecorder();
