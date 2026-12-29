@@ -563,6 +563,18 @@ const paramNormalizationCatalog: ParamNormalizationCatalog = {
   },
 };
 
+function validateIndependentSpacing(obj: Record<string, unknown>, flag: string, ...fields: string[]) {
+  if (obj[flag] !== undefined && typeof obj[flag] !== "boolean") {
+    throw new Error(`${flag}: 独立间距开关必须为布尔值`);
+  }
+  for (const key of fields) {
+    if (obj[flag] === true) requireNumber(obj, key);
+    if (obj[flag] === undefined && obj[key] !== undefined && obj[key] !== obj.spacing) {
+      throw new Error(`${flag}: ${key} 与统一间距不同，无法确定原间距`);
+    }
+  }
+}
+
 function validateGridRequiredFields(params: TrayParams) {
   const obj = params as unknown as Record<string, unknown>;
   for (const field of [
@@ -577,6 +589,13 @@ function validateGridRequiredFields(params: TrayParams) {
     requireNumber(obj, field);
   }
 
+  validateIndependentSpacing(obj, "spacingIndependent", "spacingX", "spacingY");
+  validateIndependentSpacing(obj, "boundarySpacingIndependent", "boundarySpacing");
+  if (obj.zeroSpacingTolerance !== undefined) requireNumber(obj, "zeroSpacingTolerance");
+  if (obj.sideBevelWidth !== undefined) requireNumber(obj, "sideBevelWidth");
+  if (obj.halfCircleSlots !== undefined && typeof obj.halfCircleSlots !== "boolean") {
+    throw new Error("halfCircleSlots: 半圆槽开关必须为布尔值");
+  }
   const holeDiameter = obj.holeDiameter as number;
   if (holeDiameter <= 0 || holeDiameter > 200) {
     throw new Error("holeDiameter: 超出合理范围 (0, 200]");
@@ -727,6 +746,8 @@ function clampAndFillGridDerivedFields(
 
 function validateCustomRequiredFields(params: CustomLayoutParams) {
   const obj = params as unknown as Record<string, unknown>;
+  validateIndependentSpacing(obj, "boundarySpacingIndependent", "boundarySpacing");
+  if (obj.sideBevelWidth !== undefined) requireNumber(obj, "sideBevelWidth");
   for (const field of [
     "trayWidth",
     "trayDepth",
@@ -1118,6 +1139,7 @@ function normalizeMagnetPlacements(
 
 function validateSteppedRequiredFields(params: SteppedLayoutParams) {
   const obj = params as unknown as Record<string, unknown>;
+  validateIndependentSpacing(obj, "boundarySpacingIndependent", "boundarySpacing");
   for (const field of ["trayWidth", "trayDepth", "spacing", "holeDepth"]) {
     requireNumber(obj, field);
   }

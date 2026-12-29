@@ -871,6 +871,53 @@ it("JSON 指数溢出在旧格式迁移和范围调整前按原字段拒绝", ()
   }
 });
 
+describe("旧文件的有效间距与槽形", () => {
+  it.each([
+    ["spacingIndependent", { spacingIndependent: "true", spacingX: 8, spacingY: 2 }],
+    ["spacingIndependent", { spacingIndependent: undefined, spacingX: 8, spacingY: 2 }],
+    ["spacingX", { spacingIndependent: true, spacingX: "8" }],
+    ["spacingY", { spacingIndependent: true, spacingY: undefined }],
+    ["halfCircleSlots", { rows: 1, halfCircleSlots: "true" }],
+    ["zeroSpacingTolerance", { slotShape: "rectangle", spacing: 0, zeroSpacingTolerance: "2" }],
+  ] as const)("网格 %s 损坏时不能用默认值改变托盘几何", (key, patch) => {
+    const file = { version: 2, mode: "grid", params: { ...DEFAULT_TRAY_PARAMS, ...patch } };
+    expect(() => prepareParamFileObject(file)).toThrow(key);
+    expect(() => readDraftParamArtifact(file, "grid")).toThrow(/重建/);
+  });
+
+  it("独立边距必须有明确尺寸，斜角和开关不能从损坏的字段恢复为默认值", () => {
+    for (const [mode, params] of [
+      ["grid", DEFAULT_TRAY_PARAMS], ["custom", CUSTOM_LAYOUT_DEFAULTS], ["stepped", STEPPED_LAYOUT_DEFAULTS],
+    ] as const) {
+      for (const patch of [
+        { boundarySpacingIndependent: 1 },
+        { boundarySpacingIndependent: undefined, boundarySpacing: 7.3 },
+        { boundarySpacingIndependent: true, boundarySpacing: null },
+        { boundarySpacingIndependent: true, boundarySpacing: undefined },
+      ]) {
+        const file = { version: 1, mode, params: { ...params, ...patch } };
+        expect(() => prepareParamFileObject(file)).toThrow(/boundarySpacing.*重建/);
+        expect(() => readDraftParamArtifact(file, mode)).toThrow("boundarySpacing");
+      }
+      if (mode !== "stepped") {
+        const file = { version: 2, mode, params: { ...params, sideBevelWidth: "1.5" } };
+        expect(() => prepareParamFileObject(file)).toThrow(/sideBevelWidth.*重建/);
+      }
+    }
+  });
+
+  it("可还原的统一间距和独立零间距保持原值", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, spacing: 3, spacingIndependent: undefined, spacingX: undefined,
+      spacingY: undefined, boundarySpacingIndependent: undefined, boundarySpacing: undefined, sideBevelWidth: undefined };
+    const file = { version: 1, mode: "grid", params };
+    expect(readDraftParamArtifact(file, "grid")).toMatchObject({
+      spacingX: 3, spacingY: 3, boundarySpacing: 3, sideBevelWidth: 0,
+    });
+    const axes = { spacingIndependent: true, spacingX: 0, spacingY: 2, boundarySpacingIndependent: true, boundarySpacing: 0 };
+    expect(readDraftParamArtifact({ ...file, params: { ...params, ...axes } }, "grid")).toMatchObject(axes);
+  });
+});
+
 describe("历史底板孔位", () => {
   it.each([
     ["basePlateOnly", { basePlateOnly: "true" }],
