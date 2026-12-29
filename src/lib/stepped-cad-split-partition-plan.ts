@@ -23,13 +23,14 @@ const INTERFACE_FOOTPRINT_SEGMENTS = 24;
 export interface SteppedCadSplitPartitionRequest {
   graph: Pick<
     SteppedCadFeatureGraph,
+    | "layers"
     | "groups"
     | "slotHoles"
     | "baseHoles"
     | "magnetPostHoles"
   >;
   layoutGroups: readonly Pick<SlotGroup, "id" | "splitPartGroupId">[];
-  rectangularLayers?: readonly SteppedCadLayerFeature[];
+  rectangular: boolean;
 }
 
 export interface SteppedCadPartitionedGroup {
@@ -171,13 +172,14 @@ function buildSplitUnits(
 }
 
 interface Partition {
-  strip: Geom2;
+  strip: Geom2 | null;
   material: Geom2;
 }
 
 function buildPartitionFootprints(
   units: readonly MutableSplitUnit[],
-  rectangularLayers: ReadonlyMap<number, SteppedCadLayerFeature>,
+  layers: ReadonlyMap<number, SteppedCadLayerFeature>,
+  rectangular: boolean,
 ) {
   const partitions = new Map<string, Partition>();
   const unitsByHeight = new Map<number, MutableSplitUnit[]>();
@@ -191,13 +193,15 @@ function buildPartitionFootprints(
   for (const [height, sameHeightUnits] of unitsByHeight) {
     if (sameHeightUnits.length < 2) continue;
 
-    // 互不相交的贴合分件无需再切。相交时必须先合并同层材料，否则切线外的边缘会消失。
-    let material = rectangularLayers.get(height)?.footprint;
-    if (!material) {
+    const material = layers.get(height)!.footprint;
+    if (!rectangular) {
       const bodies = sameHeightUnits.map(unit => unionGeom2Parts(unit.groups
         .filter(group => group.columnHeight === height).map(group => group.footprint)));
-      if (!bodies.some((a, i) => bodies.slice(i + 1).some(b => !isEmptyGeom2(intersectFootprints(a, b))))) continue;
-      material = unionGeom2Parts(bodies);
+      // 同高独立轮廓各用自己的材料，重合区域则从整层切分。
+      if (!bodies.some((a, i) => bodies.slice(i + 1).some(b => !isEmptyGeom2(intersectFootprints(a, b))))) {
+        sameHeightUnits.forEach((unit, i) => partitions.set(unit.unitKey, { strip: null, material: bodies[i] }));
+        continue;
+      }
     }
 
     const entries = sameHeightUnits.map(unit => ({
@@ -245,17 +249,19 @@ function buildPartitionFootprints(
 function buildPartitionedGroups(
   unit: MutableSplitUnit,
   partition: Partition | undefined,
-  baseHeight: number,
-  rectangularLayers: ReadonlyMap<number, SteppedCadLayerFeature>,
+  layers: ReadonlyMap<number, SteppedCadLayerFeature>,
+  rectangular: boolean,
 ) {
+  const baseHeight = layers.get(unit.minHeight)!.fromHeight;
   return unit.groups
     .map<SteppedCadPartitionedGroup | null>((group) => {
-      // 矩形整件的底板和上层包络由高度带定义，单组外框不包含同层的其他材料。
-      const layer = rectangularLayers.get(group.columnHeight);
-      const source = partition && group.columnHeight === unit.minHeight
-        ? partition.material : layer?.footprint ?? group.footprint;
-      const footprint = partition ? intersectFootprints(source, partition.strip) : source;
-      return isEmptyGeom2(footprint) ? null : { group, footprint, fromHeight: layer?.fromHeight ?? baseHeight };
+      const layer = layers.get(group.columnHeight)!;
+      // 贴合分件的顶层带回更高组的支撑。归并内部从同一底面叠加原轮廓，避免交界重复取整。
+      const body = rectangular || group.columnHeight === unit.maxHeight ? layer.footprint : group.footprint;
+      const source = partition && group.columnHeight === unit.minHeight ? partition.material : body;
+      const footprint = partition?.strip ? intersectFootprints(source, partition.strip) : source;
+      const fromHeight = rectangular ? layer.fromHeight : baseHeight;
+      return isEmptyGeom2(footprint) ? null : { group, footprint, fromHeight };
     })
     .filter((entry): entry is SteppedCadPartitionedGroup => entry !== null);
 }
@@ -300,31 +306,19 @@ function buildLocatorSupportFootprint(
   return isEmptyGeom2(clipped) ? footprint : clipped;
 }
 
-function getExternalBaseHeight(
-  unit: MutableSplitUnit,
-  units: readonly MutableSplitUnit[],
-) {
-  const lowerHeights = units
-    .filter((candidate) =>
-      candidate.unitKey !== unit.unitKey && candidate.maxHeight < unit.minHeight
-    )
-    .map((candidate) => candidate.maxHeight);
-  return lowerHeights.length > 0 ? Math.max(...lowerHeights) : 0;
-}
-
 export function buildSteppedCadSplitPartitionPlan(
   request: SteppedCadSplitPartitionRequest,
 ): SteppedCadSplitPartitionPlan {
   const mutableUnits = buildSplitUnits(request);
-  const rectangularLayers = new Map(request.rectangularLayers?.map(layer => [layer.toHeight, layer]));
-  const partitions = buildPartitionFootprints(mutableUnits, rectangularLayers);
+  const layers = new Map(request.graph.layers.map(layer => [layer.toHeight, layer]));
+  const partitions = buildPartitionFootprints(mutableUnits, layers, request.rectangular);
 
   return {
     units: mutableUnits.map((unit) => {
       const partition = partitions.get(unit.unitKey);
       const partitionFootprint = partition?.strip ?? null;
-      const externalBaseHeight = rectangularLayers.get(unit.minHeight)?.fromHeight ?? getExternalBaseHeight(unit, mutableUnits);
-      const partitionedGroups = buildPartitionedGroups(unit, partition, externalBaseHeight, rectangularLayers);
+      const externalBaseHeight = layers.get(unit.minHeight)!.fromHeight;
+      const partitionedGroups = buildPartitionedGroups(unit, partition, layers, request.rectangular);
       const supportFootprint = partitionedGroups.length > 0
         ? unionGeom2Parts(partitionedGroups.map((entry) => entry.footprint))
         : null;

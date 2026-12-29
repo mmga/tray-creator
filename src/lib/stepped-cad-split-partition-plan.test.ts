@@ -58,7 +58,7 @@ function buildPlan(params: SteppedLayoutParams) {
   const graph = buildSteppedCadFeatureGraph(params);
   return buildSteppedCadSplitPartitionPlan({
     graph,
-    rectangularLayers: graph.layers,
+    rectangular: params.footprintStyle === "rectangular",
     layoutGroups: params.groups,
   });
 }

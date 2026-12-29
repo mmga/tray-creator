@@ -440,12 +440,15 @@ describe("stepped cad user repro", { timeout: 90000 }, () => {
 
     expect(lowPart).toBeDefined();
     const geometry = lowPart!.geometry;
-    // 旧模型的顶面整片丢失时，小面数也为零。分别量底面、装配槽和开槽后的顶面。
-    expect(sumHorizontalFaceAreaNear(geometry, 0)).toBeCloseTo(9752.75, 1);
-    expect(sumHorizontalFaceAreaNear(geometry, 18)).toBeCloseTo(6019.82, 1);
+    // 底面必须和整件一致，包括高层突出低组轮廓的部分。槽口和外壳面积不变。
+    const bottom = sumHorizontalFaceAreaNear(createSteppedCadTrayModel(DOWNLOADED_REPRO_PARAMS), 0);
+    expect(bottom).toBeCloseTo(9752.989, 2);
+    expect(sumHorizontalFaceAreaNear(geometry, 0)).toBeCloseTo(bottom, 2);
+    const shell = 3732.936;
+    expect(sumHorizontalFaceAreaNear(geometry, 18)).toBeCloseTo(bottom - shell, 1);
     expect(sumHorizontalFaceAreaNear(geometry, 20)).toBeCloseTo(2086.62, 1);
     // 分层轮廓面积乘厚度，减去两个主槽和两个正 64 边形磁吸腔的理论体积。
-    expect(measureVolume(geometry)).toBeCloseTo(183015.454 - 4938.935 - 1195.100, 1);
+    expect(measureVolume(geometry)).toBeCloseTo(bottom * 18 + shell * 2 - 4938.935 - 1195.100, 1);
     await exportStl(geometry, "下件.stl", true);
   });
 

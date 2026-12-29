@@ -47,7 +47,7 @@ export function createSteppedCadSplitParts(
   const partitionPlan = buildSteppedCadSplitPartitionPlan({
     graph,
     layoutGroups: params.groups,
-    rectangularLayers: params.footprintStyle === "rectangular" ? graph.layers : undefined,
+    rectangular: params.footprintStyle === "rectangular",
   });
   const splitProfilePlan = buildSteppedCadSplitProfilePlan({
     partitionPlan,

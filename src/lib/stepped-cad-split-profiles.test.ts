@@ -11,6 +11,7 @@ function buildPlan(params: SteppedLayoutParams) {
   const partitionPlan = buildSteppedCadSplitPartitionPlan({
     graph,
     layoutGroups: params.groups,
+    rectangular: params.footprintStyle === "rectangular",
   });
   return buildSteppedCadSplitProfilePlan({
     partitionPlan,

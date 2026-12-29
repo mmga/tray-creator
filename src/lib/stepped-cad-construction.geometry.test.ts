@@ -851,6 +851,27 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(geometry)).toBeGreaterThan(0);
   });
 
+  it.each([false, true])("贴合分件保留高层平滑连接正下方的支撑，同高上件分开 %s", separate => {
+    const params = createParams();
+    params.splitGrooveDepth = 0;
+    params.smoothingRadius = 100;
+    params.groups[0].useGroupSmoothingRadius = true;
+    params.groups[0].groupSmoothingRadius = 10;
+    if (separate) params.groups.push({ ...params.groups[1], id: "second" });
+    const [low, high] = params.slots;
+    params.slots = [
+      { ...low, x: 30, y: 90 },
+      { ...high, x: 120, y: 130 },
+      { ...high, id: "middle", x: 165, y: 130 },
+      { ...high, id: "end", x: 201, y: 130, groupId: separate ? "second" : high.groupId },
+    ];
+    const whole = createSteppedCadTrayModel(params);
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(separate ? 3 : 2);
+    expect(sumHorizontalFaceAreaNear(parts[0].geometry, 0)).toBeCloseTo(sumHorizontalFaceAreaNear(whole, 0), 2);
+    expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0)).toBeCloseTo(measureVolume(whole), 1);
+  });
+
   it.each(["auto", "fixed"] as const)("矩形分件保留 %s 整板、圆角及中层对高层的支撑", (traySizingMode) => {
     const params: SteppedLayoutParams = {
       ...createParams(), footprintStyle: "rectangular", traySizingMode, cornerRadius: 4, splitGrooveDepth: 0,
