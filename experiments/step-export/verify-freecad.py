@@ -77,9 +77,11 @@ def check_conversion_posts(file):
     floor = params["floorThickness"]
     layout = params.get("magnetPostHoles") if params.get("magnetPostHolesEnabled") else None
     pattern = layout["overridesByTargetId"].get("conversion", layout["defaultPattern"]) if layout else None
-    holes = pattern["holes"] if pattern else []
-    radius = pattern["diameter"] / 2 if holes else 0
-    bottom = floor - pattern["depth"] if holes else floor
+    holes = [
+        (hole["offsetX"], hole["offsetY"], hole.get("diameter", pattern["diameter"]) / 2,
+         floor - hole.get("depth", pattern["depth"]))
+        for hole in pattern["holes"]
+    ] if pattern else []
     mesh = read_mesh(file)
     box = mesh.BoundBox
     tol = 0.003
@@ -94,14 +96,13 @@ def check_conversion_posts(file):
     if not any(abs(face.Points[0][2] - floor) <= tol for face in floors):
         raise ValueError(f"{file.name} 未找到 Z={floor} mm 的槽底")
     area = math.fsum(face.Area for face in floors if tol < face.Points[0][2] < floor - tol)
-    expected_area = len(holes) * 32 * radius**2 * math.sin(math.tau / 64)
+    expected_area = math.fsum(radius**2 for _, _, radius, _ in holes) * 32 * math.sin(math.tau / 64)
     if not math.isclose(area, expected_area, rel_tol=0.003, abs_tol=0.003):
         raise ValueError(f"{file.name} 孔底总面积应为 {expected_area:.5f} mm²，实测 {area:.5f} mm²")
 
     points = mesh.Topology[0]
     worst = 0
-    for index, hole in enumerate(holes, 1):
-        x, y = hole["offsetX"], hole["offsetY"]
+    for index, (x, y, radius, bottom) in enumerate(holes, 1):
         hits = mesh.nearestFacetOnRay((x + 0.073, y + 0.113, box.ZMax + 1), (0, 0, -1))
         if not hits or not math.isclose(next(iter(hits.values()))[2], bottom, abs_tol=tol):
             raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm")

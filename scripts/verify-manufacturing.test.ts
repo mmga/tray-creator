@@ -117,6 +117,14 @@ it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未�
   const cases = [
     { name: "dormant", enabled: false },
     { name: "offset", override: pattern(5, [0, 6.646992]) },
+    { name: "mixed", override: {
+      diameter: 4, depth: 1.5,
+      holes: [
+        { id: "left", offsetX: -5, offsetY: 0, depth: 1.8 },
+        { id: "right", offsetX: 5, offsetY: 0, diameter: 5 },
+        { id: "upper", offsetX: 0, offsetY: 5, diameter: 3, depth: 1.2 },
+      ],
+    } },
     { name: "empty", base: large, override: pattern(5) },
     { name: "ring", base: large },
     { name: "seam", base: edge, override: pattern(1, [13.754600633106708, 21.429469631188056]) },
