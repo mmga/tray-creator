@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { exportSTEP, type Shape3D } from "replicad";
 import { expect, it } from "vitest";
+import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
+import { createBaseConverterModel } from "@/lib/base-converter-model";
 import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import historicalRows from "@/lib/fixtures/historical-simple-stepped-mixed-rows.json";
 import { createOldWorldGridSlotSnapshot, DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
@@ -19,7 +21,7 @@ import { createTrayModel } from "@/lib/tray-model";
 import { createSteppedCadTrayModel } from "@/test/contoured-state";
 import type { TrayParams } from "@/types/tray";
 
-async function roundTrip<M extends "grid" | "stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
+async function roundTrip<M extends "grid" | "stepped" | "base-converter">(base: string, snapshot: ModeParamSnapshot<M>) {
   const json = serializeCurrentParamArtifact(snapshot);
   await writeFile(base + ".json", json);
   const restored = readDraftParamArtifact(JSON.parse(json), snapshot.mode);
@@ -98,4 +100,41 @@ it("阶梯排布建议写成现行参数后重建并独立测量每个槽底", a
     await writeModel(base, createSteppedCadTrayModel(params));
   }
   verify(folder, "--stepped-slots");
+});
+
+it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未启用布局", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/conversion-");
+  console.log("转换底盘样本", folder);
+  const pattern = (diameter: number, ...positions: [number, number][]) => ({
+    diameter, depth: 1.5,
+    holes: positions.map(([offsetX, offsetY], index) => ({ id: `p${index}`, offsetX, offsetY })),
+  });
+  const ring = pattern(4, ...Array.from({ length: 8 }, (_, i): [number, number] =>
+    [7.5 * Math.cos(i * Math.PI / 4), 7.5 * Math.sin(i * Math.PI / 4)]));
+  const large = { sourceStandardId: "source-50x100", targetStandardId: "target-ellipse-70x105", sideBevelWidth: 1.8 };
+  const edge = { sourceStandardId: "source-30x60", targetStandardId: "target-ellipse-42x75", sideBevelWidth: 4 };
+  const cases = [
+    { name: "dormant", enabled: false },
+    { name: "offset", override: pattern(5, [0, 6.646992]) },
+    { name: "empty", base: large, override: pattern(5) },
+    { name: "ring", base: large },
+    { name: "seam", base: edge, override: pattern(1, [13.754600633106708, 21.429469631188056]) },
+  ];
+  for (const { name, base, enabled, override } of cases) {
+    const path = join(folder, name);
+    const params = await roundTrip(path, {
+      mode: "base-converter",
+      params: normalizeBaseConverterParams({
+        ...base, floorThickness: 3, recessDepth: 2, conversionClearance: 0.2,
+        magnetPostHolesEnabled: enabled ?? true,
+        magnetPostHoles: {
+          schemaVersion: 1, defaultPattern: ring,
+          overridesByTargetId: override ? { conversion: override } : {},
+        },
+      }),
+    });
+    await writeModel(path, createBaseConverterModel(params));
+  }
+  verify(folder, "--conversion-posts");
 });

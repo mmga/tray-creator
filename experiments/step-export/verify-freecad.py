@@ -1,4 +1,4 @@
-"""用 FreeCAD 随包 Python 回读 STEP、配对 STL 或阶梯圆槽样本。"""
+"""用 FreeCAD 随包 Python 回读 STEP、配对 STL、阶梯圆槽或转换底盘样本。"""
 
 import argparse
 import json
@@ -67,24 +67,81 @@ def check_stepped_slots(file):
     print(f"{file.name} 共 {len(slots)} 个槽，开口、槽底与底面高度通过")
 
 
+def check_conversion_posts(file):
+    snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
+    params = snapshot["params"]
+    if (snapshot["version"] != 2 or snapshot["mode"] != "base-converter"
+            or params["generationKind"] != "conversion"):
+        raise ValueError(f"{file.name} 需要现行转换底盘参数")
+    target = params["geometrySnapshot"]["target"]
+    floor = params["floorThickness"]
+    layout = params.get("magnetPostHoles") if params.get("magnetPostHolesEnabled") else None
+    pattern = layout["overridesByTargetId"].get("conversion", layout["defaultPattern"]) if layout else None
+    holes = pattern["holes"] if pattern else []
+    radius = pattern["diameter"] / 2 if holes else 0
+    bottom = floor - pattern["depth"] if holes else floor
+    mesh = read_mesh(file)
+    box = mesh.BoundBox
+    tol = 0.003
+    actual = (box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax)
+    w, d = target["width"] / 2, target["depth"] / 2
+    expected = (-w, w, -d, d, 0, floor + params["recessDepth"])
+    if mesh.countComponents() != 1 or not all(abs(a - b) <= tol for a, b in zip(actual, expected)):
+        raise ValueError(f"{file.name} 网格断连或轮廓尺寸不符，期望 {expected}，实测 {actual}")
+
+    # 实心转换板在槽底以下只有桩孔底面，面积可发现多切孔和休眠布局误启用。
+    floors = [face for face in mesh.Facets if face.Normal.z > 0.99999]
+    if not any(abs(face.Points[0][2] - floor) <= tol for face in floors):
+        raise ValueError(f"{file.name} 未找到 Z={floor} mm 的槽底")
+    area = math.fsum(face.Area for face in floors if tol < face.Points[0][2] < floor - tol)
+    expected_area = len(holes) * 32 * radius**2 * math.sin(math.tau / 64)
+    if not math.isclose(area, expected_area, rel_tol=0.003, abs_tol=0.003):
+        raise ValueError(f"{file.name} 孔底总面积应为 {expected_area:.5f} mm²，实测 {area:.5f} mm²")
+
+    points = mesh.Topology[0]
+    worst = 0
+    for index, hole in enumerate(holes, 1):
+        x, y = hole["offsetX"], hole["offsetY"]
+        hits = mesh.nearestFacetOnRay((x + 0.073, y + 0.113, box.ZMax + 1), (0, 0, -1))
+        if not hits or not math.isclose(next(iter(hits.values()))[2], bottom, abs_tol=tol):
+            raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm")
+        for z in (floor, bottom):
+            ring = [(p.x, p.y, p.z) for p in points if abs(p.z - z) <= tol
+                    and abs(math.hypot(p.x - x, p.y - y) - radius) <= tol]
+            # 独立定位圆柱的 64 个采样点，允许三角剖分在弦上增加接缝点。
+            for i in range(64):
+                angle = i * math.tau / 64
+                sample = (x + radius * math.cos(angle), y + radius * math.sin(angle), z)
+                delta = min((math.dist(sample, p) for p in ring), default=math.inf)
+                if not delta <= tol:
+                    raise ValueError(f"{file.name} 孔 {index} 在 Z={z} mm 的圆周不完整或偏移超差")
+                worst = max(worst, delta)
+    print(f"{file.name} 共 {len(holes)} 孔，孔底总面积 {area:.5f} mm²，圆周采样位置最大偏差 {worst:.6f} mm")
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("folder", type=Path, help="导出文件所在目录")
 options = parser.add_mutually_exclusive_group()
 options.add_argument("--paired-stl", action="store_true", help="要求 STEP 和 STL 一一同名，并对照几何")
 options.add_argument("--stepped-slots", action="store_true", help="回读无底孔的阶梯圆槽样本及同名现行参数")
+options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
 args = parser.parse_args()
-extension = "stl" if args.stepped_slots else "step"
+with_params = args.stepped_slots or args.conversion_posts
+extension = "stl" if with_params else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
     parser.error(f"目录中没有 {extension.upper()} 文件")
-if args.paired_stl or args.stepped_slots:
-    other = "json" if args.stepped_slots else "stl"
+if args.paired_stl or with_params:
+    other = "json" if with_params else "stl"
     unmatched = {p.stem for p in files} ^ {p.stem for p in args.folder.glob(f"*.{other}")}
     if unmatched:
         parser.error("缺少同名配对文件：" + "、".join(sorted(unmatched)))
 print("FreeCAD", ".".join(FreeCAD.Version()[:3]), args.folder.resolve(), flush=True)
 
 for file in files:
+    if args.conversion_posts:
+        check_conversion_posts(file)
+        continue
     if args.stepped_slots:
         check_stepped_slots(file)
         continue
