@@ -30,7 +30,13 @@ def separated_projection(first, second):
     return False
 
 
-def read_mesh(file):
+def signed_volume(mesh):
+    # Mesh.Volume 不保留内腔符号，按有向四面体稳定求和。
+    points, faces = mesh.Topology
+    return math.fsum(points[a].dot(points[b].cross(points[c])) for a, b, c in faces) / 6
+
+
+def read_mesh(file, *, paired=False):
     import Mesh
 
     mesh = Mesh.Mesh(str(file.resolve()))
@@ -45,6 +51,8 @@ def read_mesh(file):
             if not separated_projection(facets[a].Points, facets[b].Points):
                 raise ValueError(f"{file.name} 存在自交报警，请核对 {(a, b)} 号面")
             print(f"{file.name} 的 {(a, b)} 号面触发自交报警，已用严格分离的投影排除")
+    if not paired and not signed_volume(mesh) > 0:
+        raise ValueError(f"{file.name} 有向体积非正，请检查整体朝向")
     return mesh
 
 
@@ -54,7 +62,7 @@ def bounds_delta(a, b):
 
 
 def check_stl(file, shape):
-    mesh = read_mesh(file)
+    mesh = read_mesh(file, paired=True)
     shells = [(shell.BoundBox, shell.Volume) for shell in shape.Shells]
     count = mesh.countComponents()
     if count != len(shells):
@@ -67,9 +75,7 @@ def check_stl(file, shape):
         _, expected = shells.pop(i)
         if not distance <= 0.003:
             raise ValueError(f"{file.name} 壳体位置或尺寸不符，偏差 {distance:.6f} mm，STL {box}")
-        # Mesh.Volume 不保留内腔符号，按有向四面体稳定求和。
-        points, faces = part.Topology
-        volume = math.fsum(points[a].dot(points[b].cross(points[c])) for a, b, c in faces) / 6
+        volume = signed_volume(part)
         if not expected or not abs(volume / expected - 1) <= 0.002:
             raise ValueError(f"{file.name} 壳体朝向或体积不符，STL {volume:.6f}、STEP {expected:.6f} mm³，{box}")
         volumes.append(volume)

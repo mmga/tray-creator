@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { geometries } from "@jscad/modeling";
+import { geometries, primitives } from "@jscad/modeling";
 import { CUSTOM_LAYOUT_DEFAULTS } from "../custom-config";
 import { closeStlMesh, exportStl } from "../stl-export";
 import { createFreeSlotInstance } from "../slot-instance-factory";
@@ -55,6 +55,16 @@ it("真实 Worker 整件导出为圆槽与椭圆槽补齐顶面接缝，不改�
   }
 });
 
+it("拒绝整体反向的闭合网格，保留封闭空腔的反向内壁", async () => {
+  const outside = primitives.cuboid({ size: [10, 10, 10] });
+  const cavity = geometries.geom3.invert(primitives.cuboid());
+  const hollow = geometries.geom3.create([...outside.polygons, ...cavity.polygons]);
+  const inward = geometries.geom3.invert(hollow);
+  await expect(exportStl(hollow, "hollow.stl", true)).resolves.toHaveProperty("blob");
+  await expect(exportStl(inward, "inward.stl", true)).rejects.toThrow(/朝向/);
+  expect((await exportStl(inward, "inward.stl")).meshWarning).toBe(true);
+});
+
 it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出容差的缺口", async () => {
   // 默认 0.01 mm 吸附会把斜边的中间点推离直线约 0.00485 mm，超过接缝容差。
   const [a, b, c, d, p]: [number, number, number][] = [[0, 0, 0], [1200, 300, 0], [0, 900, 0], [0, 0, 900], [148.14, 37.035, 0]];
@@ -63,7 +73,7 @@ it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出�
     .map(([x, y]): [number, number, number] => [x, y, 1.234]);
   const tip: [number, number, number] = [1010, 710, 10];
   const large = geometries.geom3.fromPoints([
-    [a, p, c], [p, b, c], [a, d, b], [b, d, c], [c, d, a],
+    [a, c, p], [p, c, b], [a, b, d], [b, c, d], [c, a, d],
     base, ...base.map((v, i) => [base[(i + 1) % base.length], v, tip]),
   ]);
   const retry = await exportStl(large, "large.stl", true);
@@ -76,12 +86,12 @@ it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出�
   expect([...heights].filter(z => z > 1 && z < 2)).toEqual([Math.fround(1.234)]);
 
   const gap: [number, number, number] = [148.14, 37.044, 0];
-  const broken = geometries.geom3.fromPoints([[a, gap, c], [gap, b, c], [a, d, b], [b, d, c], [c, d, a]]);
+  const broken = geometries.geom3.fromPoints([[a, c, gap], [gap, c, b], [a, b, d], [b, c, d], [c, a, d]]);
   await expect(exportStl(broken, "broken.stl", true)).rejects.toThrow("STL 网格未闭合");
 
   // 粗网格会将 37.004 抹成 37，不能把超出容差的开边误判为已闭合。
   const hidden: [number, number, number] = [148, 37.004, 0];
-  const masked = geometries.geom3.fromPoints([[a, hidden, c], [hidden, b, c], [a, d, b], [b, d, c], [c, d, a]]);
+  const masked = geometries.geom3.fromPoints([[a, c, hidden], [hidden, c, b], [a, b, d], [b, c, d], [c, a, d]]);
   await expect(exportStl(masked, "masked.stl", true)).rejects.toThrow("STL 网格未闭合");
   expect(await exportStl(masked, "masked.stl")).toMatchObject({ filename: "masked.stl", meshWarning: true });
 });
@@ -89,7 +99,7 @@ it("大模型重试时保持斜边和五边形中心点精度，仍拒绝超出�
 function tetrahedra(copies: number, offset: number) {
   // 四面体有一条边在其中一个相邻面上分为两段，每份产生三条未配对边。
   const vertices = [[0, 0, 0], [2, 0, 0], [0, 2, 0], [0, 0, 2], [1, offset, 0]];
-  const faces = [[0, 4, 2], [4, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]];
+  const faces = [[0, 2, 4], [4, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]];
   const data = new DataView(new ArrayBuffer(84 + 50 * copies * faces.length));
   data.setUint32(80, copies * faces.length, true);
   for (let i = 0; i < copies; i++) {

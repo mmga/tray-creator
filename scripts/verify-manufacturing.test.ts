@@ -178,6 +178,10 @@ it("阶梯分件按装配坐标回读跨缝槽底，拒绝缺件和混用旧下�
   await writeModel(base + "_" + upper.filenameLabel, upper.geometry);
   verify(folder, "--stepped-split");
 
+  const flipped = await exportStl(geometries.geom3.invert(lower.geometry), path + ".stl");
+  await writeFile(path + ".stl", new Uint8Array(await flipped.blob.arrayBuffer()));
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/有向体积/);
+
   // 装配槽开深 2 mm 后两件仍闭合，但单独替换原下件会把上层凹槽加深。
   const [other] = createSteppedCadSplitParts({ ...restored, enableSplitRecess: true, splitGrooveDepth: 2 });
   await writeModel(path, other.geometry);

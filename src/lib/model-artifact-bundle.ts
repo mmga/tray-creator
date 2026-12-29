@@ -44,7 +44,7 @@ export async function exportModelArtifactBundle<M extends AppMode>(
   const prepared = await prepareModeArtifacts(snapshot);
   const warnings = prepared.files.filter(file => file.meshWarning).map(file => file.filename);
   if (warnings.length && hasActiveMagnetPostHoles(snapshot.params)) {
-    throw new Error(`未能确认 ${warnings.join("、")} 的网格闭合，已停止整套下载。请检查槽间距、孔位和底座轮廓`);
+    throw new Error(`未能确认 ${warnings.join("、")} 的网格闭合及整体朝向，已停止整套下载。请检查槽间距、孔位和底座轮廓`);
   }
   const files: readonly NamedModelArtifact[] = [
     ...prepared.files,
@@ -67,6 +67,6 @@ export async function exportModelArtifactBundle<M extends AppMode>(
     throw new ModelArtifactDownloadError(failures);
   }
   if (warnings.length) {
-    return `已导出原始 STL，未能确认网格闭合。请在切片软件中检查 ${warnings.join("、")}`;
+    return `已导出原始 STL，未能确认网格闭合及整体朝向。请在切片软件中检查 ${warnings.join("、")}`;
   }
 }

@@ -22,7 +22,18 @@ function readVertex(input: DataView, offset: number): Vertex {
   return [input.getFloat32(offset, true), input.getFloat32(offset + 4, true), input.getFloat32(offset + 8, true)];
 }
 
-/** 只去掉零面积面并拆分量化造成的 T 形接缝。无法确认闭合时交由调用者处理。 */
+// 每个三角面与原点围成的有向体积相加，封闭内腔按负值抵消。
+function hasPositiveVolume(faces: readonly Face[]) {
+  let total = 0;
+  for (const [a, b, c] of faces) {
+    total += a[0] * (b[1] * c[2] - b[2] * c[1]) +
+      a[1] * (b[2] * c[0] - b[0] * c[2]) +
+      a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return total > 0;
+}
+
+/** 只去掉零面积面并拆分量化造成的 T 形接缝。无法确认闭合或朝向时交由调用者处理。 */
 export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
   const buffer = await blob.arrayBuffer();
   const data = new DataView(buffer);
@@ -42,7 +53,7 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
   if (!faces.length) return null;
   const open = openEdges(faces);
   if (!open) return null;
-  if (!open.length && faces.length === count) return blob;
+  if (!open.length && faces.length === count) return hasPositiveVolume(faces) ? blob : null;
 
   const { inserts, complete } = findInserts(open, JOIN_TOLERANCE);
   if (!complete) return null;
@@ -53,7 +64,8 @@ export async function closeStlMesh(blob: Blob): Promise<Blob | null> {
     const center: Vertex = [0, 1, 2].map((i) => Math.fround((face[0][i] + face[1][i] + face[2][i]) / 3)) as Vertex;
     return boundary.map((vertex, i) => ({ face: [center, vertex, boundary[(i + 1) % boundary.length]], index }));
   });
-  if (openEdges(repaired.map(({ face }) => face))?.length !== 0) return null;
+  const result = repaired.map(({ face }) => face);
+  if (openEdges(result)?.length !== 0 || !hasPositiveVolume(result)) return null;
   const output = new Uint8Array(HEADER_BYTES + repaired.length * FACE_BYTES);
   output.set(new Uint8Array(buffer, 0, HEADER_BYTES));
   const view = new DataView(output.buffer);
@@ -102,6 +114,6 @@ export async function exportStl(geometry: Geom3, filename: string, verifyClosed 
     if (legacy.size > HEADER_BYTES) raw = legacy;
   }
   if (!raw) throw new Error(`零件 ${filename} 没有可导出的三角面`);
-  if (verifyClosed) throw new Error(`零件 ${filename} 的 STL 网格未闭合，请检查底座轮廓或分割线后重试`);
+  if (verifyClosed) throw new Error(`零件 ${filename} 的 STL 网格未闭合或整体朝向异常，请检查底座轮廓或分割线后重试`);
   return { blob: raw, filename, meshWarning: true };
 }
