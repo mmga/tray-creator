@@ -939,6 +939,26 @@ describe("历史底板孔位", () => {
 });
 
 describe("损坏的槽位快照", () => {
+  it("未标注形状的矩形网格按唯一规格或快照恢复，尺寸冲突时拒绝改为圆槽", () => {
+    const base = { ...DEFAULT_TRAY_PARAMS, slotShape: undefined, slotDiameter: undefined, holeDiameter: 25,
+      slotDefinitionId: "old-world-25x50" };
+    const file = (patch: object) => ({ version: 1, mode: "grid", params: { ...base, ...patch } });
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    expect(normalizeMagnetHoleCandidate("grid", base, recorder)).toMatchObject({
+      slotShape: "rectangle", slotWidth: 25.4, slotHeight: 50.4,
+    });
+    expect(adjustments).toContainEqual(expect.objectContaining({ path: "slotShape", normalizedValue: "rectangle" }));
+    const saved = { slotDefinitionId: "retired", slotBaseWidth: 29, slotBaseHeight: 53, slotWidth: 29.37, slotHeight: 53.29 };
+    expect(readDraftParamArtifact(file(saved), "grid")).toMatchObject({ ...saved, slotShape: "rectangle" });
+    for (const patch of [{ slotDiameter: 25.6 }, { ...saved, slotDefinitionId: "circle-25" },
+      { ...saved, slotBaseHeight: undefined }, { slotWidth: null }, { slotDefinitionId: "ellipse-60x35.5" }]) {
+      expect(() => prepareParamFileObject(file(patch))).toThrow(/slot.*重建/);
+      expect(() => readDraftParamArtifact(file(patch), "grid")).toThrow(/slot.*重建/);
+    }
+    expect(readDraftParamArtifact(file({ slotDefinitionId: undefined }), "grid"))
+      .toMatchObject({ slotShape: "circle", slotDiameter: 25.6 });
+  });
+
   it("阶梯未知槽形和形状缺失的长槽不能改成圆槽，保留等径旧圆槽", () => {
     const slot = { id: "a", x: 30, y: 40, width: 25, height: 25, rotation: 0, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id };
     const file = (patch: object) => ({

@@ -16,7 +16,8 @@ import type {
 } from "@/types/custom-tray";
 import type { TrayParams } from "@/types/tray";
 import { isBaseHoleStructure, normalizeBaseHoleParams } from "@/lib/base-hole-config";
-import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
+import { DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
+import { findCircleSlotDefinitionById, findEllipseSlotDefinitionById } from "@/lib/slot-definitions";
 import {
   GROUP_COLORS,
   STEPPED_LAYOUT_DEFAULTS,
@@ -104,6 +105,23 @@ export function migrateGridLegacyShape(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
+  if (params.slotShape === undefined) {
+    const id = params.slotDefinitionId;
+    if (findEllipseSlotDefinitionById(id)) throw new Error("slotShape: 网格不支持椭圆槽规格");
+    const rectangle = findOldWorldRectangularPreset(id) ||
+      [params.slotBaseWidth, params.slotBaseHeight, params.slotWidth, params.slotHeight].some(v => v !== undefined);
+    if (rectangle) {
+      if (params.slotDiameter !== undefined || findCircleSlotDefinitionById(id)) {
+        throw new Error("slotShape: 圆槽和矩形槽的规格同时存在，无法确定原槽形");
+      }
+      // 保留原尺寸，由 getGridSlotGeometry 校验，缺少的值仅从对应规格补齐。
+      params.slotShape = "rectangle";
+      recordMigration(recorder, {
+        path: "slotShape", label: "网格凹槽形状", normalizedValue: "rectangle",
+        reason: "按矩形底座规格或长宽快照恢复矩形槽",
+      });
+    }
+  }
   for (const key of ["basePlateOnly", "dualMagneticBaseHoles"]) {
     if (obj[key] !== undefined && typeof obj[key] !== "boolean") {
       throw new Error(`${key}: 网格底板开关必须为布尔值`);

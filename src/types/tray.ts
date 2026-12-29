@@ -67,7 +67,7 @@ export interface TrayParams extends BaseHoleParams, StackableBoxCapableParams, M
   holeDiameter: number;
   /** 创建该凹槽规格所用的统一凹槽定义 ID */
   slotDefinitionId?: string;
-  /** 网格凹槽轮廓类型；旧文件缺失时按圆形处理 */
+  /** 旧文件缺少形状时，先核对矩形规格与长宽快照。 */
   slotShape?: GridSlotShape;
   /** 最终生成的凹槽直径 (mm)，已内置公差 */
   slotDiameter?: number;
