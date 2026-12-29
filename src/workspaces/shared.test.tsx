@@ -47,10 +47,15 @@ describe("useWorkspaceDraftSupport", () => {
     getDraftListMock.mockReturnValue([]);
   });
 
-  it("网格草稿沿用参数和结果的行列顺序", async () => {
+  it.each([
+    ["tray", "full", "托盘"],
+    ["tray", "half-circle", "半圆槽托盘"],
+    ["tray", "base-plate-only", "仅底板"],
+    ["box", "base-plate-only", "盒体 · 仅底板"],
+  ] as const)("网格草稿沿用参数和结果的行列顺序，并区分 %s %s", async (kind, structureMode, label) => {
     draftDialogState.open = true;
     const summary = {
-      mode: "grid", kind: "tray", rows: 4, columns: 5, structureMode: "full",
+      mode: "grid", kind, rows: 4, columns: 5, structureMode,
       baseSizeLabel: "25mm", trayWidth: 145, trayDepth: 116.6,
     } as const;
     getDraftListMock.mockReturnValue([{
@@ -62,6 +67,7 @@ describe("useWorkspaceDraftSupport", () => {
     act(() => result.current.draftActions.onOpenDraftDialog());
     render(result.current.overlays);
     expect(await screen.findByText("4 行 × 5 列")).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 
   it.each([1, 0])("直边草稿槽位数 %s 时区分失败与合法空布局", async slotCount => {

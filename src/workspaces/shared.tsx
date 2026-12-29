@@ -20,12 +20,20 @@ const DraftManagerDialog = lazy(async () => {
   return { default: importedModule.DraftManagerDialog<AnyDraftListItem> };
 });
 
+const gridTrayLabels = {
+  full: "托盘",
+  "half-circle": "半圆槽托盘",
+  "base-plate-only": "仅底板",
+};
+
 function renderDraftSummary(item: AnyDraftListItem): ReactNode {
   switch (item.mode) {
     case "grid":
       return (
         <>
-          <span>{item.kind === "box" ? "盒体" : "托盘"}</span>
+          <span>{item.kind === "box"
+            ? item.structureMode === "base-plate-only" ? "盒体 · 仅底板" : "盒体"
+            : gridTrayLabels[item.structureMode]}</span>
           <span>{formatGridLayout(item)}</span>
           <span>{item.baseSizeLabel}</span>
           <span>

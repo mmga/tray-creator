@@ -1238,6 +1238,17 @@ describe("local drafts", () => {
     });
   });
 
+  it.each([false, true])("矩形网格草稿按底盘宽深标注规格，堆叠盒体 %s", enabled => {
+    const params = createGridParams({
+      rows: 1, columns: 2, slotShape: "rectangle", slotDefinitionId: "old-world-25x50",
+      holeDiameter: 25, slotBaseWidth: 25, slotBaseHeight: 50, slotWidth: 25.4, slotHeight: 50.4,
+      stackableBox: { ...DEFAULT_TRAY_PARAMS.stackableBox!, enabled },
+    });
+    const { item } = createDraft("矩形", "grid", params);
+    expect(listDrafts("grid")[0].baseSizeLabel).toBe("25×50mm");
+    expect(getDraft("grid", item.id)?.item.summary.baseSizeLabel).toBe("25×50mm");
+  });
+
   it("marks box drafts with external dimensions and height", () => {
     const gridRecord = createDraft(
       "盒体网格",

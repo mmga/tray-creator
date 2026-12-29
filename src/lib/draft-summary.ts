@@ -14,6 +14,7 @@ import {
   resolveBaseConverterGeometry,
 } from "@/lib/base-converter-config";
 import type { TrayParams } from "@/types/tray";
+import { getGridSlotGeometry } from "@/lib/grid-config";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 
@@ -81,11 +82,6 @@ export type DraftParamsByMode = {
   "storage-stepped": StorageSteppedParams;
 };
 
-function formatBaseSizeLabel(size: number) {
-  const rounded = Math.round(size * 10) / 10;
-  return `${Number.isInteger(rounded) ? rounded.toFixed(0) : rounded}mm`;
-}
-
 function getGridStructureMode(params: TrayParams): GridDraftStructureMode {
   if (params.basePlateOnly) {
     return "base-plate-only";
@@ -100,14 +96,18 @@ function buildGridDraftSummary(
   params: TrayParams,
 ): DraftSummaryByMode["grid"] {
   const box = resolveStackableBoxParams(params.stackableBox);
+  const { shape, baseWidth, baseHeight } = getGridSlotGeometry(params);
+  const grid = {
+    mode: "grid",
+    rows: params.rows,
+    columns: params.columns,
+    structureMode: getGridStructureMode(params),
+    baseSizeLabel: shape === "rectangle" ? `${baseWidth}×${baseHeight}mm` : `${baseWidth}mm`,
+  } as const;
   if (box.enabled) {
     return {
-      mode: "grid",
+      ...grid,
       kind: "box",
-      rows: params.rows,
-      columns: params.columns,
-      structureMode: getGridStructureMode(params),
-      baseSizeLabel: formatBaseSizeLabel(params.holeDiameter),
       trayWidth: box.outerWidth,
       trayDepth: box.outerDepth,
       trayHeight: box.outerHeight,
@@ -115,12 +115,8 @@ function buildGridDraftSummary(
   }
   const dimensions = calculateTrayDimensions(params);
   return {
-    mode: "grid",
+    ...grid,
     kind: "tray",
-    rows: params.rows,
-    columns: params.columns,
-    structureMode: getGridStructureMode(params),
-    baseSizeLabel: formatBaseSizeLabel(params.holeDiameter),
     trayWidth: dimensions.width,
     trayDepth: dimensions.depth,
   };
