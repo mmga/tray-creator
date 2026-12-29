@@ -141,15 +141,18 @@ export function calculateTrayDimensions(params: TrayParams) {
 }
 
 /** 对称阵列只需检查一个角槽。零边距允许主动敞开侧边。 */
-export function gridSlotsCrossCorner(params: TrayParams) {
-  if (params.basePlateOnly || params.stackableBox?.enabled || !params.cornerRadius) return false;
+export function getGridCornerRisk(params: TrayParams) {
+  if (params.basePlateOnly || params.stackableBox?.enabled || !params.cornerRadius) return null;
   const { boundarySpacingX: x, boundarySpacingY: y } = getGridBoundarySpacingAxes(params);
   const slot = getGridCutGeometry(params);
   const r = slot.shape === "circle" ? slot.slotWidth / 2 : 0;
-  if (x <= 0 || y <= 0 || Math.min(x, y) + r >= params.cornerRadius) return false;
+  if (x <= 0 || y <= 0 || Math.max(x, y) + r >= params.cornerRadius) return null;
   const { width, depth, height } = calculateTrayDimensions(params);
   const [, top] = planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth);
-  // 斜面收窄后，以实际离散的顶面检查槽角或圆槽，不用外壁底部的圆角。
-  return !circleFitsMaterialEdges(profileEdges(createBaseOutline(top)),
-    x + r - top.width / 2, y + r - top.depth / 2, r + 2 / RENDER_CONFIG.steppedGridScale);
+  if (Math.max(x, y) + r >= top.radius) return null;
+  const edges = profileEdges(createBaseOutline(top));
+  const fits = (wall: number) => circleFitsMaterialEdges(edges, x + r - top.width / 2, y + r - top.depth / 2, r + wall);
+  if (!fits(2 / RENDER_CONFIG.steppedGridScale)) return "crossing";
+  // 以 0.4 mm 喷嘴作为试切提醒，实际走线取决于切片设置。
+  return fits(0.4) ? null : "thin";
 }

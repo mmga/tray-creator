@@ -4,7 +4,7 @@ import type { TrayParams } from "@/types/tray";
 import {
   calculateTrayDimensions,
   getGridSlotPitchAxes,
-  gridSlotsCrossCorner,
+  getGridCornerRisk,
   shouldRemoveGridIslands,
 } from "@/lib/tray-model";
 import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
@@ -49,7 +49,7 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
   );
   const showSideBevel = safeBevelWidth > 0;
   const removeGridIslands = shouldRemoveGridIslands(params);
-  const cornerRisk = gridSlotsCrossCorner(params);
+  const cornerRisk = getGridCornerRisk(params);
   const boxContent = box.enabled ? getGridBoxContentSize(params) : undefined;
   const usableArea = box.enabled ? calculateBoxUsableArea(box) : undefined;
   const viewBox = `${-padding} ${-padding} ${dimensions.width + padding * 2} ${
@@ -81,7 +81,7 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
       y: dimensions.depth - (contentOffsetY + slotGeometry.slotHeight / 2 + row * pitchY),
       outside: box.enabled
         ? !isGridSlotWithinBox(params, row, col)
-        : cornerRisk && (row === 0 || row === params.rows - 1) && (col === 0 || col === params.columns - 1),
+        : cornerRisk !== null && (row === 0 || row === params.rows - 1) && (col === 0 || col === params.columns - 1),
     };
   });
 

@@ -579,7 +579,14 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(issue).toHaveAttribute("data-section", "grid-corner");
     expect(issue).toHaveAttribute("data-severity", "warning");
     expect(issue).toHaveTextContent("减小「圆角半径」");
-    for (const change of [{ cornerRadius: 3 }, { sideBevelWidth: 1 }, { boundarySpacing: 2 },
+    expect(issue).toHaveTextContent("圆角相交");
+    for (const change of [{ cornerRadius: 3 }, { sideBevelWidth: 1 }, { cornerRadius: 10, boundarySpacing: 3 }]) {
+      rerender(<ParameterPanel {...props} params={{ ...params, ...change }} />);
+      expect(issue).toHaveAttribute("data-section", "grid-corner");
+      expect(issue).toHaveTextContent("不足 0.4 mm");
+      expect(issue).not.toHaveTextContent("圆角相交");
+    }
+    for (const change of [{ cornerRadius: 2 }, { sideBevelWidth: 2 }, { boundarySpacing: 2 },
       { basePlateOnly: true }, { stackableBox: { ...params.stackableBox!, enabled: true } }]) {
       rerender(<ParameterPanel {...props} params={{ ...params, ...change }} />);
       expect(issue).toBeEmptyDOMElement();
