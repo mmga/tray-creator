@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildSteppedCadFeatureGraph } from "@/test/contoured-state";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
 import { buildSteppedCadSplitPartitionPlan } from "@/lib/stepped-cad-split-partition-plan";
+import { subtractFootprints } from "@/lib/footprint-boolean";
+import { positionSlotProfile } from "@/lib/stepped-cad-feature-graph";
 import type { SlotGroup, SteppedLayoutParams } from "@/types/custom-tray";
 
 const { measureArea } = measurements;
@@ -53,13 +55,45 @@ function buildParams(): SteppedLayoutParams {
 }
 
 function buildPlan(params: SteppedLayoutParams) {
+  const graph = buildSteppedCadFeatureGraph(params);
   return buildSteppedCadSplitPartitionPlan({
-    graph: buildSteppedCadFeatureGraph(params),
+    graph,
+    rectangularLayers: graph.layers,
     layoutGroups: params.groups,
   });
 }
 
 describe("Split Assembly Partition Plan", () => {
+  it.each([
+    ["相邻", 181, 70, 0],
+    ["换轴", 140, 105, 0],
+    ["旋转椭圆", 196, 70, 71],
+  ] as const)("同高矩形分件避让整组实际槽口（%s）", (_, x, y, rotation) => {
+    const params = buildParams();
+    params.groups[1].bottomHeight = 10;
+    const low = { ...params.slots[0], width: 25, height: 25, x: 50, y: 70 };
+    params.slots = [
+      low,
+      { ...low, id: "other", x: 150, rotation, shape: rotation ? "ellipse" : "circle", height: rotation ? 50 : 25 },
+      { ...low, id: "right", x, y, groupId: "high" },
+    ];
+    for (const unit of buildPlan(params).units) {
+      for (const hole of unit.slotHoles) {
+        const outside = subtractFootprints(positionSlotProfile(hole), unit.supportFootprint!);
+        expect(measureArea(outside)).toBeCloseTo(0, 5);
+      }
+    }
+  });
+
+  it("同高矩形分组交错时阻止切穿槽位，归并后仍可生成", () => {
+    const params = buildParams();
+    params.groups[1].bottomHeight = 10;
+    params.slots.push({ ...params.slots[0], id: "end", x: 230 });
+    expect(() => buildPlan(params)).toThrow(/同高.*归并/);
+    params.groups[1].splitPartGroupId = "low";
+    expect(buildPlan(params).units).toHaveLength(1);
+  });
+
   it("assigns every CAD feature to one stable split unit", () => {
     const plan = buildPlan(buildParams());
 

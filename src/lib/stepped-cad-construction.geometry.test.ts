@@ -865,6 +865,25 @@ describe("CAD Stepped Construction geometry", () => {
     expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0)).toBeCloseTo(measureVolume(whole), 4);
   });
 
+  it.each([
+    ["相邻重合", 50, 150, 70, 181, 70],
+    ["独立交错", 50, 150, 70, 95, 70],
+    ["仅切边缘", 72, 166, 85, 154, 124],
+  ] as const)("同高贴合分件保留整件轮廓与槽底（%s）", (_, firstX, otherX, otherY, x, y) => {
+    const params = createParams();
+    params.groups[1].bottomHeight = 10;
+    const [left, right] = params.slots;
+    params.slots = [
+      { ...left, x: firstX, y: 70 },
+      { ...left, id: "other", x: otherX, y: otherY },
+      { ...right, x, y },
+    ];
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(2);
+    expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0))
+      .toBeCloseTo(measureVolume(createSteppedCadTrayModel(params)), 1);
+  });
+
   it.each(["同高分开", "合并外伸"] as const)("矩形阶梯%s时按真实高度带分件", (mode) => {
     const params: SteppedLayoutParams = {
       ...createParams(), footprintStyle: "rectangular", traySizingMode: "fixed",
