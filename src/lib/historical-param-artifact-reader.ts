@@ -85,7 +85,9 @@ export class ParamArtifactReadError extends Error {
     message: string,
     options: { cause?: unknown } = {},
   ) {
-    super(message, options);
+    super(code === "normalization-failed" || code === "unsupported-version" || code === "unrecognized-structure"
+      ? `${message}。无法从原文件还原时，请按原设计重建。`
+      : message, options);
     this.name = "ParamArtifactReadError";
   }
 }

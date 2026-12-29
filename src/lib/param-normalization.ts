@@ -310,6 +310,14 @@ function normalizeBaseConverterParamsForMode(
   requireNumber(raw, "floorThickness");
   requireNumber(raw, "recessDepth");
   const normalized = normalizeBaseConverterParams(raw);
+  // 旧转换文件可能没有类型，明确指定的未知类型不能套用编辑器默认值。
+  if (raw.generationKind !== undefined && raw.generationKind !== normalized.generationKind) {
+    throw new Error("generationKind: 无法识别底盘生成类型");
+  }
+  if (normalized.generationKind === "plain" && raw.plainBaseShape !== undefined &&
+      raw.plainBaseShape !== normalized.plainBaseShape) {
+    throw new Error("plainBaseShape: 无法识别普通底盘形状");
+  }
   if (normalized.generationKind === "conversion") {
     if (raw.sourceStandardId !== normalized.sourceStandardId) {
       throw new Error("原底盘规格 sourceStandardId 不在目录中，且缺少匹配的几何快照。请使用含原始尺寸的文件");
@@ -338,10 +346,12 @@ function normalizeBaseConverterParamsForMode(
   }
   for (const side of ["source", "target"] as const) {
     const profile = normalized.geometrySnapshot[side];
-    for (const field of ["name", "shape"] as const) {
-      if (typeof profile[field] !== "string") {
-        throw new Error(`缺少或无效的字段: geometrySnapshot.${side}.${field}`);
-      }
+    if (typeof profile.name !== "string") {
+      throw new Error(`缺少或无效的字段: geometrySnapshot.${side}.name`);
+    }
+    if (profile.shape !== "circle" && profile.shape !== "rectangle" &&
+        !(side === "target" && profile.shape === "ellipse")) {
+      throw new Error(`geometrySnapshot.${side}.shape: 无法识别底盘轮廓`);
     }
   }
   const labels: Record<keyof BaseConverterParams, string> = {

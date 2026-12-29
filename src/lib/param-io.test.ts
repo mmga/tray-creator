@@ -183,6 +183,8 @@ describe("param-io", () => {
   it.each([
     ["source", "fitWidth", "24.1"],
     ["source", "shape", {}],
+    ["source", "shape", "ellipse"],
+    ["target", "shape", "triangle"],
     ["source", "nominalDepth", null],
     ["source", "cornerRadius", undefined],
     ["target", "profileExponent", {}],
@@ -195,6 +197,18 @@ describe("param-io", () => {
     const path = `geometrySnapshot.${side}.${field}`;
     expect(() => prepareParamFileObject(file, { fileName: "底盘.json" })).toThrow(path);
     expect(() => parseParamFileObject(file, "base-converter")).toThrow(path);
+  });
+
+  it.each([
+    ["generationKind", { generationKind: "unknown-plate" }],
+    ["plainBaseShape", { generationKind: "plain", plainBaseShape: "triangle" }],
+  ] as const)("底盘文件明确指定未知的 %s 时提示重建，不能替换为另一种底盘", (field, patch) => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, ...patch };
+    for (const file of [params, { version: 1, mode: "base-converter", params }, { version: 2, mode: "base-converter", params }]) {
+      const reason = new RegExp(`${field}.*重建`);
+      expect(() => prepareParamFileObject(file)).toThrow(reason);
+      expect(() => parseParamFileObject(file, "base-converter")).toThrow(reason);
+    }
   });
 
   it("底盘的有限数值仍允许读回后修正", () => {
