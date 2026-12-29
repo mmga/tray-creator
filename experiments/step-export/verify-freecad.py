@@ -5,10 +5,29 @@ import json
 import math
 import re
 from bisect import bisect_left, bisect_right
+from fractions import Fraction
 from pathlib import Path
 
 import FreeCAD
 import Part
+
+
+def separated_projection(first, second):
+    # 用网格浮点坐标的精确分数复核，不设放行容差。任一投影严格分离即可排除穿插和接触。
+    a, b = ([tuple(map(Fraction, p)) for p in face] for face in (first, second))
+    for face, other in ((a, b), (b, a)):
+        for x, y in ((0, 1), (1, 2), (2, 0)):
+            for i, p in enumerate(face):
+                q = face[i - 1]
+                dx, dy = q[x] - p[x], q[y] - p[y]
+
+                def side(r):
+                    return dx * (r[y] - p[y]) - dy * (r[x] - p[x])
+
+                own = side(face[i - 2])
+                if all(own * side(r) < 0 for r in other):
+                    return True
+    return False
 
 
 def read_mesh(file):
@@ -18,7 +37,14 @@ def read_mesh(file):
     if not mesh.isSolid() or mesh.hasNonManifolds() or mesh.hasNonUniformOrientedFacets():
         raise ValueError(f"{file.name} 未闭合、非流形或面方向不一致")
     if mesh.hasSelfIntersections():
-        raise ValueError(f"{file.name} 存在自交报警，请核对 {mesh.getSelfIntersections()[0][:2]} 号面")
+        pairs = {tuple(sorted(pair[:2])) for pair in mesh.getSelfIntersections()}
+        if not pairs:
+            raise ValueError(f"{file.name} 自交报警未提供面号")
+        facets = mesh.Facets
+        for a, b in sorted(pairs):
+            if not separated_projection(facets[a].Points, facets[b].Points):
+                raise ValueError(f"{file.name} 存在自交报警，请核对 {(a, b)} 号面")
+            print(f"{file.name} 的 {(a, b)} 号面触发自交报警，已用严格分离的投影排除")
     return mesh
 
 

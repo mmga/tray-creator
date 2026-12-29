@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { geometries, primitives } from "@jscad/modeling";
 import { exportSTEP, type Shape3D } from "replicad";
 import { expect, it } from "vitest";
 import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
@@ -182,6 +183,35 @@ it("阶梯分件按装配坐标回读跨缝槽底，拒绝缺件和混用旧下�
   await writeModel(path, other.geometry);
   expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/槽.*应命中/);
   await writeModel(path, lower.geometry);
+});
+
+it("自交复核区分极近的独立三角面与实际穿插", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/stepped-near-");
+  const base = join(folder, "close");
+  const groups = steppedPair.params.groups.map((group, i) => ({
+    ...group, bottomHeight: i ? 20 : 10, useGroupSmoothingRadius: !i, groupSmoothingRadius: i ? 60 : 10,
+  }));
+  const params = readDraftParamArtifact({
+    version: 1, mode: "stepped", params: {
+      ...steppedPair.params, groups, smoothingRadius: 100, enableBaseHole: false,
+      slots: [30, 120, 165, 201].map((x, i) => ({
+        id: String(i), groupId: groups[i ? 1 : 0].id, x, y: i ? 130 : 90, rotation: 0,
+        shape: "circle", width: 25, height: 25, slotWidth: 25.4, slotHeight: 25.4,
+      })),
+    },
+  }, "stepped");
+  // FreeCAD 1.1.4 会把投影相隔约 0.000006 mm 的底面和侧面报为自交。独立实体仍应报断连。
+  await writeModel(base, createSteppedCadTrayModel(await roundTrip(base, { mode: "stepped", params })));
+  expect(() => verify(folder, "--stepped-slots", "pipe")).toThrow(/网格断连/);
+
+  const crossing = join(folder, "crossing");
+  await mkdir(crossing);
+  await copyFile(base + ".json", join(crossing, "bad.json"));
+  await writeModel(join(crossing, "bad"), geometries.geom3.create([
+    ...primitives.cuboid().polygons, ...primitives.cuboid({ center: [1, 1, 1] }).polygons,
+  ]));
+  expect(() => verify(crossing, "--stepped-slots", "pipe")).toThrow(/自交报警/);
 });
 
 const pattern = (diameter: number, ...positions: [number, number][]) => ({
