@@ -1109,11 +1109,11 @@ function SteppedPanelBody({
                                         <div className="rounded border border-[#2e2a24] bg-[#1c1a16] px-2.5 py-2">
                                             <div className="text-muted-foreground">宽 x 深</div>
                                             <div className="mt-1 font-mono text-foreground">
-                                                {proposal.metrics.width.toFixed(0)} x {proposal.metrics.depth.toFixed(0)} mm
+                                                {Number(proposal.metrics.width.toFixed(3))} x {Number(proposal.metrics.depth.toFixed(3))} mm
                                             </div>
                                         </div>
                                         <div className="rounded border border-[#2e2a24] bg-[#1c1a16] px-2.5 py-2">
-                                            <div className="text-muted-foreground">面积</div>
+                                            <div className="text-muted-foreground">外接矩形面积</div>
                                             <div className="mt-1 font-mono text-foreground">
                                                 {proposal.metrics.area.toFixed(0)} mm²
                                             </div>

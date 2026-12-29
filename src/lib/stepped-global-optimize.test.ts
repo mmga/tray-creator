@@ -279,6 +279,22 @@ describe("stepped global optimize", () => {
     };
   }
 
+  it("固定板的建议尺寸、面积和超限状态包含伸出的历史上层", () => {
+    const params = fixed(4, 210, 120);
+    const [proposal] = generateSteppedOptimizationProposals({
+      ...params,
+      groups: params.groups.map((group, i) => ({
+        ...group, legacyRectangularFootprint: {
+          centerX: i ? 135.4 : 105, centerY: i ? 90 : 30, width: i ? 250 : 210, depth: 60,
+        },
+      })),
+      slots: params.slots.map((slot, i) => ({ ...slot, groupId: params.groups[i % 2].id })),
+    });
+    expect(proposal.params.trayWidth).toBe(210);
+    expect(proposal.metrics).toMatchObject({ width: 260.4, depth: 120, isOversized: true });
+    expect(proposal.metrics.area).toBeCloseTo(31248);
+  });
+
   it("固定底板无可用排布时不把原设计包装为可应用的建议", () => {
     const params = { ...createParams(), footprintStyle: "rectangular" as const,
       traySizingMode: "fixed" as const, trayWidth: 80, trayDepth: 80 };

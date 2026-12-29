@@ -349,9 +349,9 @@ function createOptimizationProposals(): SteppedOptimizationProposal[] {
       description: "仅在组内重排，不跨组混排；优先保证左右对称，并尽量收敛到横向约 5:2 的长方形。",
       params: createSteppedParams(),
       metrics: {
-        width: 92,
+        width: 92.001,
         depth: 78,
-        area: 7176,
+        area: 92.001 * 78,
         displacement: 48.6,
         hasBridgeWarning: false,
         isOversized: false,
@@ -2346,6 +2346,8 @@ describe("SteppedLayoutPanel", { timeout: 15000 }, () => {
 
     expect(screen.getByText("优化建议")).toBeInTheDocument();
     expect(screen.getByText("紧凑对称")).toBeInTheDocument();
+    expect(screen.getByText("92.001 x 78 mm")).toBeInTheDocument();
+    expect(screen.getByText("外接矩形面积")).toBeInTheDocument();
     expect(screen.getByText("较当前 -40.2%")).toBeInTheDocument();
     expect(onGenerateOptimizationProposals).toHaveBeenCalledTimes(1);
     expect(onApplyOptimizationProposal).toHaveBeenCalledWith("compact");
