@@ -192,10 +192,7 @@ function applyHistoricalSteppedCapabilityDefault(
   targetMode: AppMode,
   declaredMode: HistoricalMode | null,
 ): Record<string, unknown> {
-  if (
-    targetMode !== "stepped" ||
-    typeof rawParams.enableSplitAssembly === "boolean"
-  ) {
+  if (targetMode !== "stepped" || rawParams.enableSplitAssembly !== undefined) {
     return rawParams;
   }
 

@@ -92,30 +92,6 @@ type ParamNormalizationCatalog = {
   [M in AppMode]: ParamNormalizationAdapter<M>;
 };
 
-function getRawSteppedSplitRecessEnabled(obj: Record<string, unknown>) {
-  if (typeof obj.enableSplitRecess === "boolean") {
-    return obj.enableSplitRecess;
-  }
-  return obj.splitAssemblyMode === "locator-recess";
-}
-
-function getRawSteppedSplitAssemblyEnabled(obj: Record<string, unknown>) {
-  return typeof obj.enableSplitAssembly === "boolean"
-    ? obj.enableSplitAssembly
-    : STEPPED_LAYOUT_DEFAULTS.enableSplitAssembly;
-}
-
-function getRawSteppedSplitGrooveType(obj: Record<string, unknown>) {
-  return obj.splitGrooveType === "inset" ? "inset" : "profile";
-}
-
-function getRawSteppedSplitLocatorsEnabled(obj: Record<string, unknown>) {
-  if (typeof obj.enableSplitLocators === "boolean") {
-    return obj.enableSplitLocators;
-  }
-  return obj.splitAssemblyMode === "locator-recess";
-}
-
 function requireNumber<T extends object>(obj: T, key: keyof T & string, path: string = key) {
   if (!Number.isFinite(obj[key])) {
     throw new Error(`缺少或无效的字段: ${path}`);
@@ -1135,6 +1111,19 @@ function validateSteppedRequiredFields(params: SteppedLayoutParams) {
   const obj = params as unknown as Record<string, unknown>;
   validateIndependentSpacing(obj, "boundarySpacingIndependent", "boundarySpacing");
   if (obj.cornerRadius !== undefined) requireNumber(obj, "cornerRadius");
+  for (const flag of ["enableSplitAssembly", "enableSplitRecess", "enableSplitLocators"]) {
+    if (obj[flag] !== undefined && typeof obj[flag] !== "boolean") {
+      throw new Error(`${flag}: 分件装配开关必须为布尔值`);
+    }
+  }
+  if (obj.splitGrooveDepth !== undefined) requireNumber(obj, "splitGrooveDepth");
+  if (obj.splitGrooveType !== undefined && obj.splitGrooveType !== "profile" && obj.splitGrooveType !== "inset") {
+    throw new Error("splitGrooveType: 无法识别装配槽类型");
+  }
+  if (obj.splitAssemblyMode !== undefined &&
+      obj.splitAssemblyMode !== "profile-tenon" && obj.splitAssemblyMode !== "locator-recess") {
+    throw new Error("splitAssemblyMode: 无法识别旧版分件装配方式");
+  }
   for (const field of ["trayWidth", "trayDepth", "spacing", "holeDepth"]) {
     requireNumber(obj, field);
   }
@@ -1232,10 +1221,6 @@ function clampAndFillSteppedDerivedFields(
 ) {
   const obj = params as unknown as Record<string, unknown>;
   const groups = obj.groups as Record<string, unknown>[];
-  const rawSplitAssemblyEnabled = getRawSteppedSplitAssemblyEnabled(obj);
-  const rawSplitRecessEnabled = getRawSteppedSplitRecessEnabled(obj);
-  const rawSplitGrooveType = getRawSteppedSplitGrooveType(obj);
-  const rawSplitLocatorsEnabled = getRawSteppedSplitLocatorsEnabled(obj);
 
   for (let index = 0; index < groups.length; index += 1) {
     const group = groups[index];
@@ -1331,19 +1316,20 @@ function clampAndFillSteppedDerivedFields(
     });
   }
   obj.splitGrooveDepth = STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth;
-  obj.enableSplitAssembly = rawSplitAssemblyEnabled;
-  obj.enableSplitRecess = rawSplitRecessEnabled;
-  obj.splitGrooveType = rawSplitGrooveType;
-  obj.enableSplitLocators = rawSplitLocatorsEnabled;
-  if ("splitAssemblyMode" in obj) {
+  const legacyLocators = obj.splitAssemblyMode === "locator-recess";
+  obj.enableSplitAssembly ??= STEPPED_LAYOUT_DEFAULTS.enableSplitAssembly;
+  obj.enableSplitRecess ??= legacyLocators;
+  obj.splitGrooveType ??= STEPPED_LAYOUT_DEFAULTS.splitGrooveType;
+  obj.enableSplitLocators ??= legacyLocators;
+  if (obj.splitAssemblyMode !== undefined) {
     recordMigration(recorder, {
       path: "splitAssemblyMode",
       label: "分件装配方式",
       previousValue: obj.splitAssemblyMode,
       normalizedValue: {
-        enableSplitRecess: rawSplitRecessEnabled,
-        splitGrooveType: rawSplitGrooveType,
-        enableSplitLocators: rawSplitLocatorsEnabled,
+        enableSplitRecess: obj.enableSplitRecess,
+        splitGrooveType: obj.splitGrooveType,
+        enableSplitLocators: obj.enableSplitLocators,
       },
       reason: "旧装配方式已拆分为装配槽类型与 Locator Pin 设置",
     });

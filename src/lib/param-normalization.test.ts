@@ -502,20 +502,29 @@ describe("param normalization", () => {
     );
   });
 
-  it("normalizes stepped split groove type", () => {
-    const inset = normalizeParamsForMode("stepped", {
-      ...STEPPED_LAYOUT_DEFAULTS,
-      enableSplitRecess: true,
-      splitGrooveType: "inset",
-    } as SteppedLayoutParams) as SteppedLayoutParams;
-    const invalid = normalizeParamsForMode("stepped", {
-      ...STEPPED_LAYOUT_DEFAULTS,
-      enableSplitRecess: true,
-      splitGrooveType: "invalid",
-    } as unknown as SteppedLayoutParams) as SteppedLayoutParams;
+  it.each([
+    ["enableSplitAssembly", "true"], ["enableSplitLocators", "true"], ["enableSplitRecess", null],
+    ["splitGrooveType", "invalid"], ["splitAssemblyMode", "unknown"], ["splitGrooveDepth", "2"],
+  ] as const)("阶梯分件无法辨认 %s 时不能替换装配结构", (key, value) => {
+    for (const mode of ["stepped", "stepped-cad"]) {
+      const file = { version: 1, mode, params: {
+        ...STEPPED_LAYOUT_DEFAULTS, enableSplitAssembly: true, enableSplitRecess: true, [key]: value,
+      } };
+      expect(() => prepareParamFileObject(file)).toThrow(key);
+      expect(() => readDraftParamArtifact(file, "stepped")).toThrow(/重建/);
+    }
+  });
 
-    expect(inset.splitGrooveType).toBe("inset");
-    expect(invalid.splitGrooveType).toBe("profile");
+  it("旧阶梯装配方式只补未记录的选项，保留明确关闭与内缩槽", () => {
+    const file = { version: 1, mode: "stepped-cad", params: {
+      ...STEPPED_LAYOUT_DEFAULTS, enableSplitAssembly: false, enableSplitRecess: undefined,
+      enableSplitLocators: false, splitAssemblyMode: "locator-recess", splitGrooveType: "inset",
+    } };
+    const restored = readDraftParamArtifact(file, "stepped");
+    expect(restored).toMatchObject({
+      enableSplitAssembly: false, enableSplitRecess: true, enableSplitLocators: false, splitGrooveType: "inset",
+    });
+    expect(restored).not.toHaveProperty("splitAssemblyMode");
   });
 
   it("旧自定义文件缺失 footprintStyle 时默认 rectangular 并保留显式 contoured", () => {
