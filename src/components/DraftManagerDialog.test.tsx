@@ -174,9 +174,9 @@ describe("DraftManagerDialog", { timeout: 15000 }, () => {
     expect(onSaveAsNew).toHaveBeenCalledTimes(2);
     expect(onSaveCurrent).toHaveBeenCalledTimes(1);
     expect(onLoad).toHaveBeenCalledWith("draft-1");
-    expect(onRename).toHaveBeenCalledWith("draft-1", "重命名后的草稿");
+    expect(onRename).toHaveBeenCalledWith(createGridDraft("draft-1", "当前草稿"), "重命名后的草稿");
     expect(onExport).toHaveBeenCalledWith("draft-1");
-    expect(onDelete).toHaveBeenCalledWith("draft-1");
+    expect(onDelete).toHaveBeenCalledWith(createGridDraft("draft-1", "当前草稿"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

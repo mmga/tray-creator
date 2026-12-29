@@ -53,8 +53,8 @@ export interface DraftManagerDialogProps<TItem extends DraftManagerItem> {
   onSaveCurrent: () => void;
   onDraftsRestored: () => void;
   onLoad: (id: string) => void;
-  onRename: (id: string, newTitle: string) => void;
-  onDelete: (id: string) => void;
+  onRename: (item: TItem, newTitle: string) => void;
+  onDelete: (item: TItem) => void;
   onExport: (id: string) => void;
   renderSummary: (item: TItem) => ReactNode;
 }
@@ -384,12 +384,12 @@ export function DraftManagerDialog<TItem extends DraftManagerItem>({
               <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
                 {matches.map((item) => (
                   <DraftItemRow
-                    key={item.id}
+                    key={`${item.id}:${item.updatedAt}`}
                     item={item}
                     isCurrent={item.id === currentDraftId}
                     onLoad={() => onLoad(item.id)}
-                    onRename={(newTitle) => onRename(item.id, newTitle)}
-                    onDelete={() => onDelete(item.id)}
+                    onRename={(newTitle) => onRename(item, newTitle)}
+                    onDelete={() => onDelete(item)}
                     onExport={() => onExport(item.id)}
                     renderSummary={renderSummary}
                   />

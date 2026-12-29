@@ -297,9 +297,23 @@ describe("local drafts", () => {
       write.call(this, key, JSON.stringify(other));
       write.call(this, indexKey, JSON.stringify([other.item]));
     });
-    expect(() => renameDraft("grid", original.item.id, "当前窗口改名")).toThrow(/列表已变化/);
+    expect(() => renameDraft("grid", original.item, "当前窗口改名")).toThrow(/列表已变化/);
     expect(listDrafts("grid")[0].title).toBe(other.item.title);
     expect(getDraft("grid", original.item.id)?.item.title).toBe(other.item.title);
+  });
+
+  it("旧列表上的删除或改名不能作用于已保存的新版本，新列表仍可操作", () => {
+    const original = createDraft("初稿", "grid", createGridParams());
+    const updated = updateDraft("grid", original.item.id, "", createGridParams({ holeDepth: 4 }));
+    const latest = { ...localStorage };
+    expect(() => deleteDraft("grid", original.item)).toThrow(/已变化/);
+    expect(() => renameDraft("grid", original.item, "过期改名")).toThrow(/已变化/);
+    expect({ ...localStorage }).toEqual(latest);
+    const renamed = renameDraft("grid", updated.item, "新版");
+    expect(() => deleteDraft("grid", updated.item)).toThrow(/已变化/);
+    expect(getDraft("grid", original.item.id)?.paramFile.params.holeDepth).toBe(4);
+    deleteDraft("grid", renamed.item);
+    expect(listDrafts("grid")).toEqual([]);
   });
 
   it("拒绝备份缺失的记录，索引损坏时不覆盖旧数据", () => {
@@ -313,8 +327,8 @@ describe("local drafts", () => {
       const before = { ...localStorage };
       expect(() => preview.restore()).toThrow(/索引/);
       expect(() => createDraft("新建", "grid", createGridParams())).toThrow(/索引/);
-      expect(() => renameDraft("grid", first.item.id, "改名")).toThrow(/索引/);
-      expect(() => deleteDraft("grid", first.item.id)).toThrow(/索引/);
+      expect(() => renameDraft("grid", first.item, "改名")).toThrow(/索引/);
+      expect(() => deleteDraft("grid", first.item)).toThrow(/索引/);
       expect({ ...localStorage }).toEqual(before);
     }
   });
@@ -809,7 +823,7 @@ describe("local drafts", () => {
     });
     expect(updated.item.updatedAt).not.toBe(initial.item.updatedAt);
 
-    const renamed = renameDraft("stepped", initial.item.id, "  Final Draft  ");
+    const renamed = renameDraft("stepped", updated.item, "  Final Draft  ");
     expect(renamed.item.title).toBe("Final Draft");
     expect(getDraft("stepped", initial.item.id)?.item.title).toBe("Final Draft");
 
@@ -826,7 +840,7 @@ describe("local drafts", () => {
       "stepped-draft-final-draft.json",
     );
 
-    deleteDraft("stepped", initial.item.id);
+    deleteDraft("stepped", renamed.item);
     expect(getDraft("stepped", initial.item.id)).toBeNull();
     expect(listDrafts("stepped")).toEqual([]);
   });
@@ -1065,7 +1079,7 @@ describe("local drafts", () => {
       return originalSetItem.call(this, key, value);
     });
 
-    expect(() => deleteDraft("stepped", initial.item.id)).toThrow("存储失败");
+    expect(() => deleteDraft("stepped", initial.item)).toThrow("存储失败");
     expect(getDraft("stepped", initial.item.id)?.item.title).toBe("保留草稿");
     expect(listDrafts("stepped")).toHaveLength(1);
   });
@@ -1085,7 +1099,7 @@ describe("local drafts", () => {
       return originalRemoveItem.call(this, key);
     });
 
-    expect(() => deleteDraft("stepped", initial.item.id)).toThrow("存储失败");
+    expect(() => deleteDraft("stepped", initial.item)).toThrow("存储失败");
     expect(getDraft("stepped", initial.item.id)?.item.title).toBe("删除失败");
     expect(listDrafts("stepped")).toHaveLength(1);
   });

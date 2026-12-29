@@ -85,7 +85,7 @@ describe("Storage Stepped 草稿", () => {
 
   it("删除收纳草稿不影响其他模式", () => {
     const record = createDraft("收纳草稿", snapshot());
-    deleteDraft("storage-stepped", record.item.id);
+    deleteDraft("storage-stepped", record.item);
     expect(listDrafts("storage-stepped")).toHaveLength(0);
     expect(listDrafts("stepped")).toHaveLength(0);
     expect(getDraft("storage-stepped", record.item.id)).toBeNull();

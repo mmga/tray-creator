@@ -408,6 +408,11 @@ export function createDraft<M extends DraftMode>(
   return appendDrafts(mode, [{ title: title.trim() || defaultDraftTitle(mode), params }], false)[0];
 }
 
+// 确认删除或改名时需要区分同一毫秒内的连续写入。
+function nextDraftTime(previous: string) {
+  return new Date(Math.max(Date.now(), (Date.parse(previous) || 0) + 1)).toISOString();
+}
+
 export function updateDraft<M extends DraftMode>(
   id: string,
   title: string,
@@ -417,7 +422,7 @@ export function updateDraft<M extends DraftMode>(
   const { mode, params } = snapshot;
   const index = readDraftIndex();
   const existing = getDraftInternal(mode, id);
-  if (!existing) throw new Error(`草稿不存在: ${id}`);
+  if (!existing) throw new Error("草稿不存在或已损坏，当前编辑已保留。请在草稿列表中「另存新草稿」。");
 
   if (boundSnapshot != null) {
     const stored = serializeCurrentParamArtifact(existing.paramFile);
@@ -430,7 +435,7 @@ export function updateDraft<M extends DraftMode>(
     }
   }
 
-  const now = new Date().toISOString();
+  const now = nextDraftTime(existing.item.updatedAt);
   const cleanTitle = title.trim() || existing.item.title;
   const updatedItem = buildListItem(
     snapshot,
@@ -443,14 +448,25 @@ export function updateDraft<M extends DraftMode>(
   return saveExistingDraft(buildRecord(mode, updatedItem, params), index);
 }
 
+export type DraftRevision = Pick<AnyDraftListItem, "id" | "updatedAt" | "title">;
+
+function readUnchangedDraftIndex(mode: DraftMode, shown: DraftRevision) {
+  const index = readDraftIndex();
+  const latest = index.items.find(item => item.mode === mode && item.id === shown.id);
+  if (!latest || latest.updatedAt !== shown.updatedAt || latest.title !== shown.title) {
+    throw new Error("草稿已变化或被删除。请核对最新列表后再操作。");
+  }
+  return index;
+}
+
 export function renameDraft<M extends DraftMode>(
   mode: M,
-  id: string,
+  shown: DraftRevision,
   title: string,
 ): DraftRecord<M> {
-  const index = readDraftIndex();
-  const existing = getDraftInternal(mode, id);
-  if (!existing) throw new Error(`草稿不存在: ${id}`);
+  const index = readUnchangedDraftIndex(mode, shown);
+  const existing = getDraftInternal(mode, shown.id);
+  if (!existing) throw new Error("草稿不存在或已损坏");
 
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error("草稿名称不能为空");
@@ -458,14 +474,15 @@ export function renameDraft<M extends DraftMode>(
   const updatedItem: DraftListItem<M> = {
     ...existing.item,
     title: cleanTitle,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextDraftTime(existing.item.updatedAt),
   };
 
   return saveExistingDraft(buildRecord(mode, updatedItem, existing.paramFile.params), index);
 }
 
-export function deleteDraft<M extends DraftMode>(mode: M, id: string): void {
-  const index = readDraftIndex();
+export function deleteDraft(mode: DraftMode, shown: DraftRevision): void {
+  const index = readUnchangedDraftIndex(mode, shown);
+  const { id } = shown;
   index.items = index.items.filter(item => item.mode !== mode || item.id !== id);
   commitDraftChanges(index, new Map(getCompatibleDraftRecordKeys(mode, id).map(key => [key, null])), "删除");
 }

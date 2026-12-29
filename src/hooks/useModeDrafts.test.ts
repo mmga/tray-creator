@@ -71,7 +71,7 @@ describe("草稿绑定与编辑快照", () => {
     const { result, rerender } = setup();
     act(() => result.current.saveAsNewDraft("原名"));
     const id = result.current.currentDraftId!;
-    act(() => result.current.renameDraftItem(id, "新名"));
+    act(() => result.current.renameDraftItem(result.current.getDraftList()[0], "新名"));
     rerender(3);
     act(() => result.current.saveCurrentDraft());
     expect(getDraft("grid", id)).toMatchObject({ item: { title: "新名" }, paramFile: { params: { rows: 3 } } });

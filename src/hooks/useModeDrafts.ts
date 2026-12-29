@@ -12,6 +12,7 @@ import {
   updateDraft,
   type DraftListItem,
   type DraftMode,
+  type DraftRevision,
 } from "@/lib/local-drafts";
 import {
   bindDraftSession,
@@ -52,8 +53,8 @@ export interface UseModeDraftsReturn<M extends DraftMode> {
   saveAsNewDraft: (title?: string) => void;
   prepareDraftLoad: (id: string) => PreparedDraftLoad<M> | null;
   commitLoadedDraftBinding: (prepared: PreparedDraftLoad<M>) => void;
-  renameDraftItem: (id: string, newTitle: string) => void;
-  deleteDraftItem: (id: string) => void;
+  renameDraftItem: (item: DraftRevision, newTitle: string) => void;
+  deleteDraftItem: (item: DraftRevision) => void;
   exportDraftItem: (id: string) => void;
 }
 
@@ -173,9 +174,9 @@ export function useModeDrafts<M extends DraftMode>({
   }, [toast]);
 
   const renameDraftItem = useCallback(
-    (id: string, newTitle: string) => {
+    (item: DraftRevision, newTitle: string) => {
       try {
-        const record = renameDraft(mode, id, newTitle);
+        const record = renameDraft(mode, item, newTitle);
         toast("success", `已重命名为「${record.item.title}」`);
       } catch (error) {
         toast(
@@ -188,13 +189,11 @@ export function useModeDrafts<M extends DraftMode>({
   );
 
   const deleteDraftItem = useCallback(
-    (id: string) => {
+    (item: DraftRevision) => {
       try {
-        const record = getDraft(mode, id);
-        const title = record?.item.title ?? id;
-        deleteDraft(mode, id);
-        setDraftSession((session) => removeDraftSessionBinding(session, id));
-        toast("success", `草稿「${title}」已删除`);
+        deleteDraft(mode, item);
+        setDraftSession((session) => removeDraftSessionBinding(session, item.id));
+        toast("success", `草稿「${item.title}」已删除`);
       } catch (error) {
         toast(
           "error",

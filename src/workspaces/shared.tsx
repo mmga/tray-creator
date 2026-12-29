@@ -170,12 +170,12 @@ export function useWorkspaceDraftSupport<M extends DraftMode>(
       onLoad: (id) => {
         requestDraftLoad(id);
       },
-      onRename: (id, title) => {
-        renameDraftItem(id, title);
+      onRename: (item, title) => {
+        renameDraftItem(item, title);
         refreshDraftList();
       },
-      onDelete: (id) => {
-        deleteDraftItem(id);
+      onDelete: (item) => {
+        deleteDraftItem(item);
         refreshDraftList();
       },
       onExport: (id) => exportDraftItem(id),
