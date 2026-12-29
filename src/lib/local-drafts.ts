@@ -302,6 +302,7 @@ function appendDrafts<M extends DraftMode>(
     names.add(name);
     const item = buildListItem({ mode, params }, id, name, now, now);
     const record = buildRecord(mode, item, params);
+    if (!restoring) readDraftParamArtifact(record.paramFile, mode);
     changes.set(draftRecordKey(mode, id), JSON.stringify(record));
     index.items.push(item as AnyDraftListItem);
     return record;
@@ -424,7 +425,9 @@ export function updateDraft<M extends DraftMode>(
     now,
   );
 
-  return saveExistingDraft(buildRecord(mode, updatedItem, params), index);
+  const record = buildRecord(mode, updatedItem, params);
+  readDraftParamArtifact(record.paramFile, mode);
+  return saveExistingDraft(record, index);
 }
 
 export type DraftRevision = Pick<AnyDraftListItem, "id" | "updatedAt" | "title">;

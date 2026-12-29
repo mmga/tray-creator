@@ -359,6 +359,8 @@ describe("local drafts", () => {
 
   it.each([
     ["间距", { params: { ...createGridParams(), spacing: "11" } }, /间距|spacing/],
+    ["超深凹槽", { params: createGridParams({ holeDepth: 5 }) }, /凹槽深度.*holeDepth.*5.*4/],
+    ["行数超限", { params: createGridParams({ rows: 31 }) }, /rows.*31.*30/],
     ["未知模式", { mode: "future-grid" }, /模式|Mode/],
     ["空模式", { mode: null }, /模式|Mode/],
     ["未来版本", { version: 999 }, /版本/],
@@ -380,6 +382,19 @@ describe("local drafts", () => {
     expect(() => buildDraftBackup("grid")).toThrow(/旧设计/);
     expect({ ...localStorage }).toEqual(before);
     expect(downloadParamFileMock).not.toHaveBeenCalled();
+  });
+
+  it("新建、覆盖和批量恢复前拒绝读取时会被改尺寸的参数", () => {
+    const { item } = createDraft("已有草稿", "grid", createGridParams());
+    const backup = buildDraftBackup("grid");
+    const params = createGridParams({ holeDepth: 5 });
+    const before = { ...localStorage };
+    expect(() => createDraft("超深", "grid", params)).toThrow(/holeDepth.*重建/);
+    expect(() => updateDraft("grid", item.id, "", params)).toThrow(/holeDepth.*重建/);
+    const entry = backup.drafts[0];
+    backup.drafts.push({ ...entry, paramFile: { ...entry.paramFile, params } });
+    expect(() => prepareDraftRestore("grid", backup)).toThrow(/第 2 份.*holeDepth.*重建/);
+    expect({ ...localStorage }).toEqual(before);
   });
 
   it("缺少模式的旧草稿仍可按存储位置和参数结构读取", () => {

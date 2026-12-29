@@ -507,7 +507,16 @@ export function readDraftParamArtifact<M extends AppMode>(
     expectedMode,
     decoded.rawParams,
     decoded.declaredMode,
-    undefined,
+    {
+      // 草稿没有参数调整确认页，不能把改过尺寸的副本当成原件。
+      record({ category, path, label, previousValue, normalizedValue, reason }) {
+        if (category !== "value-adjustment" || typeof previousValue !== "number" ||
+            typeof normalizedValue !== "number") return;
+        if ((path === "rows" || path === "columns") && Math.ceil(previousValue) === normalizedValue) return;
+        throw new Error(`${label}（${path}）原值为 ${previousValue}，读取后会变为 ${normalizedValue}。${reason}`);
+      },
+      retire: () => undefined,
+    },
     decoded.version !== CURRENT_PARAM_ARTIFACT_VERSION,
   );
 }

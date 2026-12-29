@@ -584,7 +584,7 @@ describe("param-io", () => {
     createElementSpy.mockRestore();
   });
 
-  it("parses grid files and restores missing boundary spacing defaults", () => {
+  it("网格参数可预览限幅和缺省值，直接读取草稿时拒绝改尺寸", () => {
     const gridFile = {
       version: 1,
       mode: "grid" as AppMode,
@@ -604,7 +604,11 @@ describe("param-io", () => {
       },
     };
 
-    const parsed = parseParamFileObject(gridFile, "grid") as TrayParams;
+    const preparation = prepareParamFileObject(gridFile);
+    expect(preparation.status).toBe("ready");
+    if (preparation.status !== "ready") return;
+    const parsed = preparation.candidate.snapshot.params as TrayParams;
+    expect(() => parseParamFileObject(gridFile, "grid")).toThrow(/重建/);
 
     expect(parsed.columns).toBe(30);
     expect(parsed.rows).toBe(30);
@@ -622,15 +626,13 @@ describe("param-io", () => {
     expect(parsed.slotDiameter).toBeCloseTo(32.4, 5);
   });
 
-  it("imports legacy raw grid exports without a wrapper", () => {
-    const parsed = parseParamFileObject(
-      {
-        ...DEFAULT_TRAY_PARAMS,
-        rows: 99,
-        columns: 99,
-      },
-      "grid",
-    ) as TrayParams;
+  it("无包装的旧网格参数可预览调整到当前行列范围", () => {
+    const raw = { ...DEFAULT_TRAY_PARAMS, rows: 99, columns: 99 };
+    const preparation = prepareParamFileObject(raw);
+    expect(preparation.status).toBe("ready");
+    if (preparation.status !== "ready") return;
+    const parsed = preparation.candidate.snapshot.params as TrayParams;
+    expect(() => parseParamFileObject(raw, "grid")).toThrow(/重建/);
 
     expect(parsed.rows).toBe(30);
     expect(parsed.columns).toBe(30);
@@ -848,7 +850,7 @@ describe("param-io", () => {
     });
   });
 
-  it("migrates legacy stepped files with bottomHeight and bridgeRadius", () => {
+  it("旧阶梯导入可预览分组迁移和尺寸调整，草稿不能静默调整", () => {
     const legacyStepped = {
       version: 1,
       mode: "stepped" as AppMode,
@@ -883,10 +885,11 @@ describe("param-io", () => {
       },
     };
 
-    const parsed = parseParamFileObject(
-      legacyStepped,
-      "stepped",
-    ) as SteppedLayoutParams;
+    const preparation = prepareParamFileObject(legacyStepped);
+    expect(preparation.status).toBe("ready");
+    if (preparation.status !== "ready") return;
+    const parsed = preparation.candidate.snapshot.params as SteppedLayoutParams;
+    expect(() => parseParamFileObject(legacyStepped, "stepped")).toThrow(/重建/);
 
     expect(parsed.trayWidth).toBe(500);
     expect(parsed.trayDepth).toBe(50);
