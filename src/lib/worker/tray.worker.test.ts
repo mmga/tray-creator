@@ -126,6 +126,48 @@ describe("tray worker", () => {
     expect(params.slots.map(slot => slot.x)).toEqual([40, 150]);
   });
 
+  it("同一参数轮换只排布一次，改动后重新搜索，只保留最近一轮", async () => {
+    const worker = await loadWorkerModule();
+    const pack = vi.spyOn(await import("../stepped-optimize-shelf-packer"), "packSlotsIntoShelves");
+    const trim = vi.spyOn(await import("../stepped-layout-slot-actions"), "trimSteppedBaseplate");
+    const params = {
+      ...STEPPED_LAYOUT_DEFAULTS, footprintStyle: "rectangular", spacing: 3,
+      slots: [25, 32, 40, 50, 60, 25].map((width, i) => ({
+        id: String(i), x: 20 + i * 30, y: 60, width, height: width, rotation: 0, shape: "circle",
+        slotWidth: width + 0.6, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id,
+      })),
+    };
+    async function run(variantIndex: number, spacing = 3) {
+      await worker.onmessage?.({ data: {
+        type: "OPTIMIZE_STEPPED", requestId: String(variantIndex), params: structuredClone({ ...params, spacing }), variantIndex,
+      } } as MessageEvent);
+      const message = structuredClone(worker.postMessage.mock.calls.at(-1)![0]);
+      expect(message.type).toBe("STEPPED_OPTIMIZATION_SUCCESS");
+      return message.proposals[0];
+    }
+    try {
+      const first = await run(0);
+      expect(pack).toHaveBeenCalled();
+      expect(trim).toHaveBeenCalledTimes(1);
+      pack.mockClear();
+      const next = await run(1);
+      expect(next.params.slots).not.toEqual(first.params.slots);
+      expect(await run(0)).toEqual(first);
+      expect(pack).not.toHaveBeenCalled();
+      expect(trim).toHaveBeenCalledTimes(2);
+      const changed = await run(0, 5);
+      expect(changed.params.spacing).toBe(5);
+      expect(changed.params.slots).not.toEqual(first.params.slots);
+      expect(pack).toHaveBeenCalled();
+      pack.mockClear();
+      expect(await run(0)).toEqual(first);
+      expect(pack).toHaveBeenCalled();
+    } finally {
+      pack.mockRestore();
+      trim.mockRestore();
+    }
+  });
+
   it("posts generation success for grid requests", async () => {
     const workerSelf = await loadWorkerModule();
     const geometry = { id: "grid-geom" };

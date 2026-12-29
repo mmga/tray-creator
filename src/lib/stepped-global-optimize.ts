@@ -260,17 +260,20 @@ function finalizeProposal(
   };
 }
 
+export function prepareSteppedOptimization(params: SteppedLayoutParams) {
+  const candidates = params.slots.length ? buildCompactCandidates(params) : [];
+  const proposals: SteppedOptimizationProposal[] = [];
+  return (variantIndex = 0): SteppedOptimizationProposal[] => {
+    if (!candidates.length) return [];
+    const index = ((variantIndex % candidates.length) + candidates.length) % candidates.length;
+    proposals[index] ??= finalizeProposal(params, candidates[index].slots);
+    return [proposals[index]];
+  };
+}
+
 export function generateSteppedOptimizationProposals(
   params: SteppedLayoutParams,
   options: { variantIndex?: number } = {},
 ): SteppedOptimizationProposal[] {
-  if (params.slots.length === 0) {
-    return [];
-  }
-
-  const candidates = buildCompactCandidates(params);
-  if (!candidates.length) return [];
-  const index = (options.variantIndex ?? 0) % candidates.length;
-  const selected = candidates[(index + candidates.length) % candidates.length];
-  return [finalizeProposal(params, selected.slots)];
+  return prepareSteppedOptimization(params)(options.variantIndex);
 }

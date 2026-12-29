@@ -6,7 +6,8 @@ import {
   createSteppedCadTrayModel,
 } from "../stepped-cad-construction";
 import { buildSteppedOutlinePreview } from "../stepped-outline-preview";
-import { generateSteppedOptimizationProposals, type SteppedOptimizationProposal } from "../stepped-global-optimize";
+import { prepareSteppedOptimization, type SteppedOptimizationProposal } from "../stepped-global-optimize";
+import { createModelGeometryFingerprint } from "../mode-param-snapshot";
 import { createStorageSteppedPartModel } from "../storage-stepped-model";
 import { measureVolume } from "@jscad/modeling/src/measurements";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
@@ -182,6 +183,9 @@ export type WorkerResponse =
   | ({ type: "EXPORT_SUCCESS"; requestId: string } & STLExportResult)
   | { type: "ERROR"; requestId: string; message: string; slotId?: string };
 
+// 只保留最近一轮候选。消息双向均由 Worker 复制，页面编辑不会修改候选快照。
+let lastOptimization: { key: string; select: ReturnType<typeof prepareSteppedOptimization> } | undefined;
+
 self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
   const { requestId } = req;
@@ -244,7 +248,11 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         volumeInfo: volume,
       });
     } else if (req.type === "OPTIMIZE_STEPPED") {
-      const proposals = generateSteppedOptimizationProposals(req.params, { variantIndex: req.variantIndex });
+      const key = createModelGeometryFingerprint({ mode: "stepped", params: req.params });
+      if (lastOptimization?.key !== key) {
+        lastOptimization = { key, select: prepareSteppedOptimization(req.params) };
+      }
+      const proposals = lastOptimization.select(req.variantIndex);
       self.postMessage({ type: "STEPPED_OPTIMIZATION_SUCCESS", requestId, proposals } satisfies WorkerResponse);
     } else if (req.type === "GENERATE_STEPPED") {
       const contouredState = buildSteppedContouredState(req.params);
@@ -291,6 +299,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       } satisfies WorkerResponse);
     }
   } catch (err: unknown) {
+    if (req.type === "OPTIMIZE_STEPPED") lastOptimization = undefined;
     self.postMessage({
       type: "ERROR",
       requestId,
