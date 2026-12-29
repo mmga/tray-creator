@@ -8,10 +8,10 @@ function circle(id: string, x: number, y: number): FreeSlot {
   return { id, x, y, shape: "circle", width: 20, height: 20, slotWidth: 20, rotation: 0 };
 }
 
-function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>, boundaryLabels?: ReadonlyMap<string, string>) {
+function setup(slots: FreeSlot[], slotHeightById?: Record<string, number>, boundaryLabels?: ReadonlyMap<string, string>, spacing = 5) {
   const model: LayoutEditorViewportModel = {
     trayFrame: {
-      width: 240, depth: 180, spacing: 5, boundarySpacing: 0, cornerRadius: 0,
+      width: 240, depth: 180, spacing, boundarySpacing: 0, cornerRadius: 0,
       sideBevelWidth: 0, showEffectiveBaseplate: false, showMaxBuildBoundary: false,
       fixedUsableArea: { x: 0, y: 0, width: 240, depth: 180, cornerRadius: 0 },
     },
@@ -200,6 +200,26 @@ describe("布局定位和选区操作", () => {
     expect(commands.selectionChanged).toHaveBeenLastCalledWith(["high", "other"]);
     replace([other]);
     expect(screen.queryByRole("group", { name: "布局问题定位" })).toBeNull();
+  });
+
+  it("零间距相切不记为碰撞，可逐对定位，优先处理越界", () => {
+    const chain = [circle("a", 30, 50), circle("b", 50, 50), circle("c", 70, 50)];
+    const { commands, replace } = setup([...chain, circle("out", 5, 80)], undefined, undefined, 0);
+    expect(screen.getByRole("button", { name: "定位布局问题" })).toHaveTextContent("越界槽");
+    replace(chain);
+    expect(screen.getByLabelText("布局碰撞错误：0")).toBeInTheDocument();
+    const next = screen.getByRole("button", { name: "定位下一对相切槽口" });
+    expect(next).toHaveTextContent("定位槽口相切 · 2");
+    fireEvent.click(next);
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["a", "b"]);
+    expect(screen.getByText(/圆槽净距 0 mm/)).toBeInTheDocument();
+    fireEvent.click(next);
+    expect(commands.selectionChanged).toHaveBeenLastCalledWith(["b", "c"]);
+    expect(next).toHaveTextContent("槽口相切 · 2/2");
+    replace([chain[0], chain[2]]);
+    expect(screen.queryByRole("group", { name: "布局问题定位" })).toBeNull();
+    expect(commands.updateMultipleSlots).not.toHaveBeenCalled();
+    expect(commands.saveSnapshot).not.toHaveBeenCalled();
   });
 
   it("从越界槽循环定位到冲突对，修复、删槽后按最新布局定位", () => {

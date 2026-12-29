@@ -1179,6 +1179,7 @@ export default function LayoutCanvas({
             boundaryIds={boundaryIds}
             boundaryLabels={boundaryLabels}
             pairs={connectorPairs}
+            touchingPairs={collisionState.touchingPairs}
             selectedIds={effectiveSelectedIds}
             onLocate={locateIssue}
             disabled={!canNavigate}

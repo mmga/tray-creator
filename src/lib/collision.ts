@@ -40,7 +40,7 @@ export function getCircleSlotGap(a: CollisionSlot, b: CollisionSlot): number | n
   return Math.hypot(a.x - b.x, a.y - b.y) - diameterSum / 2;
 }
 
-const GAP_EPSILON = 1e-6;
+export const GAP_EPSILON = 1e-6;
 
 function convexProfile(slot: CollisionSlot) {
   const profile = getFreeSlotProfileGeometry(slot);

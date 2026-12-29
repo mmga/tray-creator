@@ -36,6 +36,22 @@ describe("canvas collision model", () => {
     expect(buildCanvasCollisionState([a, b], 3).collisionErrorCount).toBe(1);
   });
 
+  it("按零间距的实际净距区分相切、重叠和已分开，使用成品直径与旋转后的槽形", () => {
+    const a = { id: "a", x: 20, y: 30, shape: "circle" as const, width: 25, height: 25, slotWidth: 25.6, rotation: 0 };
+    const b = { ...a, id: "b", x: 45.6 };
+    const oval = { ...b, shape: "ellipse" as const, width: 40, height: 20, outerOffset: 0.6,
+      profileExponent: 2.6, rotation: 90, x: 43.4 };
+    for (const slot of [b, oval]) {
+      const pair = (x: number) => buildCanvasCollisionState([a, { ...slot, x }], 0);
+      expect(pair(slot.x)).toMatchObject({ collisionErrorCount: 0, connectorPairs: [],
+        touchingPairs: [{ firstId: "a", secondId: "b" }] });
+      expect(pair(slot.x - 0.001)).toMatchObject({ collisionErrorCount: 1, touchingPairs: [] });
+      expect(pair(slot.x + 0.001)).toMatchObject({ collisionErrorCount: 0, touchingPairs: [] });
+      expect(buildCanvasCollisionState([a, slot], 0, undefined, { maxSpacing: 1, getPairSpacing: () => 1 }))
+        .toMatchObject({ collisionErrorCount: 1, touchingPairs: [] });
+    }
+  });
+
   it("按圆槽成品快照识别斜向欠距，允许恰好相切", () => {
     const first = {
       id: "a", x: 0, y: 0, shape: "circle" as const,

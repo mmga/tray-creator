@@ -1,4 +1,4 @@
-import { createSlotSpacingCheck } from "@/lib/collision";
+import { createSlotSpacingCheck, GAP_EPSILON, getSlotClearance } from "@/lib/collision";
 import type { FreeSlot } from "@/types/custom-tray";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 
@@ -26,6 +26,7 @@ export interface CanvasCollisionState<TSlot extends { id: string }> {
   boundaryIds: string[];
   collisionMap: Map<string, CanvasCollisionInfo>;
   connectorPairs: CanvasConnectorPair[];
+  touchingPairs: Omit<CanvasConnectorPair, "key">[];
   involvedIds: Set<string>;
   slotById: Map<string, TSlot>;
 }
@@ -58,11 +59,12 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
   spacingOptions?: CanvasCollisionSpacingOptions<TSlot>,
 ): CanvasCollisionState<TSlot> {
   const pairs: [string, string][] = [];
+  const touchingPairs: CanvasCollisionState<TSlot>["touchingPairs"] = [];
   const expandedBounds = slots
     .map((slot) => {
       const profile = getFreeSlotProfileGeometry(slot);
       const broadPhaseSpacing = spacingOptions?.maxSpacing ?? spacing;
-      const margin = broadPhaseSpacing / 2 + profile.outerOffset;
+      const margin = Math.max(broadPhaseSpacing / 2, GAP_EPSILON) + profile.outerOffset;
       // 粗筛用旋转外接矩形保守包住整个槽形，采样极值可能漏掉临界欠距。
       const angle = slot.shape === "circle" ? 0 : slot.rotation * Math.PI / 180;
       const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
@@ -96,15 +98,19 @@ export function buildCanvasCollisionState<TSlot extends CanvasCollisionSlot>(
       const pairSpacing =
         spacingOptions?.getPairSpacing?.(current.slot, other.slot, spacing) ??
         spacing;
-      if (!hasConflict(current.slot, other.slot, pairSpacing)) {
-        continue;
+      // 零间距允许相切，挤出时仍可能多面共边。仅提示，不计入碰撞。
+      if (pairSpacing === 0) {
+        const gap = getSlotClearance(current.slot, other.slot);
+        if (typeof gap === "number" && Math.abs(gap) <= GAP_EPSILON) {
+          touchingPairs.push({ firstId: current.slot.id, secondId: other.slot.id });
+          continue;
+        }
       }
-
-      pairs.push([current.slot.id, other.slot.id]);
+      if (hasConflict(current.slot, other.slot, pairSpacing)) pairs.push([current.slot.id, other.slot.id]);
     }
   }
 
-  return projectCanvasCollisions(slots, pairs, spacingOptions?.getBoundaryReasons);
+  return projectCanvasCollisions(slots, pairs, spacingOptions?.getBoundaryReasons, touchingPairs);
 }
 
 /** 将间距与边界判定映射到同一份高亮、连线和定位数据。 */
@@ -112,6 +118,7 @@ export function projectCanvasCollisions<TSlot extends { id: string }>(
   slots: readonly TSlot[],
   pairs: readonly [string, string][],
   getBoundaryReasons?: (slot: TSlot) => string[],
+  touchingPairs: CanvasCollisionState<TSlot>["touchingPairs"] = [],
 ): CanvasCollisionState<TSlot> {
   const collisionMap = new Map<string, CanvasCollisionInfo>();
   const slotById = new Map<string, TSlot>();
@@ -138,6 +145,7 @@ export function projectCanvasCollisions<TSlot extends { id: string }>(
     boundaryIds,
     collisionMap,
     connectorPairs,
+    touchingPairs,
     involvedIds,
     slotById,
   };
