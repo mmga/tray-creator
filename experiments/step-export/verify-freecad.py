@@ -215,6 +215,12 @@ def check_stepped_reference(file, meshes):
     print(f"{file.name} 对照整件，体积差 {delta:.6f} mm³，{len(probes)} 个截面测点通过")
 
 
+def circle_slot_span(slots, axis):
+    left = min(s[axis] - s["slotWidth"] / 2 for s in slots)
+    right = max(s[axis] + s["slotWidth"] / 2 for s in slots)
+    return (left + right) / 2, right - left
+
+
 def check_stepped_slots(file, files=None, reference=None):
     snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
     params = snapshot["params"]
@@ -225,11 +231,8 @@ def check_stepped_slots(file, files=None, reference=None):
     if params["footprintStyle"] == "rectangular" and params["traySizingMode"] == "fixed":
         cx, cy = params["trayWidth"] / 2, params["trayDepth"] / 2
     else:
-        def center(axis):
-            left = min(s[axis] - s["slotWidth"] / 2 for s in slots)
-            right = max(s[axis] + s["slotWidth"] / 2 for s in slots)
-            return (left + right) / 2
-        cx, cy = center("x"), center("y")
+        cx, _ = circle_slot_span(slots, "x")
+        cy, _ = circle_slot_span(slots, "y")
     heights = {g["id"]: g["bottomHeight"] for g in params["groups"]}
     # 正中常是三角扇共顶点，稍偏离以免射线漏掉槽底。
     probes = [(s["x"] - cx + 0.073, s["y"] - cy + 0.113) for s in slots]
@@ -324,9 +327,14 @@ def check_conversion_posts(file):
     print(f"{file.name} 转换底盘共 {report}")
 
 
-def circle_samples(x, y, radius):
+def circle_area(radius):
+    return radius ** 2 * 32 * math.sin(math.tau / 64)
+
+
+def circle_samples(x, y, radius, rotation=0):
+    start = math.radians(rotation)
     for i in range(64):
-        angle = i * math.tau / 64
+        angle = start + i * math.tau / 64
         yield x + radius * math.cos(angle), y + radius * math.sin(angle)
 
 
@@ -383,6 +391,38 @@ def check_box_fit(file):
     print(f"{file.name} 承重座 {seat:.3f} mm，闭合外高 {closed:.3f} mm，合盖及堆叠间隙 {min(gaps):.5f}–{max(gaps):.5f} mm")
 
 
+def check_custom_posts(file):
+    snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
+    p = snapshot["params"]
+    if (snapshot["version"] != 2 or snapshot["mode"] != "custom" or p["footprintStyle"] != "rectangular"
+            or p["traySizingMode"] not in ("fixed", "auto") or p["stackableBox"]["enabled"]
+            or p.get("bottomHollowing", {}).get("enabled") or p["baseHoleStructure"] != "magnet-post-hole"
+            or not p.get("magnetPostHoles") or p["magnetPostHoles"]["schemaVersion"] != 1
+            or not p["slots"] or any(s["shape"] != "circle" or not s.get("slotWidth") for s in p["slots"])):
+        raise ValueError(f"{file.name} 需要自定义矩形底板圆槽整件及同名现行桩孔参数，不含堆叠盒和镂空。旧文件请重建")
+
+    def axis_size(axis, field):
+        if p["traySizingMode"] == "fixed":
+            return p[field] / 2, p[field]
+        center, span = circle_slot_span(p["slots"], axis)
+        margin = p["boundarySpacing"] if p["boundarySpacingIndependent"] else p["spacing"]
+        # 自动外形先按 0.1 mm 取整再加斜角，槽位原点仍取未舍入的外接框中心。
+        return center, math.floor((span + 2 * margin) * 10 + 0.5) / 10 + 2 * p["sideBevelWidth"]
+
+    cx, width = axis_size("x", "trayWidth")
+    cy, depth = axis_size("y", "trayDepth")
+    floor, layout = p["baseThickness"], p["magnetPostHoles"]
+    slots, holes = [], []
+    for slot in p["slots"]:
+        x, y, rotation = slot["x"] - cx, slot["y"] - cy, slot["rotation"]
+        radius = slot["slotWidth"] / 2
+        slots.append((slot["id"], circle_samples(x, y, radius, rotation), circle_area(radius)))
+        pattern = layout["overridesByTargetId"].get(slot["id"], layout["defaultPattern"])
+        holes.extend(post_holes(pattern, floor, x, y, rotation))
+    report = check_post_mesh(file, width, depth, floor + p["holeDepth"], floor, holes, slots)
+    print(f"{file.name} 共 {len(slots)} 个托盘槽位、{report}")
+
+
 def check_grid_posts(file):
     snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
     p = snapshot["params"]
@@ -418,7 +458,7 @@ def check_grid_posts(file):
             key = f"grid-{row}-{col}"
             samples = (circle_samples(x, y, w / 2) if p["slotShape"] == "circle" else
                        [(x + i * w / 2, y + j * d / 2) for i in (-1, 1) for j in (-1, 1)])
-            slots.append((key, samples))
+            slots.append((key, samples, circle_area(w / 2) if p["slotShape"] == "circle" else w * d))
             if has_posts:
                 layout = p["magnetPostHoles"]
                 pattern = layout["overridesByTargetId"].get(key, layout["defaultPattern"])
@@ -441,7 +481,7 @@ def check_post_mesh(file, width, depth, height, floor, holes, slots=()):
     if not any(abs(face.Points[0][2] - floor) <= tol for face in floors):
         raise ValueError(f"{file.name} 未找到 Z={floor} mm 的槽底")
     area = math.fsum(face.Area for face in floors if tol < face.Points[0][2] < floor - tol)
-    expected_area = math.fsum(radius**2 for _, _, radius, _ in holes) * 32 * math.sin(math.tau / 64)
+    expected_area = math.fsum(circle_area(radius) for _, _, radius, _ in holes)
     if not math.isclose(area, expected_area, rel_tol=0.003, abs_tol=0.003):
         raise ValueError(f"{file.name} 孔底总面积应为 {expected_area:.5f} mm²，实测 {area:.5f} mm²")
 
@@ -460,8 +500,14 @@ def check_post_mesh(file, width, depth, height, floor, holes, slots=()):
         return worst
 
     worst = 0
-    for key, samples in slots:
+    for key, samples, _ in slots:
         worst = max(worst, check_outline(key, samples, height, floor))
+    if slots:
+        # 逐槽核对不会发现旧网格里多出的无孔槽。补回孔口后应与所有槽的截面积一致。
+        expected_floor = math.fsum(size for _, _, size in slots)
+        actual_floor = area + math.fsum(face.Area for face in floors if abs(face.Points[0][2] - floor) <= tol)
+        if not math.isclose(actual_floor, expected_floor, rel_tol=0.003, abs_tol=0.003):
+            raise ValueError(f"{file.name} 含孔口的槽底总面积应为 {expected_floor:.5f} mm²，实测 {actual_floor:.5f} mm²")
     probes = [(x + 0.073, y + 0.113) for x, y, _, _ in holes]
     intersections = vertical_hits((face.Points for face in mesh.Facets), probes)
     for index, (x, y, radius, bottom) in enumerate(holes, 1):
@@ -482,8 +528,9 @@ options.add_argument("--stepped-split", action="store_true", help="按原坐标�
 options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--storage-posts", action="store_true", help="回读收纳单件托盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--grid-posts", action="store_true", help="回读独立网格槽与同名现行参数，核对槽口和磁铁桩孔")
+options.add_argument("--custom-posts", action="store_true", help="回读自定义矩形底板圆槽与同名现行参数，核对槽口和磁铁桩孔")
 args = parser.parse_args()
-with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts or args.box_fit
+with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts or args.custom_posts or args.box_fit
 extension = "stl" if with_params or args.stepped_split else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
@@ -518,6 +565,9 @@ if args.stepped_split:
 for file in files:
     if args.box_fit:
         check_box_fit(file)
+        continue
+    if args.custom_posts:
+        check_custom_posts(file)
         continue
     if args.grid_posts:
         check_grid_posts(file)

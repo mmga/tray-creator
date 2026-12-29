@@ -322,6 +322,49 @@ const pattern = (diameter: number, ...positions: [number, number][]) => ({
 const ring = pattern(4, ...Array.from({ length: 8 }, (_, i): [number, number] =>
   [7.5 * Math.cos(i * Math.PI / 4), 7.5 * Math.sin(i * Math.PI / 4)]));
 
+it("自定义圆槽托盘分别核对自动和固定原点、空槽及旋转偏心桩孔", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/custom-posts-");
+  const wrong = join(folder, "wrong-rotation");
+  const extra = join(folder, "extra-slot");
+  await mkdir(wrong);
+  await mkdir(extra);
+  await loadStepKernel();
+  for (const traySizingMode of ["fixed", "auto"] as const) {
+    const base = join(folder, traySizingMode);
+    const params = await roundTrip(base, { mode: "custom", params: normalizeParamsForMode("custom", {
+      ...hollowingPairedParams, traySizingMode, bottomHollowing: undefined, boundarySpacingIndependent: true,
+      boundarySpacing: 2.5, baseHoleStructure: "magnet-post-hole",
+      slots: hollowingPairedParams.slots.map((s, i) => ({ ...s, x: s.x + i * 0.3, y: 22, rotation: i * 37 })),
+      magnetPostHoles: {
+        schemaVersion: 1, defaultPattern: ring,
+        overridesByTargetId: { "0": pattern(4), "2": pattern(3, [2, 5]) },
+      },
+    }) });
+    const plan = prepareStepConstruction({ mode: "custom", params });
+    await writeModel(base, createCustomTrayModel(params), realizeStepTray(plan));
+    if (traySizingMode === "fixed") {
+      const bad = join(wrong, "rotated");
+      await copyFile(base + ".json", bad + ".json");
+      await writeModel(bad, createCustomTrayModel({
+        ...params, slots: params.slots.map(s => s.id === "2" ? { ...s, rotation: s.rotation + 90 } : s),
+      }));
+      const stale = join(extra, "stale");
+      await copyFile(base + ".stl", stale + ".stl");
+      await roundTrip(stale, { mode: "custom", params: {
+        ...params, slots: params.slots.slice(1),
+        magnetPostHoles: { ...params.magnetPostHoles!, overridesByTargetId: { "2": pattern(3, [2, 5]) } },
+      } });
+    }
+  }
+  verify(folder, "--paired-stl");
+  const report = verify(folder, "--custom-posts", "pipe");
+  process.stdout.write(report);
+  expect(report.match(/3 个托盘槽位、9 个磁铁桩孔/g)).toHaveLength(2);
+  expect(() => verify(wrong, "--custom-posts", "pipe")).toThrow(/磁铁桩孔/);
+  expect(() => verify(extra, "--custom-posts", "pipe")).toThrow(/槽底总面积/);
+});
+
 it("网格按独立节距核对槽口、槽底和逐孔覆盖", async () => {
   await mkdir("tmp", { recursive: true });
   const folder = await mkdtemp("tmp/grid-posts-");
