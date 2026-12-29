@@ -4,7 +4,7 @@ import { createSteppedBaseHoleConstructionPlan } from "@/lib/base-hole-planning"
 import { createDefaultBottomHollowingParams, CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { planCustomTrayConstruction, planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
-import { magnetHoleCsv, summarizeMagnetHoles } from "@/lib/magnet-hole-summary";
+import { hasActiveMagnetPostHoles, magnetHoleCsv, summarizeMagnetHoles } from "@/lib/magnet-hole-summary";
 import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
 import { STACKABLE_BOX_DEFAULTS } from "@/lib/stackable-box";
 import { buildSteppedPerfFixture } from "@/lib/stepped-perf-fixtures";
@@ -19,6 +19,38 @@ const mixed: MagnetHoleLayout = {
   ] },
   overridesByTargetId: {},
 };
+
+it("仅按当前目标判断桩孔，忽略休眠结构、已清空的覆盖和其他底盘的孔", () => {
+  const empty = { ...mixed.defaultPattern, holes: [] };
+  const grid = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, magnetPostHoles: mixed };
+  expect(hasActiveMagnetPostHoles(grid)).toBe(false);
+  const cleared = { ...mixed, overridesByTargetId: { "grid-0-0": empty } };
+  expect(hasActiveMagnetPostHoles({
+    ...grid, baseHoleStructure: "magnet-post-hole", magnetPostHoles: cleared,
+  })).toBe(false);
+  expect(hasActiveMagnetPostHoles({
+    ...grid, columns: 2, baseHoleStructure: "magnet-post-hole", magnetPostHoles: cleared,
+  })).toBe(true);
+
+  const base = { ...BASE_CONVERTER_DEFAULTS, magnetPostHolesEnabled: true,
+    magnetPostHoles: { ...mixed, overridesByTargetId: { conversion: empty } } };
+  expect(hasActiveMagnetPostHoles(base)).toBe(false);
+  expect(hasActiveMagnetPostHoles({ ...base, generationKind: "plain" })).toBe(true);
+  expect(hasActiveMagnetPostHoles({ ...base, generationKind: "plain", magnetPostHolesEnabled: false })).toBe(false);
+});
+
+it("镂空覆盖普通底板的孔位，旧档和共享布局都尊重逐槽清空", () => {
+  const params = {
+    ...CUSTOM_LAYOUT_DEFAULTS, slots: [createFreeSlotInstance({ id: "s", x: 100, y: 100, width: 50 })],
+    baseHoleStructure: "magnet-post-hole" as const, magnetPostHoles: mixed,
+  };
+  const bottomHollowing = { ...createDefaultBottomHollowingParams(), enabled: true, magnetsBySlotId: { s: [] } };
+  expect(hasActiveMagnetPostHoles({ ...params, bottomHollowing })).toBe(false);
+  expect(hasActiveMagnetPostHoles({ ...params, bottomHollowing: { ...bottomHollowing, magnetPostHoles: mixed } })).toBe(true);
+  expect(hasActiveMagnetPostHoles({ ...params, bottomHollowing: { ...bottomHollowing, magnetPostHoles: {
+    ...mixed, overridesByTargetId: { s: { ...mixed.defaultPattern, holes: [] } },
+  } } })).toBe(false);
+});
 
 it("带盖网格只统计一次磁片，区分标称规格与开孔尺寸", () => {
   const { baseHoles } = planGridTrayConstruction({

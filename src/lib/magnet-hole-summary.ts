@@ -1,12 +1,34 @@
 import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
 import { getBaseConverterMagnetTarget } from "@/lib/base-converter-model";
 import type { BaseHoleConstructionPlan } from "@/lib/base-hole-construction-plan";
-import type { CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
+import { resolveSlotMagnetPlacements, type CustomBottomHollowingLayout } from "@/lib/custom-bottom-hollowing";
+import { getFlatMagnetHoleTargetIds } from "@/lib/flat-magnet-hole-application";
+import { getActiveMagnetHoleLayout } from "@/lib/magnet-post-hole-migration";
+import type { ExportableParams } from "@/lib/mode-param-snapshot";
 import { getMagnetPatternForTarget, resolveMagnetPatternHoles } from "@/lib/magnet-post-hole-layout";
 import { assessStorageSteppedTrayBaseHoles } from "@/lib/storage-stepped-base-hole";
 import { deriveStorageSteppedTraySize } from "@/lib/storage-stepped-plan";
 import type { BaseConverterParams } from "@/types/custom-tray";
-import type { StorageSteppedParams } from "@/types/storage-stepped";
+import type { StorageSteppedParams, StorageSteppedTrayConfig } from "@/types/storage-stepped";
+
+/** 在导出快照中按有效目标查孔，休眠布局和已清空的覆盖不参与判断。 */
+export function hasActiveMagnetPostHoles(params: ExportableParams | StorageSteppedTrayConfig): boolean {
+  if ("trays" in params) return params.trays.some(hasActiveMagnetPostHoles);
+  if ("generationKind" in params) return summarizeMagnetHoles({ mode: "base-converter", params }).length > 0;
+
+  const layout = getActiveMagnetHoleLayout(params);
+  if (!layout) {
+    if ("bottomHollowing" in params && params.bottomHollowing?.enabled) {
+      const hollowing = params.bottomHollowing;
+      return params.slots.some(({ id }) => resolveSlotMagnetPlacements(hollowing, id).length > 0);
+    }
+    return params.baseHoleStructure === "magnet-post-hole" && ("rows" in params || params.slots.length > 0);
+  }
+  const hasHoles = (id: string) => getMagnetPatternForTarget(layout, id).holes.length > 0;
+  return "rows" in params
+    ? getFlatMagnetHoleTargetIds({ mode: "grid", params }).some(hasHoles)
+    : params.slots.some(({ id }) => hasHoles(id));
+}
 
 export type MagnetHoleSource =
   | { mode: "grid" | "stepped"; plan: BaseHoleConstructionPlan }

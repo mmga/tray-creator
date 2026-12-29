@@ -48,6 +48,21 @@ describe("Model Artifact Bundle", () => {
     expect(JSON.parse(await paramsBlob.text())).toMatchObject({ mode: "grid" });
   });
 
+  it("有实际桩孔且任一零件未闭合时，整套模型和参数均不下载", async () => {
+    const downloadBlob = vi.fn();
+    const snapshot = captureModeParamSnapshot("grid", {
+      ...DEFAULT_TRAY_PARAMS, baseHoleStructure: "magnet-post-hole",
+    });
+    await expect(exportModelArtifactBundle(snapshot, async () => ({
+      files: [
+        { blob: new Blob(), filename: "body.stl" },
+        { blob: new Blob(), filename: "lid.stl", meshWarning: true },
+      ],
+      companionParamFilename: "params.json",
+    }), { downloadBlob })).rejects.toThrow(/lid\.stl.*闭合/);
+    expect(downloadBlob).not.toHaveBeenCalled();
+  });
+
   it("保留整批下载，只列出未经闭合确认的 STL", async () => {
     const downloadBlob = vi.fn();
     const warning = await exportModelArtifactBundle(
