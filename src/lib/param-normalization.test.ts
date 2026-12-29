@@ -482,24 +482,26 @@ describe("param normalization", () => {
     expect(normalized.groups[0].bottomHeight).toBe(7);
   });
 
-  it("resets stepped split groove depth to the default", () => {
-    const normalized = normalizeParamsForMode("stepped", {
-      ...STEPPED_LAYOUT_DEFAULTS,
-      splitGrooveDepth: 99,
-    } as SteppedLayoutParams) as SteppedLayoutParams;
+  it.each([0, 1.2, 2, 3.4, 10, undefined])("阶梯参数和草稿保留装配槽深度 %s", (splitGrooveDepth) => {
+    const params = { ...STEPPED_LAYOUT_DEFAULTS, enableSplitAssembly: true, splitGrooveDepth };
+    const expected = splitGrooveDepth ?? STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth;
+    for (const mode of ["stepped", "stepped-cad"]) {
+      const file = { version: 1, mode, params };
+      const prepared = prepareParamFileObject(file);
+      expect(prepared.status).toBe("ready");
+      if (prepared.status === "ready") expect(prepared.candidate.snapshot.params).toMatchObject({ splitGrooveDepth: expected });
+      expect(readDraftParamArtifact(file, "stepped").splitGrooveDepth).toBe(expected);
+    }
+  });
 
-    expect(normalized.splitGrooveDepth).toBe(
-      STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth,
-    );
-
-    const defaulted = normalizeParamsForMode("stepped", {
-      ...STEPPED_LAYOUT_DEFAULTS,
-      splitGrooveDepth: undefined,
-    } as unknown as SteppedLayoutParams) as SteppedLayoutParams;
-
-    expect(defaulted.splitGrooveDepth).toBe(
-      STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth,
-    );
+  it.each([[-1, 0], [99, 10]])("越界装配槽深度 %s 导入时报告调整，草稿阻止自动修改", (value, expected) => {
+    const params = { ...STEPPED_LAYOUT_DEFAULTS, splitGrooveDepth: value };
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    expect(normalizeMagnetHoleCandidate("stepped", params, recorder).splitGrooveDepth).toBe(expected);
+    expect(adjustments).toContainEqual(expect.objectContaining({
+      path: "splitGrooveDepth", previousValue: value, normalizedValue: expected,
+    }));
+    expect(() => readDraftParamArtifact({ version: 1, mode: "stepped", params }, "stepped")).toThrow(/重建/);
   });
 
   it.each([

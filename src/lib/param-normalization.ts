@@ -1306,16 +1306,17 @@ function clampAndFillSteppedDerivedFields(
   }
 
   normalizeReportedBaseHoleParams(obj, recorder);
-  if (obj.splitGrooveDepth !== STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth) {
-    recordValueAdjustment(recorder, {
+  if (obj.splitGrooveDepth === undefined) {
+    obj.splitGrooveDepth = STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth;
+    recordDefault(recorder, {
       path: "splitGrooveDepth",
       label: "分件装配槽深度",
-      previousValue: obj.splitGrooveDepth,
-      normalizedValue: STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth,
-      reason: "当前阶梯构造使用固定装配槽深度",
+      normalizedValue: obj.splitGrooveDepth,
+      reason: "旧阶梯文件未记录装配槽深度",
     });
+  } else {
+    clampField(obj, "splitGrooveDepth", STEPPED_LIMITS.splitGrooveDepth, recorder, "splitGrooveDepth", "分件装配槽深度");
   }
-  obj.splitGrooveDepth = STEPPED_LAYOUT_DEFAULTS.splitGrooveDepth;
   const legacyLocators = obj.splitAssemblyMode === "locator-recess";
   obj.enableSplitAssembly ??= STEPPED_LAYOUT_DEFAULTS.enableSplitAssembly;
   obj.enableSplitRecess ??= legacyLocators;
