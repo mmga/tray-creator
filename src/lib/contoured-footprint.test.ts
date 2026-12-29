@@ -119,6 +119,25 @@ describe("Contoured Footprint Construction", () => {
     for (const x of [20, 60]) expect(footprint.containsExpandedCircle(x, 0, 6)).toBe(true);
   });
 
+  it.each([
+    [40, 0, 1, 1, 2, true],
+    [0, 40, 1, 1, 2, true],
+    [40, 0, 0, 20, 2, true],
+    [40, 0, 60, 0, 1, false],
+    [39.9, 0, 1, 1, 1, false],
+    [40.1, 0, 1, 1, 2, false],
+    [31, 31, 1, 1, 2, false],
+  ])("按最终外缘判断底板接触，位移 (%s, %s)，平滑 %s，断连 %s", (dx, dy, smoothingRadius, disconnectDistance, count, touching) => {
+    const slots = [makeCircleSlot("a", 20, 25, 25.6), makeCircleSlot("b", 20 + dx, 25 + dy, 25.6)];
+    const result = unwrap(constructContouredFootprints(plan([{
+      ...request("pair", slots), slotSpacing: 3, boundarySpacing: 7.2, smoothingRadius, disconnectDistance,
+    }])));
+    expect(result.footprints[0].bodyCount).toBe(count);
+    const warnings = result.diagnostics.filter(d => d.code === "touching-bodies");
+    expect(warnings).toHaveLength(touching ? 1 : 0);
+    if (touching) expect(warnings[0]).toMatchObject({ slotIds: ["a", "b"], requestKey: "pair" });
+  });
+
   it("两个底板只有外接框相交时保持原来的独立圆弧", () => {
     const slots = [makeCircleSlot("a", 0, 0, 25.6), makeCircleSlot("b", 34, 34, 25.6)];
     const config = { ...request("diagonal", slots), slotSpacing: 3, boundarySpacing: 10, smoothingRadius: 1 };

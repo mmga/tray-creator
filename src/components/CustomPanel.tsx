@@ -509,7 +509,7 @@ export default function CustomPanel({
             {/* contoured 多实体提示（CONTEXT:628）：不阻止生成，但必须在 UI 可见 */}
             {isContouredFootprint && result.contourBodyCount > 1 && (
               <div className="p-3 rounded bg-[#2a2418] border border-[#5a4824] text-[11px] text-[#d8b878]">
-                当前贴合轮廓将生成 {result.contourBodyCount} 个独立可打印实体
+                当前贴合轮廓包含 {result.contourBodyCount} 块底板
               </div>
             )}
             <ParamSlider

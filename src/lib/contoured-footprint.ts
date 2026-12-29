@@ -12,6 +12,7 @@ import {
 } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
+import { SPLIT_EPSILON, splitPathsIntersect, type SplitPoint } from "@/lib/manual-split-geometry";
 import { footprintOutlines, intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
@@ -79,7 +80,7 @@ export interface ContouredFootprintBounds {
 }
 
 export interface ContouredFootprintDiagnostic {
-  code: "smoothing-fallback";
+  code: "smoothing-fallback" | "touching-bodies";
   requestKey: string;
   slotIds: readonly string[];
   message: string;
@@ -276,6 +277,23 @@ function constructCluster(
 function boundsFromGeometry(geometry: Geom2): ContouredFootprintBounds {
   const [min, max] = measureBoundingBox(geometry);
   return { minX: min[0], maxX: max[0], minY: min[1], maxY: max[1] };
+}
+
+function touchingBodies(bodies: readonly ContouredFootprintBody[]) {
+  const closed = (ring: readonly ContouredFootprintPoint[]) =>
+    [...ring, ring[0]].map<SplitPoint>(({ x, y }) => [x, y]);
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i].bounds;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j].bounds;
+      if (a.minX > b.maxX + SPLIT_EPSILON || b.minX > a.maxX + SPLIT_EPSILON ||
+          a.minY > b.maxY + SPLIT_EPSILON || b.minY > a.maxY + SPLIT_EPSILON) continue;
+      if (bodies[i].outlines.some(left => bodies[j].outlines.some(right =>
+        splitPathsIntersect(closed(left), closed(right))))) {
+        return [...bodies[i].slotIds, ...bodies[j].slotIds];
+      }
+    }
+  }
 }
 
 function unionBounds(
@@ -540,6 +558,14 @@ function constructRequest(
   }
 
   bodies.sort((left, right) => (left.slotIds[0] ?? "").localeCompare(right.slotIds[0] ?? ""));
+  // 仅在平滑、合并后仍分属两块的轮廓间检查，共点挤出会造成多面共边。
+  const touching = touchingBodies(bodies);
+  if (touching) diagnostics.push({
+    code: "touching-bodies",
+    requestKey: request.key,
+    slotIds: touching,
+    message: "底板外缘相接，STL 可能无法闭合。请拉开槽位或调整边距。",
+  });
   const bounds = unionBounds(bodies);
   return {
     key: request.key,
