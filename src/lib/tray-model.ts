@@ -4,8 +4,7 @@ import type { StackableBoxParams, TrayParams } from "@/types/tray";
 import { RENDER_CONFIG } from "@/lib/config";
 import {
   createBaseBody,
-  createBaseOutline,
-  profileEdges,
+  createTrayCornerCheck,
   subtractBaseHoleConstructionPlan,
   subtractCutters,
 } from "@/lib/model-utils";
@@ -16,7 +15,6 @@ import {
   getGridSlotPitchAxes,
 } from "@/lib/grid-layout-math";
 import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles";
-import { circleFitsMaterialEdges } from "./slot-profile-geometry";
 import { tryBuildGridTrayMesh } from "./grid-tray-mesh";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { createStackableBoxBody } from "@/lib/stackable-box-model";
@@ -149,10 +147,5 @@ export function getGridCornerRisk(params: TrayParams) {
   if (x <= 0 || y <= 0 || Math.max(x, y) + r >= params.cornerRadius) return null;
   const { width, depth, height } = calculateTrayDimensions(params);
   const [, top] = planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth);
-  if (Math.max(x, y) + r >= top.radius) return null;
-  const edges = profileEdges(createBaseOutline(top));
-  const fits = (wall: number) => circleFitsMaterialEdges(edges, x + r - top.width / 2, y + r - top.depth / 2, r + wall);
-  if (!fits(2 / RENDER_CONFIG.steppedGridScale)) return "crossing";
-  // 以 0.4 mm 喷嘴作为试切提醒，实际走线取决于切片设置。
-  return fits(0.4) ? null : "thin";
+  return createTrayCornerCheck(top)(x + r - top.width / 2, y + r - top.depth / 2, r);
 }

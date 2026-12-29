@@ -2,7 +2,7 @@ import { booleans, primitives, transforms, extrusions, geometries, maths } from 
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
 import { planTrayBodyProfiles, type TrayBodyProfile } from "./tray-body-profiles";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { circleFitsMaterialEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import type { FreeSlot } from "@/types/custom-tray";
 import {
     getBaseHoleFitBlockingReason,
@@ -69,6 +69,17 @@ export function createBaseOutline({ width, depth, radius }: TrayBodyProfile) {
         roundRadius: radius,
         segments: RENDER_CONFIG.cornerSegments,
     });
+}
+
+/** 圆槽检查圆心到顶面离散边的净距；凸底板上的其他槽形只需检查各顶点。 */
+export function createTrayCornerCheck(top: TrayBodyProfile) {
+    const edges = profileEdges(createBaseOutline(top));
+    return (x: number, y: number, radius = 0): "crossing" | "thin" | null => {
+        if (Math.abs(x) <= top.width / 2 - top.radius || Math.abs(y) <= top.depth / 2 - top.radius) return null;
+        if (!circleFitsMaterialEdges(edges, x, y, radius + 2 / RENDER_CONFIG.steppedGridScale)) return "crossing";
+        // 以 0.4 mm 喷嘴作为试切提醒，实际走线取决于切片设置。
+        return circleFitsMaterialEdges(edges, x, y, radius + 0.4) ? null : "thin";
+    };
 }
 
 /**

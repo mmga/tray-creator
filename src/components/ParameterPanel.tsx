@@ -1,6 +1,6 @@
 "use client";
 import type { TrayParams } from "@/types/tray";
-import { BASE_PRESETS } from "@/lib/config";
+import { BASE_PRESETS, TRAY_CORNER_WARNING } from "@/lib/config";
 import {
   OLD_WORLD_RECTANGULAR_PRESETS,
   getGridSlotGeometry,
@@ -252,9 +252,7 @@ export default function ParameterPanel({
           }
         : cornerRisk
           ? {
-              message: cornerRisk === "thin"
-                ? "圆角处侧壁不足 0.4 mm，切片可能缺壁。请减小「圆角半径」或增大边界间距。"
-                : "槽口与底板圆角相交，侧壁可能断开。请减小「圆角半径」或增大边界间距。",
+              message: TRAY_CORNER_WARNING[cornerRisk],
               severity: "warning",
               sectionId: "grid-corner",
             }

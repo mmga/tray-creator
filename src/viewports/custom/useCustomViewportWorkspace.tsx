@@ -60,6 +60,7 @@ export function useCustomViewportWorkspace({
         ? (model.workingContouredFootprintState ?? { status: "inactive" })
         : (model.contouredFootprintState ?? { status: "inactive" }),
     );
+    domed.overlays.boundaryLabels = model.cornerIssues?.labels;
     if (!hollowing?.enabled || !domed.overlays.bottomHollowing) return domed;
     // 校验错误来自已提交快照，叠层几何来自工作态参数。
     const errorSlotIds = [...new Set(hollowing.violations.flatMap((violation) => violation.slotIds))];

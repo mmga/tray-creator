@@ -67,6 +67,7 @@ interface CustomPanelProps {
   magnetPostHoleTool?: ReactNode;
   params: CustomLayoutParams;
   effectiveDimensions: { width: number; depth: number };
+  cornerWarning?: string;
   updateParam: <K extends keyof CustomLayoutParams>(key: K, value: CustomLayoutParams[K]) => void;
   actions: ReactNode;
   onAddSlot: (
@@ -115,6 +116,7 @@ export default function CustomPanel({
   hollowingMagnetPostHoleTool,
   params,
   effectiveDimensions,
+  cornerWarning,
   updateParam,
   actions,
   onAddSlot,
@@ -251,6 +253,12 @@ export default function CustomPanel({
       summary: manufacturingSummary,
       collapsible: true,
     },
+    ...(cornerWarning ? [{
+      id: "custom-corner",
+      label: CUSTOM_LIMITS.cornerRadius.label,
+      parentSectionId: "manufacturing",
+      status: "warning" as const,
+    }] : []),
     ...(warnMargin ? [{
       id: "custom-margin",
       label: CUSTOM_LIMITS[marginControl].label,
@@ -302,7 +310,7 @@ export default function CustomPanel({
               severity: "warning",
               sectionId: "custom-margin",
             }
-          : null;
+          : cornerWarning ? { message: cornerWarning, severity: "warning", sectionId: "custom-corner" } : null;
   return (
     <PanelShell
       summary={<TrayResultSummary result={result} />}
@@ -573,6 +581,7 @@ export default function CustomPanel({
             {!isContouredFootprint && !(isPolygonalFootprint && params.polygonCornerStyle === "tangent") && (
               <ParamSlider
                 label={SHARED_LAYOUT_LIMITS.cornerRadius.label}
+                sectionId={cornerWarning ? "custom-corner" : undefined}
                 value={params.cornerRadius}
                 config={isPolygonalFootprint ? CUSTOM_LIMITS.polygonalCornerRadius : CUSTOM_LIMITS.cornerRadius}
                 onChange={(v) => updateParam("cornerRadius", v)}

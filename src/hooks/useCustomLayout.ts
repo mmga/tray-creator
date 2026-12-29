@@ -62,6 +62,7 @@ import {
   type CustomBottomHollowingLayout,
 } from "@/lib/custom-bottom-hollowing";
 import {
+  getCustomCornerIssues,
   planCustomTrayConstruction,
 } from "@/lib/flat-tray-construction";
 import {
@@ -134,6 +135,7 @@ interface UseCustomLayoutReturn {
   isGenerating: boolean;
   isPreviewStale: boolean;
   transactionRevision: number;
+  cornerIssues: ReturnType<typeof getCustomCornerIssues>;
   baseHolePlan: BaseHoleConstructionPlan;
   baseHoleFitViolations: readonly BaseHoleFitViolation[];
   baseHoleFitBlockingReason: string | null;
@@ -307,6 +309,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     [paramsRef],
   );
 
+  const cornerIssues = useMemo(() => getCustomCornerIssues(params), [params]);
   const effectiveDimensions = useMemo(
     () => calculateCustomEffectiveDimensions(params),
     [params],
@@ -502,6 +505,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     expandBoxToFit,
     calculateEffectiveDimensions,
     effectiveDimensions,
+    cornerIssues,
     undo,
     canUndo,
     redo,

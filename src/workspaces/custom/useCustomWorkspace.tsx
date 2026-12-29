@@ -189,6 +189,7 @@ export function useCustomWorkspace({
       <CustomPanel
         params={model.params}
         effectiveDimensions={model.effectiveDimensions}
+        cornerWarning={model.cornerIssues?.message}
         actions={actions}
         magnetPostHoleTool={internalMagnetHoleTools ?
           <MagnetPostHoleWorkspaceTool snapshot={{ mode: "custom", params: persistedParams }}

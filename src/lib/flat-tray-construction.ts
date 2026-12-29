@@ -1,4 +1,4 @@
-import { geometries, primitives } from "@jscad/modeling";
+import { geometries, primitives, transforms } from "@jscad/modeling";
 import type { TrayParams } from "@/types/tray";
 import type { CustomLayoutParams, FreeSlot } from "@/types/custom-tray";
 import {
@@ -9,13 +9,15 @@ import {
 import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { ContouredFootprintState } from "./contoured-footprint-state";
 import { createGridBaseHoleConstructionPlan, createCustomBaseHoleConstructionPlan } from "./base-hole-planning";
-import { calculateCustomTrayFootprint, resolveCustomConstructionCenter } from "./custom-layout-math";
+import { calculateCustomTrayFootprint, resolveCustomBoundarySpacing, resolveCustomConstructionCenter,
+  resolveCustomFootprintStyle } from "./custom-layout-math";
 import { isGridCount, PARAM_CONFIG } from "./grid-config";
 import { getGridBoundarySpacingAxes, getGridBoxContentSize, getGridCutGeometry, getGridSlotPitchAxes, shouldRemoveGridIslands } from "./grid-layout-math";
 import { getFreeSlotProfileGeometry } from "./slot-definitions";
 import { resolveStackableBoxParams } from "./stackable-box";
 import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles";
-import { RENDER_CONFIG } from "./config";
+import { RENDER_CONFIG, TRAY_CORNER_WARNING } from "./config";
+import { createOffsetSlotShape, createTrayCornerCheck } from "./model-utils";
 import { planStackableBoxEnvelope } from "./stackable-box-construction";
 import { planFlatMagnetPostHoles } from "./flat-magnet-hole-plan";
 import { createMagnetHoleKey } from "./magnet-post-hole-layout";
@@ -96,6 +98,42 @@ export function planGridTrayConstruction(params: TrayParams) {
 function planCustomGroove(slot: FreeSlot, centerX: number, centerY: number, bottom: number, length: number): FlatTrayGroove {
   return { ...getFreeSlotProfileGeometry(slot), shape: slot.shape,
     cx: slot.x - centerX, cy: slot.y - centerY, rotation: slot.rotation || 0, bottom, length };
+}
+
+export function getCustomCornerIssues(params: CustomLayoutParams) {
+  if (!params.slots.length || params.traySizingMode === "fixed" || params.stackableBox?.enabled ||
+      resolveCustomFootprintStyle(params) !== "rectangular") return;
+  const margin = resolveCustomBoundarySpacing(params);
+  if (margin <= 0 || params.cornerRadius <= margin + params.sideBevelWidth) return;
+
+  const tray = calculateCustomTrayFootprint(params);
+  const { centerX, centerY } = resolveCustomConstructionCenter(tray, resolveStackableBoxParams(params.stackableBox));
+  const [, top] = planTrayBodyProfiles(tray.width, tray.depth, params.baseThickness + params.holeDepth,
+    params.cornerRadius, params.sideBevelWidth);
+  const check = createTrayCornerCheck(top);
+  const labels = new Map<string, string>();
+  let crossing = false;
+  for (const slot of params.slots) {
+    const { width, height, outerOffset, profileExponent } = getFreeSlotProfileGeometry(slot);
+    const x = slot.x - centerX, y = slot.y - centerY;
+    let risk = slot.shape === "circle" ? check(x, y, width / 2) : null;
+    if (slot.shape === "ellipse") {
+      // 外接框半对角线覆盖任意转角，仅对可能触及圆角的椭圆构造切削轮廓。
+      const reach = Math.hypot(width, height) / 2 + Math.max(0, outerOffset);
+      if (Math.abs(x) + reach <= top.width / 2 - top.radius ||
+          Math.abs(y) + reach <= top.depth / 2 - top.radius) continue;
+      const shape = createOffsetSlotShape(width, height, slot.shape, outerOffset, profileExponent);
+      const rotated = transforms.rotateZ(slot.rotation * Math.PI / 180, shape);
+      for (const [[dx, dy]] of geometries.geom2.toSides(rotated)) {
+        risk = check(x + dx, y + dy) ?? risk;
+        if (risk === "crossing") break;
+      }
+    }
+    if (!risk) continue;
+    crossing ||= risk === "crossing";
+    labels.set(slot.id, risk === "crossing" ? "槽口切边" : "圆角薄壁");
+  }
+  if (labels.size) return { labels, message: TRAY_CORNER_WARNING[crossing ? "crossing" : "thin"] };
 }
 
 export interface CustomTrayConstructionPlan {

@@ -12,10 +12,41 @@ import {
   projectCustomContouredFootprintInput,
 } from "@/lib/custom-contoured-footprint";
 import type { CustomLayoutParams } from "@/types/custom-tray";
+import { getCustomCornerIssues } from "@/lib/flat-tray-construction";
 import { createCustomBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import { layerMeshStep, triangulateJscad } from "@/lib/jscad-triangulation";
 import { openEdges } from "@/lib/mesh-junctions";
 import { hollowingPairedParams } from "@/test/fixtures/hollowing-paired";
+
+describe("自动矩形槽口圆角", () => {
+  const params: CustomLayoutParams = { ...CUSTOM_LAYOUT_DEFAULTS, cornerRadius: 10,
+    boundarySpacingIndependent: true, boundarySpacing: 1,
+    slots: [[30, 20], [54, 44], [42, 32]].map(([x, y], i) => ({
+      id: String(i), x, y, shape: "circle", width: 10, height: 10, slotWidth: 10, slotHeight: 10, rotation: 0,
+    })) };
+
+  it("只定位切穿或过薄的角槽，分清顶面、休眠配置和单槽限幅", () => {
+    const issues = getCustomCornerIssues(params);
+    expect(issues?.labels).toEqual(new Map([["0", "槽口切边"], ["1", "槽口切边"]]));
+    expect(issues?.message).toContain("圆角相交");
+    const thin = getCustomCornerIssues({ ...params, cornerRadius: 8 });
+    expect(thin?.labels).toEqual(new Map([["0", "圆角薄壁"], ["1", "圆角薄壁"]]));
+    for (const patch of [{ cornerRadius: 7 }, { sideBevelWidth: 3 }, { boundarySpacing: 2 },
+      { slots: params.slots.slice(0, 1) }, { slots: [] }, { traySizingMode: "fixed" as const },
+      { footprintStyle: "contoured" as const }, { footprintStyle: "polygonal" as const },
+      { stackableBox: { ...params.stackableBox!, enabled: true } }]) {
+      expect(getCustomCornerIssues({ ...params, ...patch })).toBeUndefined();
+    }
+  });
+
+  it("按旋转椭圆的实际轮廓检查，不用外接框代替", () => {
+    const slots = [0, 1].map(i => ({ id: String(i), shape: "ellipse" as const, width: 21, height: 10,
+      x: 50 + i * 38, y: 25 + i * 34, rotation: 37, outerOffset: 0.3, profileExponent: 2.6 }));
+    expect(getCustomCornerIssues({ ...params, slots })?.labels.size).toBe(2);
+    expect(getCustomCornerIssues({ ...params, slots: slots.map(s => ({ ...s, width: 10, height: 21 })) }))
+      .toBeUndefined();
+  });
+});
 
 const { measureBoundingBox, measureVolume } = measurements;
 const { geom3 } = geometries;

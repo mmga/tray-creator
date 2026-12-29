@@ -94,6 +94,11 @@ export const SHARED_LAYOUT_LIMITS = {
   sideBevelWidth: { label: "侧面斜面宽度", min: 0, max: 10, step: 0.5, unit: "mm" },
 } as const;
 
+export const TRAY_CORNER_WARNING = {
+  crossing: "槽口与底板圆角相交，侧壁可能断开。请减小「圆角半径」或增大边界间距。",
+  thin: "圆角处侧壁不足 0.4 mm，切片可能缺壁。请减小「圆角半径」或增大边界间距。",
+} as const;
+
 /** 最大构建尺寸 (mm)，超过此值会警告 */
 export const MAX_BUILD_SIZE = 260;
 
