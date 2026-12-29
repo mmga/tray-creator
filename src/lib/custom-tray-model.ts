@@ -4,11 +4,13 @@ import {
   transforms,
   extrusions,
   measurements,
+  primitives,
 } from "@jscad/modeling";
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
+import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { CustomLayoutParams } from "@/types/custom-tray";
 import {
   calculateCustomTrayFootprint,
+  resolveCustomBoundarySpacing,
   resolveCustomFootprintStyle,
 } from "@/lib/custom-layout-math";
 import type { ConstructedContouredFootprint } from "@/lib/contoured-footprint";
@@ -24,15 +26,21 @@ import {
 } from "@/lib/custom-bottom-hollowing";
 import {
   buildHollowingRegions,
+  hollowingRegionProfile,
   realizeHollowingCutters,
   realizeMagnetHoleCutters,
 } from "@/lib/custom-bottom-hollowing-cut";
 import {
+  assertBaseHolePlan,
   createBaseBody,
+  createBaseOutline,
   createOffsetSlotShape,
   subtractBaseHoleConstructionPlan,
   subtractCutters,
 } from "@/lib/model-utils";
+import { RENDER_CONFIG } from "@/lib/config";
+import { planTrayBodyProfiles } from "@/lib/tray-body-profiles";
+import { buildLayerMesh } from "@/lib/stepped-cad-layer-mesh";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { createStackableBoxBody } from "@/lib/stackable-box-model";
 import type { FlatTrayCutSource } from "@/lib/manual-split-cad";
@@ -78,15 +86,48 @@ export function createCustomTrayModel(
   if (box.enabled && resolveCustomFootprintStyle(params) === "rectangular") {
     return createStackableBoxCustomModel(params, box, contouredState, preparedPlan);
   }
-  const source = prepareCustomTrayCutSource(params, contouredState, preparedPlan);
+  const plan = preparedPlan ?? planCustomTrayConstruction(params, contouredState);
+  // 零间距可能相切，拆件还需要原切体。只对留有间距的直壁镂空整件共用槽底与孔壁交点。
+  if (!captureSplitSource && plan.bottomHollowing.enabled && !plan.bottomHollowing.blocked &&
+      plan.grooves.length && params.spacing > 0 && resolveCustomBoundarySpacing(params) > 0) {
+    if (plan.footprintStyle === "rectangular" && !params.sideBevelWidth) {
+      const [base] = planTrayBodyProfiles(plan.width, plan.depth, plan.height, params.cornerRadius, 0);
+      return createHollowTrayMesh(plan, [createBaseOutline(base)]);
+    }
+    if (plan.footprintStyle !== "rectangular" && contouredState.status === "ready" && contouredState.value.bodies.length) {
+      return createHollowTrayMesh(plan, contouredState.value.bodies.map(body =>
+        translate([-plan.centerX, -plan.centerY], body.geometry)));
+    }
+  }
+  const source = prepareCustomTrayCutSource(params, contouredState, plan);
   captureSplitSource?.(source);
   return realizeCustomTrayCuts(source, source.bottomHollowing);
 }
 
-/**
- * 统一的切削顺序：原底座或盒体 → 上部凹槽 → 底部镂空 → 磁铁盲孔。
- * 平面托盘与堆叠盒体主体都必须走这条路径。
- */
+function createHollowTrayMesh(plan: CustomTrayConstructionPlan, outlines: Geom2[]) {
+  assertBaseHolePlan(plan.baseHoles);
+  const { height, bottomHollowing: layout } = plan;
+  const cuts = plan.grooves.map(groove => ({
+    fromHeight: groove.bottom,
+    toHeight: height,
+    footprint: translate([groove.cx, groove.cy], rotateZ(groove.rotation * DEG_TO_RAD, customGrooveProfile(groove))),
+  }));
+  for (const region of buildHollowingRegions(layout)) {
+    cuts.push({ fromHeight: 0, toHeight: layout.baseThickness, footprint: hollowingRegionProfile(region) });
+  }
+  // 新版盲孔也投影到了底孔计划，只按镂空计划切一次。
+  for (const { x, y, radius, bottom, top } of layout.holes) {
+    cuts.push({
+      fromHeight: bottom, toHeight: top,
+      footprint: primitives.circle({ center: [x, y], radius, segments: RENDER_CONFIG.cylinderSegments }),
+    });
+  }
+  const mesh = buildLayerMesh(outlines.map(footprint => ({ fromHeight: 0, toHeight: height, footprint })), cuts);
+  if (!mesh) throw new Error("镂空托盘没有可导出的实体，请检查轮廓和槽位");
+  return mesh;
+}
+
+/** 三维切削按原底座或盒体、上部凹槽、底部镂空、磁铁盲孔的顺序执行。 */
 function realizeCustomTrayCuts(
   source: FlatTrayCutSource,
   bottomHollowing: CustomBottomHollowingLayout | undefined,
@@ -133,10 +174,13 @@ export function prepareCustomTrayCutSource(
   };
 }
 
+function customGrooveProfile({ width, height, shape, outerOffset, profileExponent }: FlatTrayGroove) {
+  return createOffsetSlotShape(width, height, shape === "circle" ? "circle" : "ellipse", outerOffset, profileExponent);
+}
+
 function realizeCustomGroove(groove: FlatTrayGroove) {
-  const { cx, cy, bottom, rotation, width, height, shape, outerOffset, profileExponent, length } = groove;
-  const profile = createOffsetSlotShape(width, height, shape === "circle" ? "circle" : "ellipse", outerOffset, profileExponent);
-  const cutter = extrudeLinear({ height: length }, profile);
+  const { cx, cy, bottom, rotation, length } = groove;
+  const cutter = extrudeLinear({ height: length }, customGrooveProfile(groove));
   return translate([cx, cy, bottom], rotateZ(rotation * DEG_TO_RAD, cutter));
 }
 

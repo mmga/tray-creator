@@ -153,24 +153,23 @@ export function buildHollowingRegions(
   }));
 }
 
+export function hollowingRegionProfile(region: HollowingRegion): Geom2 {
+  const shape = polygonToGeom2(region.outer);
+  return region.holes.length ? subtract(shape, ...region.holes.map(polygonToGeom2)) : shape;
+}
+
 /** 贯通镂空切体：覆盖底板高度并上下略超出，避免共面残膜。 */
 export function realizeHollowingCutters(
   regions: readonly HollowingRegion[],
   baseThickness: number,
 ): Geom3[] {
-  return regions.map((region) => {
-    let shape = polygonToGeom2(region.outer);
-    if (region.holes.length > 0) {
-      shape = subtract(shape, ...region.holes.map(polygonToGeom2));
-    }
-    return translate(
-      [0, 0, -HOLLOWING_CUT_OVERSHOOT],
-      extrudeLinear(
-        { height: baseThickness + HOLLOWING_CUT_OVERSHOOT * 2 },
-        shape,
-      ),
-    );
-  });
+  return regions.map(region => translate(
+    [0, 0, -HOLLOWING_CUT_OVERSHOOT],
+    extrudeLinear(
+      { height: baseThickness + HOLLOWING_CUT_OVERSHOOT * 2 },
+      hollowingRegionProfile(region),
+    ),
+  ));
 }
 
 /** 磁铁盲孔切体：从凹槽面向下，只向上增加切削余量。 */
