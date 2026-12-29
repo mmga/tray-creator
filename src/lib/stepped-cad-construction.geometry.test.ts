@@ -574,6 +574,28 @@ describe("CAD Stepped Construction geometry", () => {
     else expect(createSteppedCadSplitParts(params)).toHaveLength(2);
   });
 
+  it("多孔补强按最深桩孔逐层测交，允许贴底、拒绝超过体积阈值的薄层干涉", () => {
+    const params: SteppedLayoutParams = {
+      ...createParams(), footprintStyle: "rectangular", enableSplitRecess: true, splitGrooveType: "profile",
+      enableSplitLocators: false, baseHoleStructure: "magnet-post-hole",
+      magnetPostHoles: {
+        schemaVersion: 1, overridesByTargetId: {},
+        defaultPattern: { diameter: 4, depth: 1, holes: [
+          { id: "left", offsetX: -5, offsetY: 0, depth: 1.5 },
+          { id: "right", offsetX: 5, offsetY: 0 },
+        ] },
+      },
+    };
+    // 下层装配槽底 Z=8。上件槽深 3、桩孔深 1.5、底壁 1，正好接触。
+    params.groups[1].bottomHeight = 13.5;
+    expect(createSteppedCadSplitParts(params)).toHaveLength(2);
+    params.groups[1].bottomHeight -= 0.00001;
+    expect(() => createSteppedCadSplitParts(params)).toThrow(/磁铁孔补强.*装配干涉/);
+    // 相同高度差落在收尖销孔上，截面小，交叠体积仍低于 0.001 mm³。
+    params.groups[1].bottomHeight += 1.8;
+    expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: true })).toHaveLength(2);
+  });
+
   it("cuts magnet post holes from every owning CAD split part", () => {
     const params: SteppedLayoutParams = {
       ...createParams(),

@@ -62,7 +62,11 @@ function addCap(polygons: Poly3[], paths: Paths64, z: number, upward: boolean) {
 }
 
 /** 每个高度带只生成外壁和孔壁。交界处只封住材料发生变化的区域。 */
-export function buildLayerMesh(bodies: readonly CadLayer[], cuts: readonly CadLayer[]) {
+export function buildLayerMesh(
+  bodies: readonly CadLayer[],
+  cuts: readonly CadLayer[],
+  checkMaterial?: (bottom: number, top: number, paths: Paths64) => void,
+) {
   const stock = bodies.map(prepare);
   const tools = cuts.map(prepare);
   const heights = [...new Set([...stock, ...tools].flatMap(band => [band.from, band.to]))].sort((a, b) => a - b);
@@ -79,6 +83,7 @@ export function buildLayerMesh(bodies: readonly CadLayer[], cuts: readonly CadLa
     const paths = material(above.bodies, above.cuts);
     if (!paths.length) continue;
     const top = heights[index + 1];
+    checkMaterial?.(z, top, paths);
     volume += areaPaths(paths) * (top - z) / (SCALE * SCALE);
     for (const [a, b] of geom2.toSides(footprintFromPaths(paths))) {
       polygons.push(poly3.create([[...a, z], [...b, z], [...b, top], [...a, top]]));

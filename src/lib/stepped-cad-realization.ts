@@ -1,16 +1,11 @@
-import {
-  booleans,
-  extrusions,
-  measurements,
-  primitives,
-  transforms,
-} from "@jscad/modeling";
+import { measurements, primitives, transforms } from "@jscad/modeling";
+import { areaPaths, FillRule, intersect, type Paths64 } from "clipper2-ts";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedSplitPartResult } from "@/lib/model-ports";
 import { BASE_HOLE_CONFIG, RENDER_CONFIG } from "@/lib/config";
 import { MAGNETIC_BASE_HOLE_MIN_SIDE_WALL } from "@/lib/base-hole-construction-plan";
 import { positionSlotProfile, steppedLayerMaterial } from "@/lib/stepped-cad-feature-graph";
-import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
+import { footprintPaths, intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { buildLayerMesh, type CadLayer } from "@/lib/stepped-cad-layer-mesh";
 import type {
   SteppedCadBaseHoleFeature,
@@ -35,9 +30,7 @@ import type { SteppedLayoutParams } from "@/types/custom-tray";
 import { resolveSteppedBaseHoleStructure } from "@/lib/stepped-base-hole";
 import { EMPTY_STEPPED_MESSAGE, MAGNET_POST_HOLE_BOTTOM_WALL } from "@/lib/stepped-config";
 
-const { intersect } = booleans;
-const { extrudeLinear } = extrusions;
-const { measureBoundingBox, measureVolume } = measurements;
+const { measureVolume } = measurements;
 const { circle } = primitives;
 const { translate } = transforms;
 const FEATURE_EPSILON = 0.02;
@@ -135,10 +128,6 @@ function isEmptyGeom2(geometry: Geom2 | null | undefined) {
   const sides = (geometry as Geom2 & { sides?: unknown[] } | null | undefined)
     ?.sides;
   return !geometry || !Array.isArray(sides) || sides.length === 0;
-}
-
-function layerSolid({ footprint, fromHeight, toHeight }: CadLayer) {
-  return translate([0, 0, fromHeight], extrudeLinear({ height: toHeight - fromHeight }, footprint));
 }
 
 function buildLocatorFootprint(point: LocatorPoint) {
@@ -334,38 +323,44 @@ function buildSplitPartRealizationPlans({
   });
 }
 
+// 直接累加各高度带的相交面积 × 交叠高度。三维布尔求交可能把很薄的干涉当成共面。
+function reinforcementCheck(floors: CadSplitPartRealizationPlan["manufacturingAdditions"]) {
+  if (!floors.length) return;
+  const checks = floors.map(floor => ({ ...floor, paths: footprintPaths(floor.footprint), volume: 0 }));
+  return (bottom: number, top: number, material: Paths64) => {
+    for (const floor of checks) {
+      const height = Math.min(top, floor.toHeight) - Math.max(bottom, floor.fromHeight);
+      if (height <= 1e-6) continue;
+      const area = areaPaths(intersect(material, floor.paths, FillRule.NonZero));
+      floor.volume += area * height / RENDER_CONFIG.steppedGridScale ** 2;
+      if (floor.volume > MIN_VALID_VOLUME) {
+        throw new Error(`槽位 ${floor.slotId} 的磁铁孔补强与阶梯分件装配干涉`);
+      }
+    }
+  };
+}
+
 export function realizeSteppedCadSplitParts(request: {
   partitionPlan: SteppedCadSplitPartitionPlan;
   splitProfilePlan: SteppedCadSplitProfilePlan;
   params: Readonly<SteppedLayoutParams>;
 }): SteppedSplitPartResult[] {
   const plans = buildSplitPartRealizationPlans(request);
-  const realized = plans.flatMap((plan) => {
+  const reinforced = plans.filter(plan => plan.manufacturingAdditions.length);
+  return plans.flatMap((plan) => {
+    // 同件的定位柱和孔都须避开补强。其他件只检查切去槽孔后的实际材料。
+    const checkInterface = reinforcementCheck(plan.manufacturingAdditions);
+    if (checkInterface) {
+      for (const layer of [...plan.assemblyAdditions, ...plan.assemblyCuts]) {
+        checkInterface(layer.fromHeight, layer.toHeight, footprintPaths(layer.footprint));
+      }
+    }
+    const otherFloors = reinforced.flatMap(other => other === plan ? [] : other.manufacturingAdditions);
     const geometry = buildLayerMesh(
       [...plan.body, ...plan.assemblyAdditions, ...plan.manufacturingAdditions],
       [...plan.assemblyCuts, ...plan.cuts],
+      reinforcementCheck(otherFloors),
     );
-    return geometry && measureVolume(geometry) > MIN_VALID_VOLUME
-      ? [{ plan, part: { ...plan.metadata, geometry } }]
-      : [];
+    return geometry && measureVolume(geometry) > MIN_VALID_VOLUME ? [{ ...plan.metadata, geometry }] : [];
   });
-  if (resolveSteppedBaseHoleStructure(request.params) === "magnet-post-hole") {
-    const overlaps = (left: Geom3, right: Geom3) => {
-      const [aMin, aMax] = measureBoundingBox(left);
-      const [bMin, bMax] = measureBoundingBox(right);
-      return aMin.every((min, axis) => Math.min(aMax[axis], bMax[axis]) > Math.max(min, bMin[axis]) + 1e-6) &&
-        Math.abs(measureVolume(intersect(left, right))) > MIN_VALID_VOLUME;
-    };
-    for (const { plan, part } of realized) {
-      const interfaces = [...plan.assemblyAdditions, ...plan.assemblyCuts].map(layerSolid);
-      for (const recipe of plan.manufacturingAdditions) {
-        const floor = layerSolid(recipe);
-        if (interfaces.some((solid) => overlaps(floor, solid)) ||
-            realized.some((other) => other.part !== part && overlaps(floor, other.part.geometry))) {
-          throw new Error(`槽位 ${recipe.slotId} 的磁铁孔补强与阶梯分件装配干涉`);
-        }
-      }
-    }
-  }
-  return realized.map(({ part }) => part);
 }
