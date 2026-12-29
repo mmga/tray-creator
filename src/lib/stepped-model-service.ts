@@ -1,9 +1,9 @@
 import type * as THREE from "three";
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
+import { exportModelArtifactBundle, prepareLayerSTL } from "@/lib/model-artifact-bundle";
 import type {
   DownloadPort,
+  LayerGeometry,
   SteppedSplitPartResult,
   SteppedWorkerPort,
 } from "@/lib/model-ports";
@@ -12,7 +12,7 @@ import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import type { SteppedLayoutParams } from "@/types/custom-tray";
 
 export interface SteppedPreviewResult {
-  geometry: Geom3;
+  geometry: LayerGeometry;
   threeGeometry: THREE.BufferGeometry;
   volume: number;
 }
@@ -51,7 +51,7 @@ export function getSteppedSTLFilename(
 
 export async function exportSteppedModelFiles(
   snapshot: ModeParamSnapshot<"stepped">,
-  geometry: Geom3,
+  geometry: LayerGeometry,
   workerPort: SteppedWorkerPort,
   downloadPort: DownloadPort,
   effectiveDimensions: SteppedLayoutExtents,
@@ -60,7 +60,7 @@ export async function exportSteppedModelFiles(
   return exportModelArtifactBundle(
     snapshot,
     async () => ({
-      files: [await workerPort.exportSTL(geometry, stlFilename)],
+      files: [await prepareLayerSTL(workerPort, geometry, stlFilename)],
       companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),
     }),
     downloadPort,
@@ -109,7 +109,8 @@ export async function exportSteppedSplitPartFiles(
     snapshot,
     async () => {
       const stlFiles = await Promise.all(
-        parts.map((part) => workerPort.exportSTL(
+        parts.map((part) => prepareLayerSTL(
+          workerPort,
           part.geometry,
           `${baseFilename}_${part.filenameLabel}.stl`,
         )),

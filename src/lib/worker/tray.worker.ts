@@ -36,7 +36,10 @@ import { validateManualSplitSettings, type ManualSplitScene } from "../manual-sp
 import { planManualSplitRoutes, type ManualSplitRoute } from "../manual-split-routes";
 import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometry";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import { SteppedSplitSlotError, type BoxGeometry, type PreparedLayerMesh, type STLExportResult } from "../model-ports";
+import {
+  SteppedSplitSlotError, type BoxGeometry, type LayerGeometry, type PreparedLayerMesh,
+  type SteppedSplitPartResult, type STLExportResult,
+} from "../model-ports";
 import {
   composeBoxAndLidPreview,
   createBoxSideBySidePreviewSpacing,
@@ -67,6 +70,27 @@ function postBoxPreview(requestId: string, box: StackableBoxParams, body: Geom3)
     bodyVolume: measureVolume(body),
     lidVolume: measureVolume(lid),
   } satisfies WorkerResponse, { transfer: [positions.buffer, normals.buffer] });
+}
+
+async function prepareLayerMesh(geometry: Geom3): Promise<PreparedLayerMesh | undefined> {
+  if (!layerMeshStep(geometry)) return;
+  const triangles = triangulateJscad(geometry);
+  const stl = serializeStlTriangles(triangles);
+  // 需补缝或重试时保留原几何，仍交给常规 STL 导出处理。
+  if (await closeStlMesh(stl) !== stl) return;
+  return { ...triangleBuffers(triangles), stl };
+}
+
+async function postTrayPreview(requestId: string, geometry: Geom3) {
+  const volumeInfo = measureVolume(geometry);
+  const mesh = await prepareLayerMesh(geometry);
+  if (!mesh) {
+    self.postMessage({ type: "GENERATION_SUCCESS", requestId, geometry, volumeInfo } satisfies WorkerResponse);
+    return;
+  }
+  self.postMessage({
+    type: "LAYER_MESH_SUCCESS", requestId, geometry: mesh, volumeInfo,
+  } satisfies WorkerResponse, { transfer: [mesh.positions.buffer, mesh.normals.buffer] });
 }
 
 // 定义通信接口
@@ -168,14 +192,7 @@ export type WorkerResponse =
   | {
       type: "STEPPED_SPLIT_PARTS_SUCCESS";
       requestId: string;
-      parts: {
-        index: number;
-        filenameLabel: string;
-        label: string;
-        fromHeight: number;
-        toHeight: number;
-        geometry: Geom3;
-      }[];
+      parts: SteppedSplitPartResult<LayerGeometry>[];
     }
   | {
       type: "STORAGE_STEPPED_PART_SUCCESS";
@@ -232,28 +249,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       if (box.enabled) {
         postBoxPreview(requestId, box, geometry);
       } else {
-        const volume = measureVolume(geometry);
-        if (layerMeshStep(geometry)) {
-          const triangles = triangulateJscad(geometry);
-          const stl = serializeStlTriangles(triangles);
-          // 需要补缝或重试的网格仍保留原几何，交给正常导出流程处理。
-          if (await closeStlMesh(stl) === stl) {
-            const { positions, normals } = triangleBuffers(triangles);
-            self.postMessage({
-              type: "LAYER_MESH_SUCCESS",
-              requestId,
-              geometry: { positions, normals, stl },
-              volumeInfo: volume,
-            } satisfies WorkerResponse, { transfer: [positions.buffer, normals.buffer] });
-            return;
-          }
-        }
-        self.postMessage({
-          type: "GENERATION_SUCCESS",
-          requestId,
-          geometry,
-          volumeInfo: volume,
-        });
+        await postTrayPreview(requestId, geometry);
       }
     } else if (req.type === "GENERATE_CUSTOM") {
       const contouredState = buildCustomContouredState(req.params);
@@ -291,25 +287,19 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       self.postMessage({ type: "STEPPED_OPTIMIZATION_SUCCESS", requestId, proposals } satisfies WorkerResponse);
     } else if (req.type === "GENERATE_STEPPED") {
       const contouredState = buildSteppedContouredState(req.params);
-      const geometry = createSteppedCadTrayModel(req.params, contouredState);
-      const volume = measureVolume(geometry);
-      self.postMessage({
-        type: "GENERATION_SUCCESS",
-        requestId,
-        geometry,
-        volumeInfo: volume,
-      });
+      await postTrayPreview(requestId, createSteppedCadTrayModel(req.params, contouredState));
     } else if (req.type === "GENERATE_STEPPED_SPLIT_PARTS") {
       const contouredState = buildSteppedContouredState(req.params);
-      const parts = createSteppedCadSplitParts(
-        req.params,
-        contouredState,
-      );
+      const parts: SteppedSplitPartResult<LayerGeometry>[] = [];
+      const transfer: Transferable[] = [];
+      for (const part of createSteppedCadSplitParts(req.params, contouredState)) {
+        const mesh = await prepareLayerMesh(part.geometry);
+        if (mesh) transfer.push(mesh.positions.buffer, mesh.normals.buffer);
+        parts.push(mesh ? { ...part, geometry: mesh } : part);
+      }
       self.postMessage({
-        type: "STEPPED_SPLIT_PARTS_SUCCESS",
-        requestId,
-        parts,
-      });
+        type: "STEPPED_SPLIT_PARTS_SUCCESS", requestId, parts,
+      } satisfies WorkerResponse, { transfer });
     } else if (req.type === "GENERATE_STEPPED_OUTLINE_PREVIEW") {
       const startedAt = performance.now();
       const contouredState = buildSteppedContouredState(req.params);

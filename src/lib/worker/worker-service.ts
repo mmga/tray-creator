@@ -9,7 +9,10 @@ import type {
 import type { StorageSteppedParams } from "@/types/storage-stepped";
 import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
-import { SteppedSplitSlotError, type CustomGeometry, type GridGeometry, type STLExportResult } from "../model-ports";
+import {
+  SteppedSplitSlotError, type CustomGeometry, type GridGeometry, type LayerGeometry,
+  type SteppedSplitPartResult, type STLExportResult,
+} from "../model-ports";
 
 let _nextId = 0;
 function generateRequestId(): string {
@@ -284,11 +287,11 @@ class TrayWorkerService {
   public async generateStepped(
     params: SteppedLayoutParams,
     signal?: AbortSignal,
-  ): Promise<{ geometry: Geom3; volume: number }> {
+  ): Promise<{ geometry: LayerGeometry; volume: number }> {
     return this.request(
       (requestId) => ({ type: "GENERATE_STEPPED", requestId, params }),
       (data) => {
-        if (data.type !== "GENERATION_SUCCESS") {
+        if (data.type !== "GENERATION_SUCCESS" && data.type !== "LAYER_MESH_SUCCESS") {
           throw new Error(`Unexpected worker response: ${data.type}`);
         }
         return { geometry: data.geometry, volume: data.volumeInfo };
@@ -300,14 +303,7 @@ class TrayWorkerService {
   public async generateSteppedSplitParts(
     params: SteppedLayoutParams,
     signal?: AbortSignal,
-  ): Promise<{ parts: {
-    index: number;
-    filenameLabel: string;
-    label: string;
-    fromHeight: number;
-    toHeight: number;
-    geometry: Geom3;
-  }[] }> {
+  ): Promise<{ parts: SteppedSplitPartResult<LayerGeometry>[] }> {
     return this.request(
       (requestId) => ({
         type: "GENERATE_STEPPED_SPLIT_PARTS",

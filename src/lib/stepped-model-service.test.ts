@@ -158,6 +158,27 @@ describe("stepped model service", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("整件和分件复用已检查的 STL，混合分件只对原几何发起导出", async () => {
+    const prepared = { stl: new Blob(["closed"]), positions: new Float32Array(), normals: new Float32Array() };
+    const raw = { id: "raw" };
+    const workerPort = {
+      generateStepped: vi.fn(), generateSteppedOutlinePreview: vi.fn(),
+      generateSteppedSplitParts: vi.fn().mockResolvedValue({ parts: [
+        { filenameLabel: "low", geometry: prepared }, { filenameLabel: "high", geometry: raw },
+      ] }),
+      exportSTL: vi.fn().mockResolvedValue({ blob: new Blob(["high"]), filename: "high.stl" }),
+    };
+    const snapshot = captureModeParamSnapshot("stepped", STEPPED_LAYOUT_DEFAULTS);
+    const size = { width: 100, depth: 90, minX: 0, maxX: 100, minY: 0, maxY: 90 };
+    const port = { downloadBlob: vi.fn() };
+    await exportSteppedModelFiles(snapshot, prepared, workerPort, port, size);
+    await exportSteppedSplitPartFiles(snapshot, workerPort, port, size);
+    expect(workerPort.exportSTL).toHaveBeenCalledExactlyOnceWith(raw, "tray_stepped_split_100x90_0slots_high.stl");
+    expect(port.downloadBlob).toHaveBeenNthCalledWith(1, prepared.stl, "tray_stepped_100x90_0slots.stl");
+    expect(port.downloadBlob).toHaveBeenNthCalledWith(3, prepared.stl, "tray_stepped_split_100x90_0slots_low.stl");
+    expect(port.downloadBlob).toHaveBeenCalledTimes(5);
+  });
+
   it("以统一阶梯 Mode 导出分件 STL 与参数文件", async () => {
     const geometry = { id: "split-part" } as never;
     const stlBlob = new Blob(["stl"], { type: "application/sla" });

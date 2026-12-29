@@ -150,16 +150,17 @@ describe("tray worker", () => {
     });
   });
 
-  it("分层网格一次传回可直接显示的缓冲区和与常规导出一致的闭合 STL", async () => {
+  it.each(["GENERATE_GRID", "GENERATE_STEPPED"])("%s 分层网格传回预览缓冲区和与常规导出一致的闭合 STL", async (type) => {
     const workerSelf = await loadWorkerModule();
     const { primitives } = await import("@jscad/modeling");
     const { exportStl } = await import("../stl-export");
     const { jscadToThreeGeometry } = await import("../jscad-to-three");
     const source = Object.assign(primitives.cylinder({ segments: 24 }), { isLayerMesh: true });
-    createTrayModel.mockReturnValue(source);
+    const grid = type === "GENERATE_GRID";
+    (grid ? createTrayModel : createSteppedCadTrayModel).mockReturnValue(source);
     measureVolume.mockReturnValue(12);
     await workerSelf.onmessage?.({
-      data: { type: "GENERATE_GRID", requestId: "layer", params: DEFAULT_TRAY_PARAMS },
+      data: { type, requestId: "layer", params: grid ? DEFAULT_TRAY_PARAMS : STEPPED_LAYOUT_DEFAULTS },
     } as MessageEvent);
 
     const [response, options] = workerSelf.postMessage.mock.lastCall!;
@@ -366,6 +367,23 @@ describe("tray worker", () => {
     });
   });
 
+  it("阶梯拆件只传输闭合件的缓冲区，开口件保留原几何供重试", async () => {
+    const workerSelf = await loadWorkerModule();
+    const { primitives } = await import("@jscad/modeling");
+    const closed = Object.assign(primitives.cuboid(), { isLayerMesh: true });
+    const open = Object.assign(primitives.cuboid(), { isLayerMesh: true });
+    open.polygons.pop();
+    createSteppedCadSplitParts.mockReturnValue([{ index: 0, geometry: closed }, { index: 1, geometry: open }]);
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_STEPPED_SPLIT_PARTS", requestId: "mixed", params: STEPPED_LAYOUT_DEFAULTS },
+    } as MessageEvent);
+    const [response, options] = workerSelf.postMessage.mock.lastCall!;
+    const { positions, normals, stl } = response.parts[0].geometry;
+    expect(stl.size).toBe(84 + 12 * 50);
+    expect(options.transfer).toEqual([positions.buffer, normals.buffer]);
+    expect(response.parts[1].geometry).toBe(open);
+  });
+
   it("posts stepped split parts for split preview requests", async () => {
     const workerSelf = await loadWorkerModule();
     const parts = [
@@ -396,7 +414,7 @@ describe("tray worker", () => {
       type: "STEPPED_SPLIT_PARTS_SUCCESS",
       requestId: "req-cad-split",
       parts,
-    });
+    }, { transfer: [] });
 
     const { SteppedSplitSlotError } = await import("../model-ports");
     createSteppedCadSplitParts.mockImplementationOnce(() => { throw new SteppedSplitSlotError("slot-7", "装配干涉"); });

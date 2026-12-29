@@ -32,9 +32,9 @@ import {
 } from "@/lib/stepped-layout-math";
 import type {
   DownloadPort,
+  LayerGeometry,
   SteppedWorkerPort,
 } from "@/lib/model-ports";
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize";
 import { useRequestSequence } from "@/hooks/useRequestSequence";
 import { useToast } from "@/hooks/useToast";
@@ -149,7 +149,7 @@ interface UseSteppedLayoutControllerOptions {
   ) => Promise<SteppedPreviewResult>;
   exportModel: (
     snapshot: ModeParamSnapshot<"stepped">,
-    geometry: Geom3,
+    geometry: LayerGeometry,
     workerPort: SteppedWorkerPort,
     downloadPort: DownloadPort,
     effectiveDimensions: SteppedLayoutExtents,
@@ -222,7 +222,8 @@ export function useSteppedLayoutController({
   } = useEditableParams<
     SteppedLayoutParams,
     ModeParamSnapshot<"stepped">,
-    SteppedLayoutExtents
+    SteppedLayoutExtents,
+    LayerGeometry
   >({
     initialState: () => normalizeParams(STEPPED_LAYOUT_DEFAULTS),
     captureSnapshot: (currentParams) =>

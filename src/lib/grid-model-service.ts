@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { loadThreeGeometry } from "@/lib/three-geometry-loader";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
+import { exportModelArtifactBundle, prepareLayerSTL } from "@/lib/model-artifact-bundle";
 import type { DownloadPort, GridGeometry, GridWorkerPort } from "@/lib/model-ports";
 import {
   generateGridBoxSTLFilename,
@@ -90,15 +90,10 @@ export async function exportGridModelFiles(
   const stlFilename = getGridSTLFilename(snapshot.params);
   return exportModelArtifactBundle(
     snapshot,
-    async () => {
-      const stlResult = "stl" in geometry
-        ? { blob: geometry.stl, filename: stlFilename }
-        : await workerPort.exportSTL(geometry, stlFilename);
-      return {
-        files: [stlResult],
-        companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),
-      };
-    },
+    async () => ({
+      files: [await prepareLayerSTL(workerPort, geometry, stlFilename)],
+      companionParamFilename: stlFilename.replace(/\.stl$/i, ".json"),
+    }),
     downloadPort,
   );
 }

@@ -22,13 +22,13 @@ export class SteppedSplitSlotError extends Error {
   }
 }
 
-export interface SteppedSplitPartResult {
+export interface SteppedSplitPartResult<G = Geom3> {
   index: number;
   filenameLabel: string;
   label: string;
   fromHeight: number;
   toHeight: number;
-  geometry: Geom3;
+  geometry: G;
 }
 
 export interface IdFactory {
@@ -58,7 +58,8 @@ export interface PreparedLayerMesh extends TriangleBuffers {
   stl: Blob;
 }
 
-export type GridGeometry = Geom3 | PreparedLayerMesh | BoxGeometry;
+export type LayerGeometry = Geom3 | PreparedLayerMesh;
+export type GridGeometry = LayerGeometry | BoxGeometry;
 export type CustomGeometry = Geom3 | BoxGeometry;
 
 export interface GridWorkerPort extends STLExportWorkerPort {
@@ -123,9 +124,9 @@ export interface SteppedWorkerPort
   generateStepped: (
     params: SteppedLayoutParams,
     signal?: AbortSignal,
-  ) => Promise<{ geometry: Geom3; volume: number }>;
+  ) => Promise<{ geometry: LayerGeometry; volume: number }>;
   generateSteppedSplitParts: (
     params: SteppedLayoutParams,
     signal?: AbortSignal,
-  ) => Promise<{ parts: SteppedSplitPartResult[] }>;
+  ) => Promise<{ parts: SteppedSplitPartResult<LayerGeometry>[] }>;
 }

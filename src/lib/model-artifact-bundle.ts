@@ -1,8 +1,12 @@
 import { createCurrentParamArtifactBlob } from "@/lib/current-param-artifact-encoder";
 import { hasActiveMagnetPostHoles } from "@/lib/magnet-hole-summary";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
-import type { DownloadPort } from "@/lib/model-ports";
+import type { DownloadPort, LayerGeometry, STLExportWorkerPort } from "@/lib/model-ports";
 import type { AppMode } from "@/types/custom-tray";
+
+export async function prepareLayerSTL(worker: STLExportWorkerPort, geometry: LayerGeometry, filename: string) {
+  return "stl" in geometry ? { blob: geometry.stl, filename } : worker.exportSTL(geometry, filename);
+}
 
 export interface NamedModelArtifact {
   readonly blob: Blob;
