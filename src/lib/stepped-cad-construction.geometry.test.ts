@@ -625,6 +625,23 @@ describe("CAD Stepped Construction geometry", () => {
     expect(groovedHighMinZ).toBeLessThan(plainHighMinZ);
   });
 
+  it.each(["profile", "inset"] as const)("上件 %s 榫头避开被部分遮挡的下层槽口", async splitGrooveType => {
+    const params: SteppedLayoutParams = {
+      ...createParams(), footprintStyle: "rectangular", enableSplitRecess: true, splitGrooveType,
+    };
+    const [, clear] = createSteppedCadSplitParts(params);
+    params.slots[1].x = 107;
+    const [lower, upper] = createSteppedCadSplitParts(params);
+    // 圆槽本身不相交，但榫头边缘压入了下槽。让出的区域应回到原来两层的交界面。
+    const relief = sumHorizontalFaceAreaNear(clear.geometry, 8) - sumHorizontalFaceAreaNear(upper.geometry, 8);
+    expect(relief).toBeGreaterThan(20);
+    expect(sumHorizontalFaceAreaNear(upper.geometry, 10) - sumHorizontalFaceAreaNear(clear.geometry, 10))
+      .toBeCloseTo(relief, 4);
+    expect(measureVolume(lower.geometry) + measureVolume(upper.geometry))
+      .toBeLessThan(measureVolume(createSteppedCadTrayModel(params)));
+    await exportStl(upper.geometry, "上件.stl", true);
+  });
+
   it.each([
     [0, false, 3], [1.2, true, 3.6], [2, false, 4.2], [2, true, 4.2],
   ] as const)("上层深槽延续至下件的实际槽底（装配深度 %s，内缩 %s，槽深 %s）", (splitGrooveDepth, enableSplitRecess, holeDepth) => {

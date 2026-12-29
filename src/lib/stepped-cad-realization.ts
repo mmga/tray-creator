@@ -58,7 +58,7 @@ export function realizeSteppedCadWhole(
     : graph.groups.map(group => ({
         fromHeight: 0, toHeight: group.columnHeight, footprint: group.footprint,
       }));
-  const body = buildLayerMesh(layers, trayCuts(graph, params));
+  const body = buildLayerMesh(layers, [...graph.slotHoles.map(slotCut), ...baseHoleCuts(graph, params)]);
   if (!body) throw new Error("阶梯底座没有可导出的实体");
   return body;
 }
@@ -70,12 +70,15 @@ function slotLayer(slot: SteppedCadSlotHoleFeature, fromHeight: number, toHeight
   };
 }
 
-function trayCuts(
-  features: Pick<SteppedCadSplitPartitionUnit, "slotHoles" | "baseHoles" | "magnetPostHoles">,
+function slotCut(slot: SteppedCadSlotHoleFeature) {
+  return slotLayer(slot, slot.topHeight - slot.depth, slot.topHeight);
+}
+
+function baseHoleCuts(
+  features: Pick<SteppedCadSplitPartitionUnit, "baseHoles" | "magnetPostHoles">,
   params: Readonly<SteppedLayoutParams>,
 ): CadLayer[] {
-  const cuts = features.slotHoles.map(slot =>
-    slotLayer(slot, slot.topHeight - slot.depth, slot.topHeight));
+  const cuts: CadLayer[] = [];
   const structure = resolveSteppedBaseHoleStructure(params);
   if (structure === "magnetic-base-hole") {
     for (const hole of features.baseHoles) {
@@ -405,11 +408,7 @@ function buildSplitPartRealizationPlans({
 ): CadSplitPartRealizationPlan[] {
   const grooveDepth = params.splitGrooveDepth;
   const splitUnits = partitionPlan.units;
-  // 分件只拥有本组的槽位，但凹槽可能穿过装配面，槽底落在更低的分件内。
-  const throughCuts = splitUnits.flatMap(unit => unit.slotHoles.flatMap(slot => {
-    const floor = slot.topHeight - slot.depth;
-    return floor < unit.externalBaseHeight - 1e-6 ? [slotLayer(slot, floor, unit.externalBaseHeight)] : [];
-  }));
+  const slotCuts = splitUnits.flatMap(owner => owner.slotHoles.map(slot => ({ owner, cut: slotCut(slot) })));
   const assemblyMode = resolveSplitAssemblyMode(params);
   const baseHoleStructure = resolveSteppedBaseHoleStructure(params);
   const profileUnitByKey = new Map(
@@ -515,14 +514,16 @@ function buildSplitPartRealizationPlans({
       }));
     }
 
-    const cuts = trayCuts(splitUnit, params);
-    for (const cut of throughCuts) {
-      if (cut.toHeight < splitUnit.maxHeight || cut.fromHeight >= splitUnit.maxHeight) continue;
-      if (profileUnit.layerProfiles.some(layer => layer.toHeight > cut.fromHeight + 1e-6 &&
-          !isEmptyGeom2(intersectFootprints(layer.footprint, cut.footprint)))) {
-        cuts.push({ ...cut, toHeight: splitUnit.maxHeight });
+    // 上层深槽可切入下件，下层槽口也可能与上件伸出的榫头相交。
+    const cuts: CadLayer[] = [];
+    for (const { owner, cut } of slotCuts) {
+      if (owner === splitUnit || profileUnit.layerProfiles.some(layer =>
+        layer.toHeight > cut.fromHeight + 1e-6 && layer.fromHeight < cut.toHeight - 1e-6 &&
+        !isEmptyGeom2(intersectFootprints(layer.footprint, cut.footprint)))) {
+        cuts.push(cut);
       }
     }
+    cuts.push(...baseHoleCuts(splitUnit, params));
 
     const filenameLabel = `part_${String(index + 1).padStart(2, "0")}_${buildSplitPartIdLabel(splitUnit.groups)}`;
     return [{
