@@ -211,6 +211,33 @@ describe("param-io", () => {
     }
   });
 
+  it.each([
+    ["简版孔位", "pushFitHexHole.offsetX", { generationKind: "push-fit", pushFitHexHole: { ...BASE_CONVERTER_DEFAULTS.pushFitHexHole, offsetX: "-2" } }],
+    ["简版缺孔", "pushFitHexHole", { generationKind: "push-fit", pushFitHexHole: undefined }],
+    ["圆盘直径", "roundBaseSnapshot.nominalDiameter", {
+      generationKind: "plain", roundBaseSnapshot: { ...BASE_CONVERTER_DEFAULTS.roundBaseSnapshot, nominalDiameter: "37" },
+    }],
+    ["方盘锁定宽度", "squareBaseSnapshot.width", {
+      generationKind: "plain", plainBaseShape: "square", squareBaseSnapshot: { ...BASE_CONVERTER_DEFAULTS.squareBaseSnapshot, width: 29 },
+    }],
+    ["实测规格缺失", "roundBaseStandardId", { generationKind: "plain", roundBaseSnapshot: undefined, roundBaseStandardId: undefined }],
+    ["装配间隙", "conversionClearance", { conversionClearance: "0.8" }],
+    ["斜面", "sideBevelWidth", { sideBevelWidth: null }],
+  ] as const)("%s 无法恢复时报告具体字段，不能用默认尺寸出件", (_, field, patch) => {
+    const file = { version: 1, mode: "base-converter", params: { ...BASE_CONVERTER_DEFAULTS, ...patch } };
+    expect(() => prepareParamFileObject(file)).toThrow(field);
+    expect(() => parseParamFileObject(file, "base-converter")).toThrow("重建");
+  });
+
+  it("普通底盘保留可恢复的标准 ID 和已记录的实测尺寸，简版保留零偏移", () => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, generationKind: "plain", roundBaseSnapshot: undefined };
+    expect(parseParamFileObject(params, "base-converter").roundBaseSnapshot).toEqual(BASE_CONVERTER_DEFAULTS.roundBaseSnapshot);
+    const roundBaseSnapshot = { ...BASE_CONVERTER_DEFAULTS.roundBaseSnapshot, nominalDiameter: 31.9, height: 4.3 };
+    const pushFitHexHole = { acrossFlats: 3.2, offsetX: 0, offsetY: -1.5 };
+    expect(parseParamFileObject({ ...params, generationKind: "push-fit", roundBaseSnapshot, pushFitHexHole },
+      "base-converter")).toMatchObject({ roundBaseSnapshot, pushFitHexHole });
+  });
+
   it("底盘的有限数值仍允许读回后修正", () => {
     const params = structuredClone(BASE_CONVERTER_DEFAULTS);
     params.geometrySnapshot.source.fitWidth = -1;

@@ -297,6 +297,17 @@ function runParamNormalizationPipeline<T extends NormalizableParams>(
   return params;
 }
 
+// 规格 ID 能补齐旧档缺失的尺寸，但不能覆盖文件已记录的实测值。
+function checkImportedProfile<T extends object>(input: T | undefined, profile: T, path: string) {
+  if (input === undefined) return;
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(`${path}: 底盘规格无效`);
+  for (const field in profile) {
+    if (typeof profile[field] === "number" && input[field] !== undefined && input[field] !== profile[field]) {
+      throw new Error(`${path}.${field}: 尺寸无效或与选定规格冲突`);
+    }
+  }
+}
+
 function normalizeBaseConverterParamsForMode(
   raw: BaseConverterParams,
   recorder?: ImportNormalizationRecorder,
@@ -319,6 +330,8 @@ function normalizeBaseConverterParamsForMode(
     throw new Error("plainBaseShape: 无法识别普通底盘形状");
   }
   if (normalized.generationKind === "conversion") {
+    if (raw.conversionClearance !== undefined) requireNumber(raw, "conversionClearance");
+    if (raw.sideBevelWidth !== undefined) requireNumber(raw, "sideBevelWidth");
     if (raw.sourceStandardId !== normalized.sourceStandardId) {
       throw new Error("原底盘规格 sourceStandardId 不在目录中，且缺少匹配的几何快照。请使用含原始尺寸的文件");
     }
@@ -327,13 +340,21 @@ function normalizeBaseConverterParamsForMode(
     }
   } else if (normalized.generationKind === "plain" && normalized.plainBaseShape === "square") {
     const id = raw.squareBaseStandardId ?? raw.squareBaseSnapshot?.standardId;
-    if (id !== undefined && normalized.squareBaseStandardId !== id) {
+    if (normalized.squareBaseStandardId !== id) {
       throw new Error("无法还原方形底盘规格 squareBaseStandardId，请提供完整的方形底盘几何快照");
     }
+    checkImportedProfile(raw.squareBaseSnapshot, normalized.squareBaseSnapshot, "squareBaseSnapshot");
   } else {
     const id = raw.roundBaseStandardId ?? raw.roundBaseSnapshot?.standardId;
-    if (id !== undefined && normalized.roundBaseStandardId !== id) {
+    if (normalized.roundBaseStandardId !== id) {
       throw new Error("无法还原圆形底盘规格 roundBaseStandardId，请提供完整的圆形底盘几何快照");
+    }
+    checkImportedProfile(raw.roundBaseSnapshot, normalized.roundBaseSnapshot, "roundBaseSnapshot");
+    if (normalized.generationKind === "push-fit") {
+      if (!raw.pushFitHexHole) throw new Error("pushFitHexHole: 缺少简版插孔尺寸和位置");
+      for (const field of ["acrossFlats", "offsetX", "offsetY"] as const) {
+        requireNumber(raw.pushFitHexHole, field, `pushFitHexHole.${field}`);
+      }
     }
   }
   // 旧文件可由规格 ID 补齐快照。核对最终会交给面板和预览的字段，保留可编辑的超范围数值。
