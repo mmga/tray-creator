@@ -44,6 +44,8 @@
 
 普通模型和收纳装配使用[同一预览画布](../src/components/ModelPreviewCanvas.tsx)，在场景、相机或尺寸改变时绘制。新增会直接修改 Three.js 对象的操作时，要确保触发重绘。使用大网格检查平板竖屏取景和缩放上限，旋转后切换横竖屏并复查观察方向。收纳模式另测单件、装配、提起及放下托盘。
 
+验证绘制资源时，在打开 3D 视图前记录 WebGL2 的 `createBuffer`、`bufferData` 和 `deleteBuffer`。保持同一个画布，交替切换收纳高度和标准高度并重新锻造，等画面稳定后对照首次装配。每次应只更换主体的顶点、法线和描边，已删除的旧数组不应在换帧时重新上传，创建数减删除数应回到初值。这个差值只能检查显式释放，不能当作显存读数。
+
 Node 基准覆盖[轮廓构造](../src/lib/contoured-footprint.performance.test.ts)、[画布与收纳校验](../src/lib/layout-editing.performance.test.ts)和[成批切削](../src/lib/tray-model.performance.test.ts)。浏览器与 Node 的测量方式和结果见[大布局编辑、草稿管理与模型输出](layout-and-drafts-improvements.md)。
 
 ## 底盘校准

@@ -427,7 +427,36 @@ describe("TrayViewer", { timeout: 15000 }, () => {
     fireEvent.click(screen.getByRole("button", { name: "整件" }));
     expect(positions()).toBe(solid);
     unmount();
-    expect(dispose).toHaveBeenCalledTimes(3);
+    const surfaces = dispose.mock.contexts
+      .filter(g => g instanceof THREE.BufferGeometry)
+      .filter(g => g.hasAttribute("normal"));
+    expect(surfaces).toHaveLength(3);
+    for (const [i, source] of [geometry, splitParts[0].threeGeometry, geometry].entries()) {
+      expect(surfaces[i]).not.toBe(source);
+      expect(surfaces[i].getAttribute("position")).toBe(source.getAttribute("position"));
+      expect(surfaces[i].getAttribute("normal")).toBe(source.getAttribute("normal"));
+      expect(surfaces[i].getIndex()).toBe(source.getIndex());
+    }
+    expect(dispose).toHaveBeenCalledTimes(6);
+  });
+
+  it("同一预览换模型时只清理上一帧的绘制几何，相同模型重渲染不释放", () => {
+    const first = createGeometry();
+    const second = createGeometry();
+    const dispose = vi.spyOn(THREE.BufferGeometry.prototype, "dispose");
+    const { rerender, unmount } = render(<TrayViewer geometry={first} />);
+    rerender(<TrayViewer geometry={first} isStale />);
+    expect(dispose).not.toHaveBeenCalled();
+    rerender(<TrayViewer geometry={second} />);
+    expect(dispose).toHaveBeenCalledTimes(2);
+    expect(dispose.mock.contexts.some(g =>
+      g instanceof THREE.BufferGeometry && g !== first && g.attributes === first.attributes,
+    )).toBe(true);
+    unmount();
+    expect(dispose).toHaveBeenCalledTimes(4);
+    expect(dispose.mock.contexts.some(g =>
+      g instanceof THREE.BufferGeometry && g !== second && g.attributes === second.attributes,
+    )).toBe(true);
   });
 
   it("卸载后释放派生的描边几何", () => {

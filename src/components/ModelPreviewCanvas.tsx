@@ -36,12 +36,21 @@ function createPreviewEdges(geometry: THREE.BufferGeometry) {
 }
 
 function PartMesh({ geometry, color = RENDER_CONFIG.modelColor, position }: PreviewPart) {
-  const edges = useMemo(() => createPreviewEdges(geometry), [geometry]);
-  useEffect(() => () => edges.dispose(), [edges]);
+  const [surface, edges] = useMemo(() => {
+    // 模型缓存可能先于画布换帧释放。共享顶点数据，让显示几何随画布卸载。
+    const surface = new THREE.BufferGeometry().setIndex(geometry.index);
+    surface.attributes = geometry.attributes;
+    surface.drawRange = geometry.drawRange;
+    return [surface, createPreviewEdges(geometry)];
+  }, [geometry]);
+  useEffect(() => () => {
+    surface.dispose();
+    edges.dispose();
+  }, [surface, edges]);
 
   return (
     <group rotation={MODEL_ROTATION} position={position}>
-      <mesh geometry={geometry} castShadow receiveShadow>
+      <mesh geometry={surface} castShadow receiveShadow>
         <meshStandardMaterial color={color} metalness={0.15} roughness={0.75} side={THREE.DoubleSide} />
       </mesh>
       <lineSegments geometry={edges}>
