@@ -7,6 +7,7 @@ import { normalizeBaseConverterParams } from "@/lib/base-converter-config";
 import { createBaseConverterModel } from "@/lib/base-converter-model";
 import { serializeCurrentParamArtifact } from "@/lib/current-param-artifact-encoder";
 import historicalRows from "@/lib/fixtures/historical-simple-stepped-mixed-rows.json";
+import steppedPair from "@/lib/fixtures/tray-stepped-cad-two-height-recess.json";
 import { createOldWorldGridSlotSnapshot, DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
 import { readDraftParamArtifact } from "@/lib/historical-param-artifact-reader";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
@@ -22,7 +23,7 @@ import { createDefaultStorageSteppedParams, storageSteppedPartFileStem, storageS
 import { createStorageSteppedTrayModel } from "@/lib/storage-stepped-model";
 import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { createTrayModel } from "@/lib/tray-model";
-import { createSteppedCadTrayModel } from "@/test/contoured-state";
+import { createSteppedCadSplitParts, createSteppedCadTrayModel } from "@/test/contoured-state";
 import type { TrayParams } from "@/types/tray";
 
 async function roundTrip<M extends "grid" | "stepped" | "base-converter" | "storage-stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
@@ -155,6 +156,32 @@ it("阶梯排布建议写成现行参数后重建并独立测量每个槽底", a
     await writeModel(base, createSteppedCadTrayModel(params));
   }
   verify(folder, "--stepped-slots");
+});
+
+it("阶梯分件按装配坐标回读跨缝槽底，拒绝缺件和混用旧下件", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/stepped-split-");
+  const base = join(folder, "tray_stepped_split");
+  const params = readDraftParamArtifact({
+    version: 1, mode: "stepped", params: {
+      ...steppedPair.params, enableBaseHole: false, enableSplitAssembly: true,
+      enableSplitLocators: false, splitGrooveDepth: 0, holeDepth: 3,
+      groups: steppedPair.params.groups.map((group, i) => ({ ...group, bottomHeight: i ? 20 : 22 })),
+    },
+  }, "stepped");
+  const restored = await roundTrip(base + "_params", { mode: "stepped", params });
+  const [lower, upper] = createSteppedCadSplitParts(restored);
+  const path = base + "_" + lower.filenameLabel;
+  await writeModel(path, lower.geometry);
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/分件不配套/);
+  await writeModel(base + "_" + upper.filenameLabel, upper.geometry);
+  verify(folder, "--stepped-split");
+
+  // 装配槽开深 2 mm 后两件仍闭合，但单独替换原下件会把上层凹槽加深。
+  const [other] = createSteppedCadSplitParts({ ...restored, enableSplitRecess: true, splitGrooveDepth: 2 });
+  await writeModel(path, other.geometry);
+  expect(() => verify(folder, "--stepped-split", "pipe")).toThrow(/槽.*应命中/);
+  await writeModel(path, lower.geometry);
 });
 
 const pattern = (diameter: number, ...positions: [number, number][]) => ({

@@ -85,17 +85,31 @@ def vertical_hits(triangles, probes):
     return hits
 
 
-def check_stepped_slots(file):
+def stepped_parts(file, params, files):
+    ids = {slot["groupId"] for slot in params["slots"]}
+    groups = sorted((g for g in params["groups"] if g["id"] in ids), key=lambda g: g["bottomHeight"])
+    if (not file.stem.endswith("_params") or params.get("enableSplitAssembly") is not True
+            or len(ids) < 2 or len(groups) != len(ids) or any(g.get("splitPartGroupId") for g in groups)
+            or len({g["bottomHeight"] for g in groups}) != len(ids)):
+        raise ValueError(f"{file.name} 需要未归并、每层一组的阶梯分件及原名 _params.json")
+    base = file.stem.removesuffix("_params")
+    parts = []
+    for index, group in enumerate(groups, 1):
+        label = re.sub("[^a-zA-Z0-9_-]+", "_", group["id"])
+        parts.append(file.with_name(f"{base}_part_{index:02d}_{label}.stl"))
+    unmatched = set(parts) ^ set(files)
+    if unmatched:
+        raise ValueError("分件不配套，请检查 " + "、".join(sorted(p.name for p in unmatched)))
+    return parts
+
+
+def check_stepped_slots(file, files=None):
     snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
     params = snapshot["params"]
     slots = params["slots"]
     if (snapshot["mode"] != "stepped" or snapshot["version"] != 2 or not slots
             or params["baseHoleStructure"] != "none" or any(s["shape"] != "circle" for s in slots)):
         raise ValueError(f"{file.name} 需要现行无底孔圆槽阶梯样本")
-    mesh = read_mesh(file)
-    bounds = mesh.BoundBox
-    if mesh.countComponents() != 1 or max(bounds.XLength, bounds.YLength) > 260.003:
-        raise ValueError(f"{file.name} 网格断连或样本超出 260 mm 平台")
     if params["footprintStyle"] == "rectangular" and params["traySizingMode"] == "fixed":
         cx, cy = params["trayWidth"] / 2, params["trayDepth"] / 2
     else:
@@ -107,14 +121,33 @@ def check_stepped_slots(file):
     heights = {g["id"]: g["bottomHeight"] for g in params["groups"]}
     # 正中常是三角扇共顶点，稍偏离以免射线漏掉槽底。
     probes = [(s["x"] - cx + 0.073, s["y"] - cy + 0.113) for s in slots]
-    intersections = vertical_hits((face.Points for face in mesh.Facets), probes)
-    for index, slot in enumerate(slots):
-        hits = intersections[index]
+    if files:
+        # 偏心复测，避免定位柱中心恰好遮住缺失的槽底。
+        probes += [(x + s["slotWidth"] / 4, y) for (x, y), s in zip(probes, slots)]
+    parts = stepped_parts(file, params, files) if files else [file]
+    intersections = [[] for _ in probes]
+    for part in parts:
+        mesh = read_mesh(part)
+        bounds = mesh.BoundBox
+        if mesh.countComponents() != 1 or max(bounds.XLength, bounds.YLength) > 260.003:
+            raise ValueError(f"{part.name} 网格断连或样本超出 260 mm 平台")
+        for index, hits in enumerate(vertical_hits((face.Points for face in mesh.Facets), probes)):
+            if not hits:
+                continue
+            previous = intersections[index]
+            if previous:
+                gap = min(hits) - max(previous)
+                if abs(gap) > 0.003:
+                    issue = "重叠" if gap < 0 else "留空"
+                    raise ValueError(f"{part.name} 槽 {slots[index % len(slots)]['id']} 下方分件{issue} {abs(gap):.4f} mm")
+            previous.extend(hits)
+    for index, hits in enumerate(intersections):
+        slot = slots[index % len(slots)]
         floor = heights[slot["groupId"]] - params["holeDepth"]
         for actual, expected in [(max(hits, default=None), floor), (min(hits, default=None), 0)]:
             if actual is None or not math.isclose(actual, expected, abs_tol=0.003):
                 raise ValueError(f"{file.name} 槽 {slot['id']} 应命中 Z={expected}，实测 {actual}")
-    print(f"{file.name} 共 {len(slots)} 个槽，开口、槽底与底面高度通过")
+    print(f"{file.name} 共 {len(parts)} 件、{len(slots)} 个槽、{len(probes)} 个测点，开口、槽底与底面高度通过")
 
 
 def post_holes(pattern, floor, x=0, y=0, rotation=0):
@@ -321,12 +354,13 @@ options = parser.add_mutually_exclusive_group()
 options.add_argument("--paired-stl", action="store_true", help="要求 STEP 和 STL 一一同名，并对照几何")
 options.add_argument("--box-fit", action="store_true", help="回读盒体、盖子与现行参数，核对承重座和配合间隙")
 options.add_argument("--stepped-slots", action="store_true", help="回读无底孔的阶梯圆槽样本及同名现行参数")
+options.add_argument("--stepped-split", action="store_true", help="按原坐标回读一套阶梯圆槽分件，核对槽底和接缝")
 options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--storage-posts", action="store_true", help="回读收纳单件托盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--grid-posts", action="store_true", help="回读独立网格槽与同名现行参数，核对槽口和磁铁桩孔")
 args = parser.parse_args()
 with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts or args.box_fit
-extension = "stl" if with_params else "step"
+extension = "stl" if with_params or args.stepped_split else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
     parser.error(f"目录中没有 {extension.upper()} 文件")
@@ -342,6 +376,12 @@ if args.paired_stl or with_params:
     if unmatched:
         parser.error("缺少同名配对文件：" + "、".join(sorted(unmatched)))
 print("FreeCAD", ".".join(FreeCAD.Version()[:3]), args.folder.resolve(), flush=True)
+if args.stepped_split:
+    snapshots = list(args.folder.glob("*.json"))
+    if len(snapshots) != 1:
+        parser.error("请在独立目录中放置一套阶梯分件和对应的 _params.json")
+    check_stepped_slots(snapshots[0], files)
+    raise SystemExit(0)
 
 for file in files:
     if args.box_fit:
