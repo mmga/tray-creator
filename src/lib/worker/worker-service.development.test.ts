@@ -63,8 +63,11 @@ it("开发环境并发请求不重建繁忙 Worker，显式终止后不自动复
   const second = service!.generateCustom(CUSTOM_LAYOUT_DEFAULTS);
   expect(FakeWorker.instances.at(-1)).toBe(worker);
   expect(worker.terminate).not.toHaveBeenCalled();
-  worker.complete(1, 20);
+  expect(worker.postMessage).toHaveBeenCalledTimes(1);
   worker.complete(0, 10);
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  worker.complete(1, 20);
   await expect(first).resolves.toMatchObject({ volume: 10 });
   await expect(second).resolves.toMatchObject({ volume: 20 });
 
