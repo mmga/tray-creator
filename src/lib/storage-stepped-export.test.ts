@@ -23,7 +23,7 @@ import {
   serializeCurrentParamArtifact,
 } from "@/lib/current-param-artifact-encoder";
 import { prepareParamFileObject } from "@/lib/historical-param-artifact-reader";
-import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
+import { getStorageSteppedPartFingerprint, validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { applyStorageSteppedTrayPreset } from "@/lib/storage-stepped-presets";
 
 const { cuboid } = primitives;
@@ -121,6 +121,22 @@ describe("Storage Stepped 导出", () => {
       expect(restored.trays[0].slots[0]).toMatchObject(slot);
       expect(validateStorageSteppedParams(restored).isValid).toBe(true);
     }
+  });
+
+  it("单件和整套均复用当前托盘已校验的 STL，其他零件仍严格检查", async () => {
+    const params = createDefaultStorageSteppedParams();
+    const snapshot = captureModeParamSnapshot("storage-stepped", params);
+    const { worker, exportCalls } = createWorker();
+    const downloadBlob = vi.fn();
+    const geometry = { positions: new Float32Array(), normals: new Float32Array(), stl: new Blob(["checked"]) };
+    const previews = { "tray-1": { geometry, fingerprint: getStorageSteppedPartFingerprint(params, "tray-1") } };
+    await exportStorageSteppedPart(snapshot, "tray-1", worker, { downloadBlob }, previews);
+    await exportStorageSteppedAllParts(snapshot, worker, { downloadBlob }, previews);
+    expect(exportCalls).toHaveLength(3);
+    expect(exportCalls.every(call => call.verifyClosed)).toBe(true);
+    const trayFile = [geometry.stl, getStorageSteppedStlFilename(params, "tray-1")];
+    expect(downloadBlob.mock.calls[0]).toEqual(trayFile);
+    expect(downloadBlob.mock.calls[3]).toEqual(trayFile);
   });
 
   it("整套导出同一快照的四件 STL 与完整 JSON", async () => {

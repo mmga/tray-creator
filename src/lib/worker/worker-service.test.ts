@@ -178,7 +178,7 @@ describe("worker service", () => {
     expect(request.type).toBe("GENERATE_STORAGE_STEPPED_PART");
     expect(request.partId).toBe("tray-2");
 
-    const geometry = { id: "storage-tray" } as never;
+    const geometry = { positions: new Float32Array(), normals: new Float32Array(), stl: new Blob() };
     worker.emit({
       type: "STORAGE_STEPPED_PART_SUCCESS",
       requestId: request.requestId,

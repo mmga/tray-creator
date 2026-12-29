@@ -38,7 +38,7 @@ import type { SplitPoint, SplitRegion, SplitRing } from "../manual-split-geometr
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
 import {
   SteppedSplitSlotError, type BoxGeometry, type LayerGeometry, type PreparedLayerMesh,
-  type SteppedSplitPartResult, type STLExportResult,
+  type SteppedSplitPartResult, type StorageSteppedPartResult, type STLExportResult,
 } from "../model-ports";
 import {
   composeBoxAndLidPreview,
@@ -195,14 +195,7 @@ export type WorkerResponse =
       requestId: string;
       parts: SteppedSplitPartResult<LayerGeometry>[];
     }
-  | {
-      type: "STORAGE_STEPPED_PART_SUCCESS";
-      requestId: string;
-      partId: string;
-      geometry: Geom3;
-      volume: number;
-      assemblyOffset: [number, number, number];
-    }
+  | ({ type: "STORAGE_STEPPED_PART_SUCCESS"; requestId: string } & StorageSteppedPartResult)
   | ({ type: "EXPORT_SUCCESS"; requestId: string } & STLExportResult)
   | { type: "ERROR"; requestId: string; message: string; slotId?: string };
 
@@ -300,14 +293,12 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       });
     } else if (req.type === "GENERATE_STORAGE_STEPPED_PART") {
       const part = createStorageSteppedPartModel(req.params, req.partId);
-      self.postMessage({
-        type: "STORAGE_STEPPED_PART_SUCCESS",
-        requestId,
-        partId: part.partId,
-        geometry: part.geometry,
-        volume: part.volume,
-        assemblyOffset: part.assemblyOffset,
-      } satisfies WorkerResponse);
+      const mesh = await prepareLayerMesh(part.geometry);
+      const response = {
+        type: "STORAGE_STEPPED_PART_SUCCESS", requestId, ...part, geometry: mesh ?? part.geometry,
+      } satisfies WorkerResponse;
+      if (mesh) self.postMessage(response, { transfer: [mesh.positions.buffer, mesh.normals.buffer] });
+      else self.postMessage(response);
     } else if (req.type === "EXPORT_STL") {
       const result = await exportStl(req.geometry, req.filename, req.verifyClosed);
       self.postMessage({

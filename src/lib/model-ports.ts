@@ -105,7 +105,7 @@ export interface SteppedOutlinePreviewPort {
 /** 阶梯收纳展示台的单件打印几何与装配位移。 */
 export interface StorageSteppedPartResult {
   partId: string;
-  geometry: Geom3;
+  geometry: LayerGeometry;
   volume: number;
   assemblyOffset: [number, number, number];
 }

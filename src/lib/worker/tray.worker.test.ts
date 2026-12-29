@@ -339,6 +339,25 @@ describe("tray worker", () => {
     });
   });
 
+  it("收纳托盘的闭合分层网格只传一次，打印坐标与装配位移分开保留", async () => {
+    const workerSelf = await loadWorkerModule();
+    const { primitives } = await import("@jscad/modeling");
+    const geometry = Object.assign(primitives.cuboid(), { isLayerMesh: true });
+    const part = { partId: "tray-2", volume: 8, assemblyOffset: [0, -40, 24] };
+    createStorageSteppedPartModel.mockReturnValue({ ...part, geometry });
+    await workerSelf.onmessage?.({
+      data: { type: "GENERATE_STORAGE_STEPPED_PART", requestId: "tray", params: {}, partId: part.partId },
+    } as MessageEvent);
+
+    const [response, options] = workerSelf.postMessage.mock.lastCall!;
+    expect(response).toMatchObject({ type: "STORAGE_STEPPED_PART_SUCCESS", requestId: "tray", ...part });
+    const { positions, normals, stl } = response.geometry;
+    expect(stl).toBeInstanceOf(Blob);
+    expect(options.transfer).toEqual([positions.buffer, normals.buffer]);
+    expect(Math.min(...positions)).toBe(-1);
+    expect(Math.max(...positions)).toBe(1);
+  });
+
   it("posts storage stepped part geometry with assembly offset", async () => {
     const workerSelf = await loadWorkerModule();
     const geometry = { id: "storage-body" };

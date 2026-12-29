@@ -1,12 +1,12 @@
-import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import type * as THREE from "three";
 import type { ModeParamSnapshot } from "@/lib/mode-param-snapshot";
 import type {
   DownloadPort,
+  LayerGeometry,
   StorageSteppedPartResult,
   StorageSteppedWorkerPort,
 } from "@/lib/model-ports";
-import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
+import { exportModelArtifactBundle, prepareLayerSTL } from "@/lib/model-artifact-bundle";
 import {
   STORAGE_STEPPED_BODY_PART_ID,
   storageSteppedPartFileStem,
@@ -73,14 +73,14 @@ function assertWholeExportable(params: StorageSteppedParams): void {
   if (reason) throw new Error(`整套模型当前不可导出：${reason}`);
 }
 
-type PreviewParts = Readonly<Record<string, { fingerprint: string; geometry: Geom3 }>>;
+type PreviewParts = Readonly<Record<string, { fingerprint: string; geometry: LayerGeometry }>>;
 
 async function getPartGeometry(
   params: StorageSteppedParams,
   partId: string,
   workerPort: StorageSteppedWorkerPort,
   previews?: PreviewParts,
-): Promise<Geom3> {
+): Promise<LayerGeometry> {
   const part = previews?.[partId];
   if (part && part.fingerprint === getStorageSteppedPartFingerprint(params, partId)) {
     return part.geometry;
@@ -105,7 +105,7 @@ export async function exportStorageSteppedPart(
     async () => {
       const geometry = await getPartGeometry(params, partId, workerPort, previews);
       return {
-        files: [await workerPort.exportSTL(geometry, filename, true)],
+        files: [await prepareLayerSTL(workerPort, geometry, filename, true)],
         companionParamFilename: filename.replace(/\.stl$/i, ".json"),
       };
     },
@@ -132,11 +132,7 @@ export async function exportStorageSteppedAllParts(
       const files = await Promise.all(
         partIds.map(async (partId) => {
           const geometry = await getPartGeometry(params, partId, workerPort, previews);
-          return workerPort.exportSTL(
-            geometry,
-            getStorageSteppedStlFilename(params, partId),
-            true,
-          );
+          return prepareLayerSTL(workerPort, geometry, getStorageSteppedStlFilename(params, partId), true);
         }),
       );
       return {

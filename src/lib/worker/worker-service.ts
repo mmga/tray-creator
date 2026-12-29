@@ -11,7 +11,7 @@ import type { WorkerRequest, WorkerResponse } from "./tray.worker";
 import type { ModeParamSnapshot } from "../mode-param-snapshot";
 import {
   SteppedSplitSlotError, type CustomGeometry, type GridGeometry, type LayerGeometry,
-  type SteppedSplitPartResult, type STLExportResult,
+  type SteppedSplitPartResult, type StorageSteppedPartResult, type STLExportResult,
 } from "../model-ports";
 
 let _nextId = 0;
@@ -345,7 +345,7 @@ class TrayWorkerService {
     params: StorageSteppedParams,
     partId: string,
     signal?: AbortSignal,
-  ): Promise<{ partId: string; geometry: Geom3; volume: number; assemblyOffset: [number, number, number] }> {
+  ): Promise<StorageSteppedPartResult> {
     return this.request(
       (requestId) => ({
         type: "GENERATE_STORAGE_STEPPED_PART",
