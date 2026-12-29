@@ -4,7 +4,9 @@ import stlSerializer from "@jscad/stl-serializer";
 import type { Geom3 } from "@jscad/modeling/src/geometries/types";
 import { describe, expect, it } from "vitest";
 import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
-import { closeStlMesh } from "@/lib/stl-export";
+import { closeStlMesh, exportStl } from "@/lib/stl-export";
+import { triangulateJscad } from "@/lib/jscad-triangulation";
+import { openEdges } from "@/lib/mesh-junctions";
 import {
   createDefaultStorageSteppedParams,
   storageSteppedTrayPartId,
@@ -347,6 +349,28 @@ describe("Storage Stepped 平板托盘几何", () => {
       .toBeCloseTo(1, 3);
     params.trays[0].holeDepth = 5.995;
     expect(() => createStorageSteppedTrayModel(params, 0)).toThrow(/槽深/);
+  });
+
+  it("偏心八孔的孔壁与槽底共边，无朝下的槽底薄片", async () => {
+    const params = withSingleSlot(createDefaultStorageSteppedParams(), 0, {
+      id: "slot-1", x: 24.7, y: 21.7, width: 25,
+    });
+    const holes = Array.from({ length: 8 }, (_, i) => ({
+      id: String(i),
+      offsetX: 7.5 * Math.cos(i * Math.PI / 4),
+      offsetY: 7.5 * Math.sin(i * Math.PI / 4),
+    }));
+    params.trays[0].baseHoleStructure = "magnet-post-hole";
+    params.trays[0].magnetPostHoles = {
+      schemaVersion: 1, defaultPattern: { diameter: 4, depth: 1.5, holes }, overridesByTargetId: {},
+    };
+    const tray = createStorageSteppedTrayModel(params, 0);
+    const faces = triangulateJscad(tray);
+    // 这件平底托盘只有上方开口，底板以上不应存在朝下的水平面。
+    const reversed = faces.filter(face => face.vertices[0][2] > 0 && geometries.poly3.plane(face)[2] < -0.99);
+    expect(reversed).toHaveLength(0);
+    expect(openEdges(faces.map(face => face.vertices))).toEqual([]);
+    await expect(exportStl(tray, "tray.stl", true)).resolves.toHaveProperty("blob");
   });
 
   it("磁铁桩孔从槽底向下切，保留 1mm 底壁", () => {

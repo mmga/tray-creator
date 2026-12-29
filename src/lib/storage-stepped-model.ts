@@ -10,7 +10,8 @@ import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import generalizeModule from "@jscad/modeling/src/operations/modifiers/generalize";
 import type { Vec3 } from "@jscad/modeling/src/maths/types";
 import { RENDER_CONFIG } from "@/lib/config";
-import { createOffsetSlotShape, subtractBaseHoleConstructionPlan, subtractCutters } from "@/lib/model-utils";
+import { createOffsetSlotShape, subtractCutters } from "@/lib/model-utils";
+import { buildLayerMesh, type CadLayer } from "@/lib/stepped-cad-layer-mesh";
 import { getFreeSlotProfileGeometry } from "@/lib/slot-definitions";
 import {
   STORAGE_STEPPED_BODY_PART_ID,
@@ -31,7 +32,7 @@ import type { StorageSteppedParams, StorageSteppedTrayConfig } from "@/types/sto
 const { geom2, geom3, poly3 } = geometries;
 const { mat4 } = maths;
 const { measureBoundingBox, measureVolume } = measurements;
-const { cuboid, cylinder } = primitives;
+const { circle, cuboid, cylinder, rectangle } = primitives;
 const { extrudeLinear } = extrusions;
 const { rotateY, rotateZ, transform, translate } = transforms;
 
@@ -257,12 +258,12 @@ export function createStorageSteppedBodyModel(
   return finalizeStorageSteppedGeometry(notched);
 }
 
-function createTrayGrooveCutters(
+function createTrayGrooveLayers(
   tray: StorageSteppedTrayConfig,
   trayWidth: number,
   trayDepth: number,
   trayThickness: number,
-): Geom3[] {
+): CadLayer[] {
   const halfWidth = trayWidth / 2;
   const halfDepth = trayDepth / 2;
   const floorThickness = getStorageSteppedFloorThickness(tray, trayThickness);
@@ -275,18 +276,14 @@ function createTrayGrooveCutters(
       profile.outerOffset,
       profile.profileExponent,
     );
-    const cutter = extrudeLinear(
-      { height: tray.holeDepth + 0.02 },
-      rotateZ((slot.rotation || 0) * DEG_TO_RAD, shape),
-    );
-    return translate(
-      [
-        slot.x - halfWidth,
-        slot.y - halfDepth,
-        floorThickness,
-      ],
-      cutter,
-    );
+    return {
+      fromHeight: floorThickness,
+      toHeight: trayThickness,
+      footprint: translate(
+        [slot.x - halfWidth, slot.y - halfDepth],
+        rotateZ((slot.rotation || 0) * DEG_TO_RAD, shape),
+      ),
+    };
   });
 }
 
@@ -311,15 +308,26 @@ export function createStorageSteppedTrayModel(
     throw new Error(`第 ${stepIndex + 1} 阶托盘：${baseHoles.issues[0].message}`);
   }
 
-  const body = translate(
-    [0, 0, plan.trayThickness / 2],
-    cuboid({ size: [width, depth, plan.trayThickness] }),
-  );
-  const grooves = createTrayGrooveCutters(tray, width, depth, plan.trayThickness);
-  const withGrooves = subtractCutters(body, grooves);
-  return finalizeStorageSteppedGeometry(
-    subtractBaseHoleConstructionPlan(withGrooves, baseHoles.plan),
-  );
+  // 槽底与孔壁从同一截面生成，避免分别量化后在接缝处形成反向薄片。
+  const cuts = createTrayGrooveLayers(tray, width, depth, plan.trayThickness);
+  for (const hole of baseHoles.plan.instructions) {
+    cuts.push({
+      fromHeight: hole.bottom,
+      toHeight: hole.top,
+      footprint: circle({
+        center: [hole.x, hole.y],
+        radius: hole.diameter / 2,
+        segments: RENDER_CONFIG.cylinderSegments,
+      }),
+    });
+  }
+  const geometry = buildLayerMesh([{
+    fromHeight: 0,
+    toHeight: plan.trayThickness,
+    footprint: rectangle({ size: [width, depth] }),
+  }], cuts);
+  if (!geometry) throw new Error(`第 ${stepIndex + 1} 阶托盘没有可导出的实体`);
+  return geometry;
 }
 
 /** 零件装配位移（主体坐标系）。托盘几何为打印坐标，底面 Z=0。 */
