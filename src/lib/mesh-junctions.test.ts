@@ -35,6 +35,19 @@ it.each([0, 1, 2].flatMap((shift) => [0, 1e-5].map((gap) => ({ shift, gap }))))(
   },
 );
 
+it.each([0, 1, 2])("同一接缝点落在相邻两边时不生成折返面，角点偏移 %i", (shift) => {
+  const a: Vertex = [-1, 0, 0], b: Vertex = [-0.4, -1, 0], d: Vertex = [-0.5, -0.2, -1];
+  // 同一孔口顶点在布尔切削后落在舍入分界线两侧。
+  const p: Vertex = [0.0000049, 0, 0], q: Vertex = [0.0000051, 0, 0];
+  const top = [a, b, q, a, b].slice(shift, shift + 3);
+  const model = geometries.geom3.fromPoints([top, [b, a, d], [p, b, d], [a, p, d]]);
+  const triangles = triangulateJscad(model);
+  expect(triangles).toHaveLength(4);
+  expect(openEdges(triangles.map(face => face.vertices))).toEqual([]);
+  const floor = triangles.find(face => face.vertices.every(v => v[2] === 0))!;
+  expect(geometries.poly3.plane(floor)[2]).toBeCloseTo(1);
+});
+
 it("已有的可补接缝不应掩盖另一处开边，同向或三面共边均不接受", () => {
   const a: Vertex = [0, 0, 0], b: Vertex = [2, 0, 0], c: Vertex = [0, 1, 0];
   const d: Vertex = [0, -1, 0], p: Vertex = [1, 0.0004, 0];

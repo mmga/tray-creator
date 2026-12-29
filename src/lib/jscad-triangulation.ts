@@ -28,8 +28,16 @@ function splitJunctions(polygons: Poly3[], tolerance: number) {
     const { vertices } = polygon;
     let split: Vertex[] | undefined;
     for (let i = 0; i < vertices.length; i++, index++) {
-      split?.push(vertices[i]);
       const points = inserts.get(index);
+      const previous = i === 0 ? index + vertices.length - 1 : index - 1;
+      // 同一接缝点落在角点两侧时只保留一次，避免 P → 角点 → P 形成重叠翻面。
+      if (points && inserts.get(previous)?.at(-1) === points[0]
+        && Math.hypot(...vertices[i].map((value, axis) => value - points[0][axis])) <= 2 * tolerance) {
+        split ??= vertices.slice(0, i);
+        split.push(...points.slice(1));
+        continue;
+      }
+      split?.push(vertices[i]);
       if (!points) continue;
       split ??= vertices.slice(0, i + 1);
       split.push(...points);
