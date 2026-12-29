@@ -165,6 +165,32 @@ describe("base converter config", () => {
     });
   });
 
+  it("部分参数缺少任一规格和快照时独立补齐默认值", () => {
+    expect(normalizeBaseConverterParams({})).toEqual(BASE_CONVERTER_DEFAULTS);
+    const params = normalizeBaseConverterParams({ sourceStandardId: "source-25x50" });
+    expect(params.geometrySnapshot.source.fitDepth).toBe(50);
+    expect(params.geometrySnapshot.target).toEqual(BASE_CONVERTER_DEFAULTS.geometrySnapshot.target);
+  });
+
+  it("目录已下架的规格仍按快照尺寸重复读取，主动换规格时才替换对应侧", () => {
+    const geometrySnapshot = createConversionGeometrySnapshot(
+      SOURCE_BASE_STANDARDS.find(({ id }) => id === "source-25x50")!,
+      TARGET_BASE_STANDARDS.find(({ id }) => id === "target-ellipse-42x75")!,
+    );
+    const sourceStandardId = "source-retired";
+    const targetStandardId = "target-retired";
+    geometrySnapshot.source.standardId = sourceStandardId;
+    geometrySnapshot.source.fitWidth = 25.1;
+    geometrySnapshot.target.standardId = targetStandardId;
+    const old = { ...BASE_CONVERTER_DEFAULTS, sourceStandardId, targetStandardId, geometrySnapshot };
+    expect(normalizeBaseConverterParams(old)).toEqual(old);
+    expect(normalizeBaseConverterParams({ geometrySnapshot })).toEqual(old);
+    const switched = normalizeBaseConverterParams({ ...old, sourceStandardId: "source-20x20" });
+    expect(switched.geometrySnapshot.source).toEqual(BASE_CONVERTER_DEFAULTS.geometrySnapshot.source);
+    expect(switched.geometrySnapshot.target).toEqual(geometrySnapshot.target);
+    expect(normalizeBaseConverterParams(switched)).toEqual(switched);
+  });
+
   it("migrates legacy id-only parameters into a geometry snapshot", () => {
     const normalized = normalizeBaseConverterParams({
       sourceStandardId: "source-25x50",

@@ -245,18 +245,12 @@ function normalizeFinite(
     : fallback;
 }
 
-function sourceSnapshotMatchesId(
-  source: ConversionSourceGeometrySnapshot | undefined,
-  id: string | undefined,
+function matchingSnapshotId(
+  snapshot: ConversionSourceGeometrySnapshot | ConversionTargetGeometrySnapshot | undefined,
+  selectedId: string | undefined,
 ) {
-  return source?.standardId === id || source?.customId === id;
-}
-
-function targetSnapshotMatchesId(
-  target: ConversionTargetGeometrySnapshot | undefined,
-  id: string | undefined,
-) {
-  return target?.standardId === id || target?.customId === id;
+  const id = selectedId ?? snapshot?.standardId ?? snapshot?.customId;
+  return id && (snapshot?.standardId === id || snapshot?.customId === id) ? id : undefined;
 }
 
 function normalizeGenerationKind(value: unknown): BaseGenerationKind {
@@ -328,20 +322,11 @@ function normalizeSquareBaseSnapshot(
 export function normalizeBaseConverterParams(
   params: Partial<BaseConverterParams>,
 ): BaseConverterParams {
-  const sourceStandard = findSourceBaseStandard(params.sourceStandardId);
-  const targetStandard = findTargetBaseStandard(params.targetStandardId);
-  const sourceSnapshot = sourceSnapshotMatchesId(
-    params.geometrySnapshot?.source,
-    params.sourceStandardId,
-  )
-    ? params.geometrySnapshot!.source
-    : snapshotSourceStandard(sourceStandard ?? DEFAULT_SOURCE);
-  const targetSnapshot = targetSnapshotMatchesId(
-    params.geometrySnapshot?.target,
-    params.targetStandardId,
-  )
-    ? params.geometrySnapshot!.target
-    : snapshotTargetStandard(targetStandard ?? DEFAULT_TARGET);
+  const { source, target } = params.geometrySnapshot ?? {};
+  const sourceId = matchingSnapshotId(source, params.sourceStandardId);
+  const targetId = matchingSnapshotId(target, params.targetStandardId);
+  const sourceStandard = findSourceBaseStandard(params.sourceStandardId) ?? DEFAULT_SOURCE;
+  const targetStandard = findTargetBaseStandard(params.targetStandardId) ?? DEFAULT_TARGET;
   const roundBaseStandard = findRoundBaseStandard(params.roundBaseStandardId)
     ?? findRoundBaseStandard(params.roundBaseSnapshot?.standardId)
     ?? DEFAULT_ROUND_BASE;
@@ -386,15 +371,12 @@ export function normalizeBaseConverterParams(
         BASE_CONVERTER_DEFAULTS.pushFitHexHole.offsetY,
       ),
     },
-    sourceStandardId: sourceStandard?.id
-      ?? sourceSnapshot.customId
-      ?? DEFAULT_SOURCE.id,
-    targetStandardId: targetStandard?.id
-      ?? targetSnapshot.customId
-      ?? DEFAULT_TARGET.id,
+    // 目录变更后也要保留快照对应的 ID，否则下次归一化会用默认规格覆盖实测尺寸。
+    sourceStandardId: sourceId ?? sourceStandard.id,
+    targetStandardId: targetId ?? targetStandard.id,
     geometrySnapshot: {
-      source: sourceSnapshot,
-      target: targetSnapshot,
+      source: source && sourceId ? source : snapshotSourceStandard(sourceStandard),
+      target: target && targetId ? target : snapshotTargetStandard(targetStandard),
     },
     conversionClearance: normalizeFinite(
       params.conversionClearance,
