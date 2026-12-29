@@ -11,6 +11,7 @@
 import { primitives, transforms, geometries } from "@jscad/modeling";
 import { RENDER_CONFIG } from "@/lib/config";
 import { unionGeom2Parts } from "@/lib/footprint-boolean";
+import { pointInSplitRing } from "./manual-split-geometry";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 
 const { circle } = primitives;
@@ -300,6 +301,7 @@ function insetPolygon(
   pts: [number, number][],
   distance: number,
   arcSegments: number = 16,
+  circles?: readonly OutlineCircle[],
 ): [number, number][] | null {
   const n = pts.length;
   if (n < 3 || distance <= 0) return pts;
@@ -388,6 +390,9 @@ function insetPolygon(
   // 4. 去除自交
   const cleaned = removeSelfintersections(result);
   if (cleaned.length < 3) return null;
+  // 细桥断开后去自交只能保留一侧，不能因此丢掉原本在此轮廓内的槽。
+  if (cleaned !== result && circles?.some(({ cx, cy }) =>
+    pointInSplitRing([cx, cy], pts) && !pointInSplitRing([cx, cy], cleaned))) return null;
 
   // 5. 确保 CCW
   const area = signedPolygonArea(cleaned);
@@ -500,25 +505,9 @@ export function generateOutlineGeom2(
   // 不需要内缩时直接返回
   if (totalSmoothing <= 0) return merged;
 
-  // 2. 提取合并后的多边形轮廓
-  const outlines = toClosedOutlines(merged);
-  if (outlines.length === 0) return null;
-
-  // 取面积最大的轮廓
-  let largest = outlines[0];
-  let largestAbsArea = Math.abs(signedPolygonArea(largest));
-  for (let i = 1; i < outlines.length; i++) {
-    const absArea = Math.abs(signedPolygonArea(outlines[i]));
-    if (absArea > largestAbsArea) {
-      largest = outlines[i];
-      largestAbsArea = absArea;
-    }
-  }
-
-  // 确保 CCW 绕序
-  if (signedPolygonArea(largest) < 0) {
-    largest = [...largest].reverse() as [number, number][];
-  }
+  // 槽群按槽距划分，按实际边距膨胀后仍可能存在多个独立外圈。
+  let outers = toClosedOutlines(merged).filter(ring => signedPolygonArea(ring) > 0);
+  if (!outers.length) return null;
 
   // 2b. 修正 union 多边形的 junction 顶点到真实圆-圆交点
   const expandedJunctions = computeCircleIntersections(
@@ -536,24 +525,23 @@ export function generateOutlineGeom2(
     // 被第三个膨胀圆覆盖的交点在并集内部，不能拿来修正外壁。
     const visible = expandedJunctions.filter(([x, y]) => !circles.some(({ cx, cy, rOuter }) =>
       (x - cx) ** 2 + (y - cy) ** 2 < (rOuter + totalSmoothing - 1e-8) ** 2));
-    largest = correctJunctionVertices(largest, visible, chordLen);
+    outers = outers.map(ring => correctJunctionVertices(ring, visible, chordLen));
   }
 
-  // 3. 纯数学内缩（替代 JSCAD offset(-delta)）
-  const inset = insetPolygon(largest, totalSmoothing, Math.max(segments, Math.ceil(adaptiveSegs / 2)));
-  if (!inset) {
-    // 退化情况：smoothingRadius 太大导致完全缩没了，回退到不平滑的 union
+  const arcSegments = Math.max(segments, Math.ceil(adaptiveSegs / 2));
+  const parts = outers.map(outer => {
+    const inset = insetPolygon(outer, totalSmoothing, arcSegments, circles);
+    if (inset) return geom2.fromPoints(snapToCircles(inset, circles, adaptiveSegs, totalSmoothing));
+
     console.warn(
       `[OUTLINE] Inset collapsed (smoothingRadius=${smoothingRadius}). Falling back to no smoothing.`,
     );
-    const fallbackCircles = circles.map((c) => {
-      const circ = circle({ radius: c.rOuter, segments: adaptiveSegs });
-      return translate([c.cx, c.cy, 0], circ) as Geom2;
-    });
-    return unionGeom2Parts(fallbackCircles);
-  }
-
-  return geom2.fromPoints(snapToCircles(inset, circles, adaptiveSegs, totalSmoothing));
+    const local = outers.length === 1 ? circles
+      : circles.filter(({ cx, cy }) => pointInSplitRing([cx, cy], outer));
+    return unionGeom2Parts(local.map(({ cx, cy, rOuter }) =>
+      translate([cx, cy, 0], circle({ radius: rOuter, segments: adaptiveSegs })) as Geom2));
+  });
+  return unionGeom2Parts(parts, 1e6);
 }
 
 export function insetGeom2(

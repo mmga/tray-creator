@@ -4,6 +4,20 @@ import { generateOutlineGeom2, type OutlineCircle } from "@/lib/outline-geometry
 
 const { geom2 } = geometries;
 
+  it("平滑保留同组中独立的圆底板和另一侧原有的双槽外缘", () => {
+    const pair = [{ cx: 40, cy: 0, rOuter: 15.8 }, { cx: 70, cy: 0, rOuter: 15.8 }];
+    const solo = { cx: 0, cy: 0, rOuter: 15.8 };
+    const shape = generateOutlineGeom2([solo, ...pair], 1)!;
+    const rings = geom2.toOutlines(shape);
+    expect(rings).toHaveLength(2);
+    const connected = rings.find(ring => ring[0][0] > 20)!;
+    const expected = geom2.toOutlines(generateOutlineGeom2(pair, 1)!)[0];
+    expect(connected).toHaveLength(expected.length);
+    expect(Math.max(...connected.map(([x, y]) =>
+      Math.min(...expected.map(([a, b]) => Math.hypot(x - a, y - b))),
+    ))).toBeLessThan(0.0001);
+  });
+
 describe("outline geometry", () => {
   it.each([0, 30])("纯圆槽在 %i mm 平滑半径下细分外侧圆弧", smoothingRadius => {
     const radius = 40;

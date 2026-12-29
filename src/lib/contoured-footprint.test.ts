@@ -87,6 +87,25 @@ describe("Contoured Footprint Construction", () => {
     expect(outcome).toMatchObject({ ok: false, error: { code: "invalid-plan" } });
   });
 
+  it.each([
+    { slotSpacing: 3, boundarySpacing: 3, smoothingRadius: 1, distance: 40 },
+    { slotSpacing: 9, boundarySpacing: 1, smoothingRadius: 1, distance: 40 },
+    { slotSpacing: 3, boundarySpacing: 3, smoothingRadius: 5, distance: 41 },
+    { slotSpacing: 3, boundarySpacing: 3, smoothingRadius: 0, distance: 40 },
+  ])("同组双槽在 $smoothingRadius mm 平滑后仍断开时保留两件和原槽归属", ({
+    slotSpacing, boundarySpacing, smoothingRadius, distance,
+  }) => {
+    const slots = [makeCircleSlot("a", 0, 0, 25.6), makeCircleSlot("b", distance, 0, 25.6)];
+    const [footprint] = unwrap(constructContouredFootprints(plan([{
+      ...request("pair", slots), slotSpacing, boundarySpacing, smoothingRadius, disconnectDistance: 12,
+    }]))).footprints;
+    expect(footprint.bodies.map(b => b.slotIds)).toEqual([["a"], ["b"]]);
+    expect(footprint.bounds?.minX).toBeCloseTo(-12.8 - boundarySpacing, 3);
+    expect(footprint.bounds?.maxX).toBeCloseTo(distance + 12.8 + boundarySpacing, 3);
+    for (const { cx, cy } of slots) expect(footprint.containsExpandedCircle(cx, cy, 12.8)).toBe(true);
+    expect(footprint.containsExpandedCircle(distance / 2, 0, 1)).toBe(false);
+  });
+
   it("一次按请求顺序派生 custom 与多个 stepped 高度带", () => {
     const result = unwrap(constructContouredFootprints(plan([
       request("custom-baseplate", [makeCircleSlot("a", 0, 0, 25)]),

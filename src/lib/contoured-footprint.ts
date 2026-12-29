@@ -134,7 +134,6 @@ export type ContouredFootprintConstructionOutcome =
 
 interface ClusterConstruction {
   geometry: Geom2;
-  splitComponents?: boolean;
   usedSmoothingFallback: boolean;
 }
 
@@ -183,7 +182,7 @@ function buildProfileClusterFootprint(
     const slots = cluster.map(({ id }) => slotsById.get(id)!);
     const geometry = closeProfileContour(slots, boundarySpacing, clampedSmoothing);
     if (!geometry) throw new Error("弧形贴合轮廓存在折返或无法保留槽边距");
-    return { geometry, splitComponents: true, usedSmoothingFallback: false };
+    return { geometry, usedSmoothingFallback: false };
   }
   const parts = buildParts(0);
   if (!parts.length) return null;
@@ -487,7 +486,7 @@ function constructRequest(
     }
     const outerRings = outlines.filter(ring => ringArea(ring) > 0)
       .sort((a, b) => ringArea(a) - ringArea(b));
-    const components = construction.splitComponents && outerRings.length > 1
+    const components = outerRings.length > 1
       ? outerRings.map(outer => [outer, ...outlines.filter(ring => {
         if (ringArea(ring) >= 0) return false;
         const { x, y } = ring[0];
