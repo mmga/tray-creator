@@ -17,11 +17,15 @@ import { prepareStepConstruction, realizeStepLid, realizeStepTray, validateStepS
 import { generateSteppedOptimizationProposals } from "@/lib/stepped-global-optimize";
 import { buildSteppedPerfFixture, STEPPED_PERF_FIXTURE_SIZES } from "@/lib/stepped-perf-fixtures";
 import { exportStl } from "@/lib/stl-export";
+import { createFreeSlotInstance } from "@/lib/slot-instance-factory";
+import { createDefaultStorageSteppedParams, storageSteppedPartFileStem, storageSteppedTrayPartId, withStorageSteppedDepthPreset } from "@/lib/storage-stepped-config";
+import { createStorageSteppedTrayModel } from "@/lib/storage-stepped-model";
+import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { createTrayModel } from "@/lib/tray-model";
 import { createSteppedCadTrayModel } from "@/test/contoured-state";
 import type { TrayParams } from "@/types/tray";
 
-async function roundTrip<M extends "grid" | "stepped" | "base-converter">(base: string, snapshot: ModeParamSnapshot<M>) {
+async function roundTrip<M extends "grid" | "stepped" | "base-converter" | "storage-stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
   const json = serializeCurrentParamArtifact(snapshot);
   await writeFile(base + ".json", json);
   const restored = readDraftParamArtifact(JSON.parse(json), snapshot.mode);
@@ -102,16 +106,17 @@ it("阶梯排布建议写成现行参数后重建并独立测量每个槽底", a
   verify(folder, "--stepped-slots");
 });
 
+const pattern = (diameter: number, ...positions: [number, number][]) => ({
+  diameter, depth: 1.5,
+  holes: positions.map(([offsetX, offsetY], index) => ({ id: `p${index}`, offsetX, offsetY })),
+});
+const ring = pattern(4, ...Array.from({ length: 8 }, (_, i): [number, number] =>
+  [7.5 * Math.cos(i * Math.PI / 4), 7.5 * Math.sin(i * Math.PI / 4)]));
+
 it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未启用布局", async () => {
   await mkdir("tmp", { recursive: true });
   const folder = await mkdtemp("tmp/conversion-");
   console.log("转换底盘样本", folder);
-  const pattern = (diameter: number, ...positions: [number, number][]) => ({
-    diameter, depth: 1.5,
-    holes: positions.map(([offsetX, offsetY], index) => ({ id: `p${index}`, offsetX, offsetY })),
-  });
-  const ring = pattern(4, ...Array.from({ length: 8 }, (_, i): [number, number] =>
-    [7.5 * Math.cos(i * Math.PI / 4), 7.5 * Math.sin(i * Math.PI / 4)]));
   const large = { sourceStandardId: "source-50x100", targetStandardId: "target-ellipse-70x105", sideBevelWidth: 1.8 };
   const edge = { sourceStandardId: "source-30x60", targetStandardId: "target-ellipse-42x75", sideBevelWidth: 4 };
   const cases = [
@@ -145,4 +150,42 @@ it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未�
     await writeModel(path, createBaseConverterModel(params));
   }
   verify(folder, "--conversion-posts");
+});
+
+it("收纳单件回读核对多槽八孔环、旋转槽、零孔覆盖与逐孔尺寸", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/storage-");
+  console.log("收纳样本", folder);
+  const standard = createDefaultStorageSteppedParams();
+  const tray = standard.trays[0];
+  tray.presetId = "custom";
+  tray.slots = Array.from({ length: 14 }, (_, i) => createFreeSlotInstance({
+    id: `s${i}`, width: 25, x: 117.7 + (i % 7 - 3) * 31, y: 37.7 + (i < 7 ? -16 : 16),
+  }));
+  tray.baseHoleStructure = "magnet-post-hole";
+  tray.magnetPostHoles = { schemaVersion: 1, defaultPattern: ring, overridesByTargetId: {} };
+
+  const mixed = withStorageSteppedDepthPreset(createDefaultStorageSteppedParams(), "300-60-60-80-100");
+  const last = mixed.trays[3];
+  last.presetId = "custom";
+  last.slots = [0, 37, 90].map((rotation, i) => createFreeSlotInstance({
+    id: `s${i}`, width: 42, height: 25, x: 45 + i * 72, y: 47.7, rotation,
+  }));
+  last.baseHoleStructure = "magnet-post-hole";
+  last.magnetPostHoles = {
+    schemaVersion: 1, defaultPattern: {
+      diameter: 4, depth: 1.5, holes: [
+        { id: "a", offsetX: -5, offsetY: 0, depth: 1.1 },
+        { id: "b", offsetX: 6, offsetY: 2, diameter: 5, depth: 2 },
+      ],
+    },
+    overridesByTargetId: { s0: pattern(4) },
+  };
+  for (const [params, stepIndex] of [[standard, 0], [mixed, 3]] as const) {
+    const path = join(folder, storageSteppedPartFileStem(params, storageSteppedTrayPartId(stepIndex)));
+    const restored = await roundTrip(path, { mode: "storage-stepped", params });
+    expect(validateStorageSteppedParams(restored).errors).toEqual([]);
+    await writeModel(path, createStorageSteppedTrayModel(restored, stepIndex));
+  }
+  verify(folder, "--storage-posts");
 });

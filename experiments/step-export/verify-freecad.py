@@ -1,8 +1,9 @@
-"""用 FreeCAD 随包 Python 回读 STEP、配对 STL、阶梯圆槽或转换底盘样本。"""
+"""用 FreeCAD 随包 Python 回读 STEP、配对 STL、阶梯圆槽和磁铁桩孔。"""
 
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 
 import FreeCAD
@@ -35,6 +36,24 @@ def check_stl(file, shape):
     print(report)
 
 
+def vertical_hits(triangles, x, y):
+    # FreeCAD 1.1.4 的射线可能命中远处薄三角的延长面。用重心坐标限定在面内。
+    for a, b, c in triangles:
+        if not min(a[0], b[0], c[0]) <= x <= max(a[0], b[0], c[0]):
+            continue
+        if not min(a[1], b[1], c[1]) <= y <= max(a[1], b[1], c[1]):
+            continue
+        bx, by = b[0] - a[0], b[1] - a[1]
+        cx, cy = c[0] - a[0], c[1] - a[1]
+        det = bx * cy - cx * by
+        if det == 0:
+            continue
+        dx, dy = x - a[0], y - a[1]
+        u, v = (dx * cy - dy * cx) / det, (bx * dy - by * dx) / det
+        if min(u, v, 1 - u - v) >= -1e-10:
+            yield a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+
+
 def check_stepped_slots(file):
     snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
     params = snapshot["params"]
@@ -55,16 +74,52 @@ def check_stepped_slots(file):
             return (left + right) / 2
         cx, cy = center("x"), center("y")
     heights = {g["id"]: g["bottomHeight"] for g in params["groups"]}
+    triangles = [face.Points for face in mesh.Facets]
     for slot in slots:
         floor = heights[slot["groupId"]] - params["holeDepth"]
         # 正中常是三角扇共顶点，稍偏离以免射线漏掉槽底。
         x, y = slot["x"] - cx + 0.073, slot["y"] - cy + 0.113
-        for start, direction, expected in [(bounds.ZMax + 1, -1, floor), (bounds.ZMin - 1, 1, 0)]:
-            hits = mesh.nearestFacetOnRay((x, y, start), (0, 0, direction))
-            actual = next(iter(hits.values()))[2] if hits else None
+        hits = list(vertical_hits(triangles, x, y))
+        for actual, expected in [(max(hits, default=None), floor), (min(hits, default=None), 0)]:
             if actual is None or not math.isclose(actual, expected, abs_tol=0.003):
                 raise ValueError(f"{file.name} 槽 {slot['id']} 应命中 Z={expected}，实测 {actual}")
     print(f"{file.name} 共 {len(slots)} 个槽，开口、槽底与底面高度通过")
+
+
+def post_holes(pattern, floor, x=0, y=0, rotation=0):
+    angle = math.radians(rotation)
+    c, s = math.cos(angle), math.sin(angle)
+    for hole in pattern["holes"]:
+        dx, dy = hole["offsetX"], hole["offsetY"]
+        radius = hole.get("diameter", pattern["diameter"]) / 2
+        yield (x + c * dx - s * dy, y + s * dx + c * dy, radius, floor - hole.get("depth", pattern["depth"]))
+
+
+def check_storage_posts(file):
+    snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
+    params = snapshot["params"]
+    match = re.search(r"_tray-step([1-9][0-9]*)_ssi([0-9]+)$", file.stem)
+    if (snapshot["version"] != 2 or snapshot["mode"] != "storage-stepped" or not match
+            or int(match[2]) != params["interfaceVersion"]):
+        raise ValueError(f"{file.name} 需要原单件文件名及同名现行收纳参数")
+    index = int(match[1]) - 1
+    interface = params["interface"]
+    if index >= interface["stepCount"] or params["trays"][index]["stepIndex"] != index:
+        raise ValueError(f"{file.name} 与参数中的阶号不符")
+    tray = params["trays"][index]
+    if tray["baseHoleStructure"] != "magnet-post-hole" or not tray["slots"] or "magnetPostHoles" not in tray:
+        raise ValueError(f"{file.name} 需要有槽且包含独立桩孔布局的收纳托盘")
+    inset = 2 * (interface["rimThickness"] + interface["assemblyClearance"])
+    width = interface["bodyWidth"] - inset
+    depth = (interface["stepDepths"][index] if "stepDepths" in interface else interface["moduleDepth"]) - inset
+    height = interface["trayThickness"]
+    floor = height - tray["holeDepth"]
+    layout = tray["magnetPostHoles"]
+    holes = []
+    for slot in tray["slots"]:
+        pattern = layout["overridesByTargetId"].get(slot["id"], layout["defaultPattern"])
+        holes.extend(post_holes(pattern, floor, slot["x"] - width / 2, slot["y"] - depth / 2, slot["rotation"]))
+    check_post_mesh(file, width, depth, height, floor, holes)
 
 
 def check_conversion_posts(file):
@@ -77,21 +132,20 @@ def check_conversion_posts(file):
     floor = params["floorThickness"]
     layout = params.get("magnetPostHoles") if params.get("magnetPostHolesEnabled") else None
     pattern = layout["overridesByTargetId"].get("conversion", layout["defaultPattern"]) if layout else None
-    holes = [
-        (hole["offsetX"], hole["offsetY"], hole.get("diameter", pattern["diameter"]) / 2,
-         floor - hole.get("depth", pattern["depth"]))
-        for hole in pattern["holes"]
-    ] if pattern else []
+    holes = list(post_holes(pattern, floor)) if pattern else []
+    check_post_mesh(file, target["width"], target["depth"], floor + params["recessDepth"], floor, holes)
+
+
+def check_post_mesh(file, width, depth, height, floor, holes):
     mesh = read_mesh(file)
     box = mesh.BoundBox
     tol = 0.003
     actual = (box.XMin, box.XMax, box.YMin, box.YMax, box.ZMin, box.ZMax)
-    w, d = target["width"] / 2, target["depth"] / 2
-    expected = (-w, w, -d, d, 0, floor + params["recessDepth"])
+    expected = (-width / 2, width / 2, -depth / 2, depth / 2, 0, height)
     if mesh.countComponents() != 1 or not all(abs(a - b) <= tol for a, b in zip(actual, expected)):
         raise ValueError(f"{file.name} 网格断连或轮廓尺寸不符，期望 {expected}，实测 {actual}")
 
-    # 实心转换板在槽底以下只有桩孔底面，面积可发现多切孔和休眠布局误启用。
+    # 这两种样件在槽底以下只有桩孔底面，面积可发现多切孔和休眠布局误启用。
     floors = [face for face in mesh.Facets if face.Normal.z > 0.99999]
     if not any(abs(face.Points[0][2] - floor) <= tol for face in floors):
         raise ValueError(f"{file.name} 未找到 Z={floor} mm 的槽底")
@@ -101,11 +155,12 @@ def check_conversion_posts(file):
         raise ValueError(f"{file.name} 孔底总面积应为 {expected_area:.5f} mm²，实测 {area:.5f} mm²")
 
     points = mesh.Topology[0]
+    triangles = [face.Points for face in mesh.Facets]
     worst = 0
     for index, (x, y, radius, bottom) in enumerate(holes, 1):
-        hits = mesh.nearestFacetOnRay((x + 0.073, y + 0.113, box.ZMax + 1), (0, 0, -1))
-        if not hits or not math.isclose(next(iter(hits.values()))[2], bottom, abs_tol=tol):
-            raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm")
+        actual = max(vertical_hits(triangles, x + 0.073, y + 0.113), default=None)
+        if actual is None or not math.isclose(actual, bottom, abs_tol=tol):
+            raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm，实测 {actual}")
         for z in (floor, bottom):
             ring = [(p.x, p.y, p.z) for p in points if abs(p.z - z) <= tol
                     and abs(math.hypot(p.x - x, p.y - y) - radius) <= tol]
@@ -126,8 +181,9 @@ options = parser.add_mutually_exclusive_group()
 options.add_argument("--paired-stl", action="store_true", help="要求 STEP 和 STL 一一同名，并对照几何")
 options.add_argument("--stepped-slots", action="store_true", help="回读无底孔的阶梯圆槽样本及同名现行参数")
 options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
+options.add_argument("--storage-posts", action="store_true", help="回读收纳单件托盘与同名现行参数，核对磁铁桩孔")
 args = parser.parse_args()
-with_params = args.stepped_slots or args.conversion_posts
+with_params = args.stepped_slots or args.conversion_posts or args.storage_posts
 extension = "stl" if with_params else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
@@ -140,6 +196,9 @@ if args.paired_stl or with_params:
 print("FreeCAD", ".".join(FreeCAD.Version()[:3]), args.folder.resolve(), flush=True)
 
 for file in files:
+    if args.storage_posts:
+        check_storage_posts(file)
+        continue
     if args.conversion_posts:
         check_conversion_posts(file)
         continue
