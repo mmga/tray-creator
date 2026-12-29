@@ -439,7 +439,7 @@ function buildSplitPartRealizationPlans({
             (profile) =>
               profile.lowerUnitKey === splitUnit.unitKey &&
               profile.state === "active" &&
-              profile.femaleDepth > 0,
+              profile.depth > 0,
           )
           .map((profile) => [profile.interfaceHeight, profile] as const),
       );
@@ -452,9 +452,9 @@ function buildSplitPartRealizationPlans({
             return [];
           }
 
-          const femaleDepth =
-            activeLowerInterfacesByHeight.get(locator.interfaceHeight)?.femaleDepth ?? 0;
-          const pinBaseHeight = locator.interfaceHeight - femaleDepth;
+          const depth =
+            activeLowerInterfacesByHeight.get(locator.interfaceHeight)?.depth ?? 0;
+          const pinBaseHeight = locator.interfaceHeight - depth;
           return locator.points.flatMap(point => locatorLayers(point, pinBaseHeight, locator.depth));
         }),
       );
@@ -464,11 +464,11 @@ function buildSplitPartRealizationPlans({
           (profile) =>
             profile.upperUnitKey === splitUnit.unitKey &&
             profile.state === "active" &&
-            profile.maleDepth > 0,
+            profile.depth > 0,
         );
         if (!assemblyMode.enableRecess || activeUpperInterfaces.length > 0) {
           const upperTabDepth = assemblyMode.enableRecess
-            ? Math.max(...activeUpperInterfaces.map((profile) => profile.maleDepth))
+            ? Math.max(...activeUpperInterfaces.map((profile) => profile.depth))
             : 0;
           const socketDepth = getLocatorFeatureDepth(
             grooveDepth,

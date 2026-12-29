@@ -56,8 +56,7 @@ export interface SteppedCadSplitInterfaceProfile {
   contactFootprint: Geom2;
   maleFootprint: Geom2 | null;
   femaleFootprint: Geom2 | null;
-  maleDepth: number;
-  femaleDepth: number;
+  depth: number;
   state: "active" | "suppressed-empty-inset" | "suppressed-empty-clip";
   upperUnitKey: string;
   lowerUnitKey: string;
@@ -262,6 +261,11 @@ function buildInterfaceProfiles(
         continue;
       }
 
+      // 同一接缝的榫头和槽共用两侧都容得下的深度，避免悬空或穿过薄层。
+      const depth = Math.min(
+        grooveDepth, lowerDepthCap, upperUnit.maxHeight - interfaceHeight,
+        assemblyMode.enableRecess ? LOCATOR_RECESS_DEPTH : Infinity,
+      );
       if (assemblyMode.enableRecess) {
         const contactFootprint = upperUnit.supportFootprint;
         if (!contactFootprint) {
@@ -289,17 +293,6 @@ function buildInterfaceProfiles(
           upperUnit,
           assemblyMode.grooveType,
         );
-        const maleDepth = Math.min(
-          LOCATOR_RECESS_DEPTH,
-          grooveDepth,
-          upperUnit.maxHeight - interfaceHeight,
-        );
-        const femaleDepth = Math.min(
-          LOCATOR_RECESS_DEPTH,
-          grooveDepth,
-          lowerDepthCap,
-        );
-
         if (!maleFootprint) {
           interfaces.push({
             interfaceHeight,
@@ -307,8 +300,7 @@ function buildInterfaceProfiles(
             contactFootprint,
             maleFootprint: null,
             femaleFootprint: null,
-            maleDepth,
-            femaleDepth,
+            depth,
             state: "suppressed-empty-inset",
             upperUnitKey: upperUnit.unitKey,
             lowerUnitKey: lowerUnit.unitKey,
@@ -333,8 +325,7 @@ function buildInterfaceProfiles(
             contactFootprint,
             maleFootprint,
             femaleFootprint: null,
-            maleDepth,
-            femaleDepth,
+            depth,
             state: "suppressed-empty-clip",
             upperUnitKey: upperUnit.unitKey,
             lowerUnitKey: lowerUnit.unitKey,
@@ -353,8 +344,7 @@ function buildInterfaceProfiles(
           contactFootprint,
           maleFootprint,
           femaleFootprint,
-          maleDepth,
-          femaleDepth,
+          depth,
           state: "active",
           upperUnitKey: upperUnit.unitKey,
           lowerUnitKey: lowerUnit.unitKey,
@@ -388,8 +378,7 @@ function buildInterfaceProfiles(
         contactFootprint,
         maleFootprint: pocketFootprint,
         femaleFootprint: pocketFootprint,
-        maleDepth: Math.min(grooveDepth, upperUnit.maxHeight - interfaceHeight),
-        femaleDepth: Math.min(grooveDepth, lowerDepthCap),
+        depth,
         state: "active",
         upperUnitKey: upperUnit.unitKey,
         lowerUnitKey: lowerUnit.unitKey,
@@ -414,7 +403,7 @@ function buildUnitLayerProfiles(
       item.lowerUnitKey === splitUnit.unitKey &&
       item.state === "active" &&
       item.femaleFootprint &&
-      item.femaleDepth > 0,
+      item.depth > 0,
   );
   const femaleByHeight = new Map<
     number,
@@ -424,14 +413,14 @@ function buildUnitLayerProfiles(
     const existing = femaleByHeight.get(profile.interfaceHeight);
     if (!existing) {
       femaleByHeight.set(profile.interfaceHeight, {
-        depth: profile.femaleDepth,
+        depth: profile.depth,
         footprint: profile.femaleFootprint!,
       });
       continue;
     }
 
     femaleByHeight.set(profile.interfaceHeight, {
-      depth: Math.max(existing.depth, profile.femaleDepth),
+      depth: Math.max(existing.depth, profile.depth),
       footprint: unionGeom2Parts([
         existing.footprint,
         profile.femaleFootprint!,
@@ -484,10 +473,10 @@ function buildUnitLayerProfiles(
       item.upperUnitKey === splitUnit.unitKey &&
       item.state === "active" &&
       item.maleFootprint &&
-      item.maleDepth > 0,
+      item.depth > 0,
   );
   if (activeUpperInterfaces.length > 0 && baseHeight > 0) {
-    const tenonDepth = Math.max(...activeUpperInterfaces.map((item) => item.maleDepth));
+    const tenonDepth = Math.max(...activeUpperInterfaces.map((item) => item.depth));
     const tenonFootprint = unionGeom2Parts(
       activeUpperInterfaces.map((item) => item.maleFootprint!),
     );

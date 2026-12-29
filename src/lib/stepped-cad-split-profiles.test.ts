@@ -87,6 +87,18 @@ function buildBaseParams(): SteppedLayoutParams {
 }
 
 describe("stepped cad split profiles", () => {
+  it.each([
+    [false, "profile"], [true, "profile"], [true, "inset"],
+  ] as const)("中间层仅高 1 mm 时，两侧榫头分别贴合各自槽底（装配槽 %s，%s）", (enableSplitRecess, splitGrooveType) => {
+    const params = { ...buildBaseParams(), enableSplitRecess, splitGrooveType };
+    params.groups.push({ ...params.groups[0], id: "mid", bottomHeight: 11 });
+    params.slots.push({ ...params.slots[0], id: "slot-mid", groupId: "mid" });
+    const { units: [lower, middle, upper] } = buildPlan(params);
+    expect(lower.layerProfiles.find(layer => layer.kind === "body-band")?.toHeight).toBe(9);
+    expect(middle.layerProfiles.find(layer => layer.kind === "tenon-band")?.fromHeight).toBe(9);
+    expect(upper.layerProfiles.find(layer => layer.kind === "tenon-band")?.fromHeight).toBe(10);
+  });
+
   it("suppresses inset recess interfaces when the upper contact outline vanishes after inset", () => {
     const params: SteppedLayoutParams = {
       ...buildBaseParams(),
