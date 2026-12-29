@@ -671,6 +671,23 @@ describe("CAD Stepped Construction geometry", () => {
     expect(createSteppedCadSplitParts({ ...params, enableSplitLocators: false })).toHaveLength(2);
   });
 
+  it("中间层高 1.2 mm 时，两侧定位销和孔逐层配对", () => {
+    const params = { ...createParams(), enableSplitRecess: true, enableSplitLocators: true, holeDepth: 0.4 };
+    params.groups.push({ ...params.groups[0], id: "mid", bottomHeight: 11.2 });
+    params.slots.push({ ...params.slots[0], id: "slot-mid", groupId: "mid", x: 110 });
+    const parts = createSteppedCadSplitParts(params);
+    const { slotHoles } = buildSteppedCadFeatureGraph(params);
+    for (const [index, id, base] of [[0, "slot-mid", 8.8], [1, "slot-high", 10]] as const) {
+      const { cx, cy } = slotHoles.find(hole => hole.id === id)!;
+      for (const part of [parts[index], parts[index + 1]]) {
+        const heights = part.geometry.polygons.flatMap(polygon => polygon.vertices
+          .filter(([x, y]) => Math.hypot(x - cx, y - cy) < 3.5)
+          .map(v => +(v[2] - base).toFixed(4)));
+        expect([...new Set(heights)].sort((a, b) => a - b)).toEqual([0, 0.2, 0.4, 0.6, 0.8, 1, 1.2]);
+      }
+    }
+  });
+
   it("builds printable locator pins when selected", () => {
     const baseParams = createParams();
     const params = {

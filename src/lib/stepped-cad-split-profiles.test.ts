@@ -100,6 +100,19 @@ describe("stepped cad split profiles", () => {
     expect(upper.layerProfiles.find(layer => layer.kind === "tenon-band")?.fromHeight).toBe(10);
   });
 
+  it("归并上件与独立薄上件共用同一槽底时，所有榫头取相同深度", () => {
+    const params = { ...buildBaseParams(), enableSplitRecess: true, holeDepth: 0.6, spacing: 5 };
+    const mid = { ...params.groups[1], id: "mid", bottomHeight: 11.4 };
+    params.groups.push(mid, { ...mid, id: "other", splitPartGroupId: "group-high" });
+    params.slots = ["group-low", "mid", "other", "group-high"].map((groupId, i) => ({
+      ...params.slots[0], id: String(i), groupId, x: 60 + i * 36,
+    }));
+    const { interfaces } = buildPlan(params);
+    const seam = interfaces.filter(item => item.state === "active" && item.interfaceHeight === 10);
+    expect(seam).toHaveLength(2);
+    for (const profile of seam) expect(profile.depth).toBeCloseTo(1.4, 5);
+  });
+
   it("suppresses inset recess interfaces when the upper contact outline vanishes after inset", () => {
     const params: SteppedLayoutParams = {
       ...buildBaseParams(),

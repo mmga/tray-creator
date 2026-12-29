@@ -269,12 +269,8 @@ function mergeLocatorPoints(left: LocatorPoint[], right: LocatorPoint[]) {
   return [...merged.values()];
 }
 
-function getLocatorFeatureDepth(requestedDepth: number, availableDepth: number) {
-  return Math.min(
-    Math.max(requestedDepth, 0),
-    Math.max(availableDepth, 0),
-    LOCATOR_MAX_HEIGHT,
-  );
+function locatorDepth(depthByHeight: ReadonlyMap<number, number>, height: number) {
+  return Math.min(depthByHeight.get(height) ?? 0, LOCATOR_MAX_HEIGHT);
 }
 
 function locatorLayers(point: LocatorPoint, base: number, depth: number, clearance = 0): LocatorLayer[] {
@@ -309,8 +305,7 @@ function locatorLayers(point: LocatorPoint, base: number, depth: number, clearan
 function buildInterfaceLocatorMap(
   splitUnit: SteppedCadSplitPartitionUnit,
   splitUnits: readonly SteppedCadSplitPartitionUnit[],
-  baseHeight: number,
-  grooveDepth: number,
+  depthByHeight: ReadonlyMap<number, number>,
 ) {
   const locators = new Map<number, InterfaceLocator>();
   const splitUnitHeights = new Set(splitUnit.groups.map((group) => group.columnHeight));
@@ -325,7 +320,7 @@ function buildInterfaceLocatorMap(
       continue;
     }
 
-    const depth = getLocatorFeatureDepth(grooveDepth, otherBaseHeight - baseHeight);
+    const depth = locatorDepth(depthByHeight, otherBaseHeight);
     if (depth <= 0) {
       continue;
     }
@@ -348,7 +343,7 @@ function buildInterfaceLocatorMap(
       existing
         ? {
             interfaceHeight: otherBaseHeight,
-            depth: Math.max(existing.depth, depth),
+            depth,
             points: mergeLocatorPoints(existing.points, points),
           }
         : {
@@ -429,8 +424,7 @@ function buildSplitPartRealizationPlans({
       const locators = buildInterfaceLocatorMap(
         splitUnit,
         splitUnits,
-        splitUnitBaseHeight,
-        grooveDepth,
+        splitProfilePlan.depthByHeight,
       );
       const activeLowerInterfacesByHeight = new Map(
         profileUnit.interfaceProfiles
@@ -469,10 +463,7 @@ function buildSplitPartRealizationPlans({
           const upperTabDepth = assemblyMode.enableRecess
             ? Math.max(...activeUpperInterfaces.map((profile) => profile.depth))
             : 0;
-          const socketDepth = getLocatorFeatureDepth(
-            grooveDepth,
-            splitUnit.maxHeight - splitUnitBaseHeight,
-          );
+          const socketDepth = locatorDepth(splitProfilePlan.depthByHeight, splitUnitBaseHeight);
           const socketBaseHeight = splitUnitBaseHeight - upperTabDepth;
           if (socketDepth > 0) {
             assemblyCuts.push(
@@ -484,7 +475,7 @@ function buildSplitPartRealizationPlans({
       }
     }
 
-    // 下件销与上件孔各自受所在分件的高度限制，均不能碰到所对应的槽底。
+    // 同一接缝共用销孔深度，每个槽位仍独立检查是否触底。
     const conflict = [...assemblyAdditions, ...assemblyCuts].find(({ point, toHeight }) =>
       toHeight >= point.slot.topHeight - point.slot.depth - 1e-6);
     if (conflict) {

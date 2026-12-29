@@ -80,6 +80,7 @@ export interface SteppedCadSplitProfileUnit {
 }
 
 export interface SteppedCadSplitProfilePlan {
+  depthByHeight: ReadonlyMap<number, number>;
   units: SteppedCadSplitProfileUnit[];
   interfaces: SteppedCadSplitInterfaceProfile[];
   issues: SteppedCadSplitProfileIssue[];
@@ -227,20 +228,37 @@ function subtractGeom2Safe(
   }
 }
 
+// 同一高度的槽底会合并，所有参与的榫头、定位销和孔都要服从最薄一侧。
+function interfaceDepths(units: readonly SteppedCadSplitPartitionUnit[], requested: number) {
+  const depths = new Map<number, number>();
+  if (requested <= 0) return depths;
+
+  for (const { externalBaseHeight: height, maxHeight } of units) {
+    if (height > 0) depths.set(height, Math.min(depths.get(height) ?? requested, maxHeight - height));
+  }
+  for (const unit of units) {
+    for (const { group, fromHeight } of unit.partitionedGroups) {
+      const height = group.columnHeight;
+      const depth = depths.get(height);
+      if (depth !== undefined) depths.set(height, Math.min(depth, height - fromHeight));
+    }
+  }
+  return depths;
+}
+
 function buildInterfaceProfiles(
   splitUnits: readonly SteppedCadSplitPartitionUnit[],
   assemblyMode: AssemblyMode,
-  grooveDepth: number,
+  depthByHeight: ReadonlyMap<number, number>,
   issues: SteppedCadSplitProfileIssue[],
 ) {
-  if (grooveDepth <= 0) {
+  if (!depthByHeight.size || (!assemblyMode.enableRecess && assemblyMode.enableLocators)) {
     return [] as SteppedCadSplitInterfaceProfile[];
   }
 
   const interfaces: SteppedCadSplitInterfaceProfile[] = [];
   for (const lowerUnit of splitUnits) {
-    const lowerHeights = new Map(lowerUnit.partitionedGroups.map(entry =>
-      [entry.group.columnHeight, entry.fromHeight]));
+    const lowerHeights = new Set(lowerUnit.partitionedGroups.map(entry => entry.group.columnHeight));
 
     for (const upperUnit of splitUnits) {
       if (upperUnit.unitKey === lowerUnit.unitKey) {
@@ -248,23 +266,9 @@ function buildInterfaceProfiles(
       }
 
       const interfaceHeight = upperUnit.externalBaseHeight;
-      const lowerBaseHeight = lowerHeights.get(interfaceHeight);
-      if (lowerBaseHeight === undefined) continue;
-
-      const lowerDepthCap = interfaceHeight - lowerBaseHeight;
-      if (lowerDepthCap <= 0) {
-        continue;
-      }
-
-      if (!assemblyMode.enableRecess && assemblyMode.enableLocators) {
-        continue;
-      }
-
-      // 同一接缝的榫头和槽共用两侧都容得下的深度，避免悬空或穿过薄层。
-      const depth = Math.min(
-        grooveDepth, lowerDepthCap, upperUnit.maxHeight - interfaceHeight,
-        assemblyMode.enableRecess ? LOCATOR_RECESS_DEPTH : Infinity,
-      );
+      if (!lowerHeights.has(interfaceHeight)) continue;
+      const depth = depthByHeight.get(interfaceHeight)!;
+      if (depth <= 0) continue;
       if (assemblyMode.enableRecess) {
         const contactFootprint = upperUnit.supportFootprint;
         if (!contactFootprint) {
@@ -498,22 +502,16 @@ export function buildSteppedCadSplitProfilePlan({
   partitionPlan,
   params,
 }: SteppedCadSplitProfileRequest): SteppedCadSplitProfilePlan {
-  if (partitionPlan.units.length === 0) {
-    return {
-      units: [],
-      interfaces: [],
-      issues: [],
-    };
-  }
-
   const splitUnits = partitionPlan.units;
   const assemblyMode = resolveAssemblyMode(params);
   const issues: SteppedCadSplitProfileIssue[] = [];
-  const grooveDepth = Math.max(0, params.splitGrooveDepth ?? 0);
+  const grooveDepth = params.splitGrooveDepth ?? 0;
+  const depthByHeight = interfaceDepths(splitUnits,
+    assemblyMode.enableRecess ? Math.min(grooveDepth, LOCATOR_RECESS_DEPTH) : grooveDepth);
   const interfaces = buildInterfaceProfiles(
     splitUnits,
     assemblyMode,
-    grooveDepth,
+    depthByHeight,
     issues,
   );
 
@@ -546,6 +544,7 @@ export function buildSteppedCadSplitProfilePlan({
   });
 
   return {
+    depthByHeight,
     units,
     interfaces,
     issues: sortIssues(issues),
