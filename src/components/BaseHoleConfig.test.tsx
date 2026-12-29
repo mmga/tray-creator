@@ -56,6 +56,23 @@ describe("BaseHoleConfig", () => {
     expect(screen.getAllByText(/40/).length).toBeGreaterThan(0);
   });
 
+  it("阶梯只按当前组磁片显示最小承载厚度，空组不套用全盘规格", () => {
+    const props = {
+      baseHoleStructure: "magnetic-base-hole" as const, magnetPostHoleDiameter: 5,
+      magnetPostHoleDepth: 2, supportingThickness: 2.2, updateParam: vi.fn(),
+      resolvedBaseHoleSizes: ["20", "40"] as const,
+    };
+    const { rerender } = render(<BaseHoleConfig {...props} groupMagneticPreset="20" />);
+    const row = () => screen.getByText("当前组最小承载厚度").parentElement;
+    expect(row()).toHaveTextContent("2.2mm");
+    rerender(<BaseHoleConfig {...props} groupMagneticPreset="40" />);
+    expect(row()).toHaveTextContent("2.4mm");
+    rerender(<BaseHoleConfig {...props} groupMagneticPreset={null} />);
+    expect(row()).toHaveTextContent("暂无槽位");
+    rerender(<BaseHoleConfig {...props} />);
+    expect(screen.getByText("最小承载厚度").parentElement).toHaveTextContent("2.4mm");
+  });
+
   it("允许切换 25mm 小底盘的铁片规格", () => {
     const updateParam = vi.fn();
     render(

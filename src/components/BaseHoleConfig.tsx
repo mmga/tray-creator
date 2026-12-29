@@ -2,6 +2,7 @@
 
 import {
   BASE_HOLE_CONFIG,
+  getBaseHoleMinBaseThickness,
   getBaseHoleMinBottomWall,
   getBaseHolePreset,
 } from "@/lib/config";
@@ -38,6 +39,8 @@ interface BaseHoleConfigProps<TParams extends BaseHoleParams> {
   } | null;
   supportingThickness: number;
   supportingThicknessLabel?: string;
+  /** 阶梯按当前组匹配磁片。空组用 null，其余模式沿用整盘下限。 */
+  groupMagneticPreset?: BaseHolePresetKey | null;
   fitViolations?: readonly BaseHoleFitViolation[];
   updateParam: <K extends keyof TParams>(
     key: K,
@@ -70,6 +73,7 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
   selectedSlotMatch = null,
   supportingThickness,
   supportingThicknessLabel = "当前承载厚度",
+  groupMagneticPreset,
   fitViolations = [],
   updateParam,
   previewParam,
@@ -92,10 +96,9 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
         onContinuousChangeCancel: onCancelContinuousEdit,
       }
     : {};
-  const requiredThickness = getRequiredBaseHoleSupportingThickness({
-    baseHoleStructure,
-    magnetPostHoleDepth,
-  });
+  const requiredThickness = baseHoleStructure === "magnetic-base-hole" && groupMagneticPreset
+    ? getBaseHoleMinBaseThickness(groupMagneticPreset)
+    : getRequiredBaseHoleSupportingThickness({ baseHoleStructure, magnetPostHoleDepth });
   const summary = getBaseHoleSectionSummary({
     baseHoleStructure,
     resolvedBaseHoleSizes,
@@ -208,8 +211,10 @@ export function BaseHoleConfig<TParams extends BaseHoleParams>({
                   <span className="text-foreground/80">{supportingThickness.toFixed(1)}mm</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>最小承载厚度</span>
-                  <span className="text-foreground/80">{requiredThickness.toFixed(1)}mm</span>
+                  <span>{groupMagneticPreset === undefined ? "最小承载厚度" : "当前组最小承载厚度"}</span>
+                  <span className="text-foreground/80">
+                    {groupMagneticPreset === null ? "暂无槽位" : `${requiredThickness.toFixed(1)}mm`}
+                  </span>
                 </div>
               </div>
             </div>

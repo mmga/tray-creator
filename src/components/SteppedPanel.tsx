@@ -3,10 +3,7 @@
 import type { SplitGrooveType, SteppedLayoutParams } from "@/types/custom-tray";
 import type { BridgeWarning } from "@/lib/stepped-connectivity";
 import type { SteppedOptimizationProposal } from "@/lib/stepped-global-optimize";
-import {
-    BASE_PRESETS,
-    getBaseHolePreset,
-} from "@/lib/config";
+import { BASE_PRESETS } from "@/lib/config";
 import type { BaseHolePresetKey } from "@/types/tray";
 import { STEPPED_LIMITS } from "@/lib/stepped-config";
 import { ELLIPSE_SLOT_DEFINITIONS } from "@/lib/slot-definitions";
@@ -179,9 +176,7 @@ interface UseSteppedPanelStateReturn {
     validGroupIds: Set<string>;
     groupSlotCounts: Map<string, number>;
     activeGroup: SteppedGroup | null;
-    activeGroupBaseHoleSize: BaseHolePresetKey;
-    activeGroupBaseHolePreset: ReturnType<typeof getBaseHolePreset>;
-    activeGroupMinBottomHeight: number;
+    activeGroupBaseHoleSize: BaseHolePresetKey | null;
     activeGroupSupportThickness: number;
     perfEnabled: boolean;
     currentArea: number;
@@ -243,20 +238,10 @@ function useSteppedPanelState(options: UseSteppedPanelStateOptions): UseSteppedP
         [activeGroupId, params.groups],
     );
     const activeGroupBaseHoleSize = useMemo(
-        () => activeGroup
+        () => activeGroup && groupSlotCounts.has(activeGroup.id)
             ? getSteppedGroupResolvedBaseHoleSize(params, activeGroup.id)
-            : params.baseHoleSize,
-        [activeGroup, params],
-    );
-    const activeGroupBaseHolePreset = useMemo(
-        () => getBaseHolePreset(activeGroupBaseHoleSize),
-        [activeGroupBaseHoleSize],
-    );
-    const activeGroupMinBottomHeight = useMemo(
-        () => activeGroup
-            ? getSteppedGroupMinBottomHeight(params, activeGroup.id)
-            : STEPPED_LIMITS.bottomHeight.min,
-        [activeGroup, params],
+            : null,
+        [activeGroup, groupSlotCounts, params],
     );
     const activeGroupSupportThickness = useMemo(
         () => activeGroup
@@ -342,8 +327,6 @@ function useSteppedPanelState(options: UseSteppedPanelStateOptions): UseSteppedP
         groupSlotCounts,
         activeGroup,
         activeGroupBaseHoleSize,
-        activeGroupBaseHolePreset,
-        activeGroupMinBottomHeight,
         activeGroupSupportThickness,
         perfEnabled,
         currentArea,
@@ -1048,6 +1031,7 @@ function SteppedPanelBody({
                 magnetPostHoleDepth={params.magnetPostHoleDepth}
                 smallBaseHoleSize={params.smallBaseHoleSize}
                 resolvedBaseHoleSizes={resolvedBaseHoleSizes}
+                groupMagneticPreset={state.activeGroupBaseHoleSize}
                 selectedSlotMatch={selectedSlotMatch}
                 supportingThickness={activeGroupSupportThickness}
                 supportingThicknessLabel={`当前组${activeGroup ? `（${activeGroup.name}）` : ""}承载厚度`}
