@@ -316,6 +316,39 @@ describe("local drafts", () => {
     expect(listDrafts("grid")).toEqual([]);
   });
 
+  it.each([
+    ["间距", { params: { ...createGridParams(), spacing: "11" } }, /间距|spacing/],
+    ["未知模式", { mode: "future-grid" }, /模式|Mode/],
+    ["空模式", { mode: null }, /模式|Mode/],
+    ["未来版本", { version: 999 }, /版本/],
+  ] as const)("草稿%s异常时保留具体报错与重建指引，禁止改写或导出", (_, invalid, reason) => {
+    const { item, paramFile } = createDraft("旧设计", "grid", createGridParams());
+    const key = `tray-creator:drafts:grid:${item.id}:v1`;
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 1, item, paramFile: { ...paramFile, ...invalid } }));
+    const before = { ...localStorage };
+    for (const action of [
+      () => getDraft("grid", item.id),
+      () => exportDraft("grid", item.id),
+      () => buildDraftBackup("grid"),
+      () => renameDraft("grid", item, "新名"),
+      () => updateDraft("grid", item.id, "", createGridParams()),
+    ]) {
+      expect(action).toThrow(reason);
+      expect(action).toThrow(/重建/);
+    }
+    expect(() => buildDraftBackup("grid")).toThrow(/旧设计/);
+    expect({ ...localStorage }).toEqual(before);
+    expect(downloadParamFileMock).not.toHaveBeenCalled();
+  });
+
+  it("缺少模式的旧草稿仍可按存储位置和参数结构读取", () => {
+    const { item } = createDraft("旧设计", "grid", createGridParams());
+    const key = `tray-creator:drafts:grid:${item.id}:v1`;
+    const paramFile = { version: 1, params: createGridParams({ rows: 4 }) };
+    localStorage.setItem(key, JSON.stringify({ storageVersion: 1, item, paramFile }));
+    expect(getDraft("grid", item.id)?.paramFile.params.rows).toBe(4);
+  });
+
   it("拒绝备份缺失的记录，索引损坏时不覆盖旧数据", () => {
     const first = createDraft("保留", "grid", createGridParams());
     const preview = prepareDraftRestore("grid", buildDraftBackup("grid"));

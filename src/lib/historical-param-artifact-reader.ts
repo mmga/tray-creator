@@ -86,6 +86,7 @@ export class ParamArtifactReadError extends Error {
     options: { cause?: unknown } = {},
   ) {
     super(code === "normalization-failed" || code === "unsupported-version" || code === "unrecognized-structure"
+      || code === "invalid-mode" || code === "invalid-params"
       ? `${message}。无法从原文件还原时，请按原设计重建。`
       : message, options);
     this.name = "ParamArtifactReadError";
@@ -230,7 +231,7 @@ function decodeParamArtifact(data: unknown): DecodedParamArtifact {
   if (!isHistoricalMode(data.mode)) {
     throw new ParamArtifactReadError(
       "invalid-mode",
-      "参数文件缺少有效的 Mode",
+      "参数文件缺少有效的模式（mode）",
     );
   }
   if (!isRecord(data.params)) {

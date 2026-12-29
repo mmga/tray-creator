@@ -156,72 +156,33 @@ function buildListItem<M extends DraftMode>(
   };
 }
 
-function isKnownStoredParamMode(
-  value: unknown,
-): value is DraftMode | "simple-stepped" | "stepped-cad" {
-  return value === "grid" || value === "custom" || value === "base-converter" ||
-    value === "stepped" || value === "storage-stepped" ||
-    value === "simple-stepped" || value === "stepped-cad";
-}
-
-function getDraftInternal<M extends DraftMode>(
+export function getDraft<M extends DraftMode>(
   mode: M,
   id: string,
 ): DraftRecord<M> | null {
+  const raw = findStoredDraftRecord(mode, id);
+  if (raw === null) return null;
+  let parsed: {
+    storageVersion?: unknown;
+    item?: UnknownDraftListItem;
+    paramFile?: { version?: unknown; mode?: unknown; params?: unknown };
+  };
   try {
-    const raw = findStoredDraftRecord(mode, id);
-    if (raw === null) return null;
-    const parsed = JSON.parse(raw) as {
-      storageVersion?: unknown;
-      item?: UnknownDraftListItem;
-      paramFile?: {
-        version?: unknown;
-        mode?: unknown;
-        params?: DraftParamsByMode[M];
-      };
-    };
-
-    if (parsed.storageVersion !== 1 || !parsed.paramFile) {
-      return null;
-    }
-
-    const storedMode = isKnownStoredParamMode(parsed.paramFile.mode)
-      ? parsed.paramFile.mode
-      : mode;
-    const canonicalStoredMode =
-      storedMode === "stepped-cad" || storedMode === "simple-stepped"
-        ? "stepped"
-        : storedMode;
-    if (canonicalStoredMode !== mode) {
-      return null;
-    }
-
-    const rawParams = parsed.paramFile.params;
-    if (!rawParams || typeof rawParams !== "object") {
-      return null;
-    }
-    const params = readDraftParamArtifact(
-      { version: parsed.paramFile.version, mode: storedMode, params: rawParams },
-      mode,
-    );
-
-    const itemSource = storedMode === "simple-stepped"
-      ? { ...parsed.item, mode: "stepped", summary: undefined }
-      : parsed.item ?? {};
-    const item = normalizeListItem(
-      itemSource,
-      mode,
-      params,
-    );
-
-    if (!item || item.id !== id || item.mode !== mode) {
-      return null;
-    }
-
-    return buildRecord(mode, item, params);
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
+  if (parsed?.storageVersion !== 1 || !parsed.paramFile) return null;
+
+  // 只有没写模式的旧草稿才沿用存储位置。显式声明必须通过参数文件的同一套校验。
+  const { mode: storedMode = mode, version, params: rawParams } = parsed.paramFile;
+  const params = readDraftParamArtifact({ version, mode: storedMode, params: rawParams }, mode);
+  const itemSource = storedMode === "simple-stepped"
+    ? { ...parsed.item, mode: "stepped", summary: undefined }
+    : parsed.item ?? {};
+  const item = normalizeListItem(itemSource, mode, params);
+  if (!item || item.id !== id || item.mode !== mode) return null;
+  return buildRecord(mode, item, params);
 }
 
 function buildRecord<M extends DraftMode>(
@@ -350,9 +311,13 @@ export function buildDraftBackup<M extends DraftMode>(mode: M) {
   const items = itemsForMode(readDraftIndex().items, mode);
   if (!items.length) throw new Error("当前模式暂无可备份的草稿");
   const drafts = items.map(({ id, title }) => {
-    const record = getDraftInternal(mode, id);
-    if (!record || !title.trim()) throw new Error(`草稿「${title}」缺失或已损坏，备份已中止`);
-    return { title, paramFile: record.paramFile };
+    try {
+      const record = getDraft(mode, id);
+      if (!record || !title.trim()) throw new Error("记录缺失或已损坏，请从原备份恢复或重建");
+      return { title, paramFile: record.paramFile };
+    } catch (error) {
+      throw new Error(`草稿「${title}」备份已中止：${describeStorageError(error)}`);
+    }
   });
   return { kind: BACKUP_KIND, version: BACKUP_VERSION, mode, drafts };
 }
@@ -393,13 +358,6 @@ export function prepareDraftRestore<M extends DraftMode>(mode: M, data: unknown)
   };
 }
 
-export function getDraft<M extends DraftMode>(
-  mode: M,
-  id: string,
-): DraftRecord<M> | null {
-  return getDraftInternal(mode, id);
-}
-
 export function createDraft<M extends DraftMode>(
   title: string,
   snapshot: ModeParamSnapshot<M>,
@@ -421,7 +379,7 @@ export function updateDraft<M extends DraftMode>(
 ): DraftRecord<M> {
   const { mode, params } = snapshot;
   const index = readDraftIndex();
-  const existing = getDraftInternal(mode, id);
+  const existing = getDraft(mode, id);
   if (!existing) throw new Error("草稿不存在或已损坏，当前编辑已保留。请在草稿列表中「另存新草稿」。");
 
   if (boundSnapshot != null) {
@@ -465,8 +423,8 @@ export function renameDraft<M extends DraftMode>(
   title: string,
 ): DraftRecord<M> {
   const index = readUnchangedDraftIndex(mode, shown);
-  const existing = getDraftInternal(mode, shown.id);
-  if (!existing) throw new Error("草稿不存在或已损坏");
+  const existing = getDraft(mode, shown.id);
+  if (!existing) throw new Error("草稿不存在或已损坏，请从原备份恢复或重建");
 
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error("草稿名称不能为空");
@@ -491,8 +449,8 @@ export function exportDraft<M extends DraftMode>(
   mode: M,
   id: string,
 ): void {
-  const record = getDraftInternal(mode, id);
-  if (!record) throw new Error(`草稿不存在: ${id}`);
+  const record = getDraft(mode, id);
+  if (!record) throw new Error("草稿不存在或已损坏，请从原备份恢复或重建");
 
   const slug = record.item.title
     .replace(/[^\w\u4e00-\u9fa5-]/g, "-")

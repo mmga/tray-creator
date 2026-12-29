@@ -145,7 +145,7 @@ export function useModeDrafts<M extends DraftMode>({
       try {
         const record = getDraft(mode, id);
         if (!record) {
-          toast("error", "草稿不存在或已损坏，无法加载");
+          toast("error", "草稿不存在或已损坏，请从原备份恢复或重建");
           return null;
         }
 
