@@ -508,6 +508,11 @@ export default function BaseConverterPanel({
           ) : (
             <RoundBaseConfig params={params} updateParams={updateParams} sectionId="base-shape" />
           )}
+          {!params.magnetPostHolesEnabled && (
+            <p className="px-1 text-xs leading-5 text-muted-foreground">
+              试切时可将顶面贴板、底腔朝上，比较支撑用量。注意板面纹理和首层挤压对顶面、插孔的影响。
+            </p>
+          )}
         </>)}
 
         {params.generationKind === "conversion" && (<>

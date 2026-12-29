@@ -60,6 +60,17 @@ describe("BaseConverterPanel", () => {
     expect(screen.queryByRole("menuitem", { name: /底盘参数/ })).toBeNull();
   });
 
+  it.each([
+    ["plain", "circle", false, true],
+    ["plain", "square", false, true],
+    ["push-fit", "circle", false, true],
+    ["conversion", "circle", false, false],
+    ["plain", "circle", true, false],
+  ] as const)("按底盘类型 %s/%s 和桩孔开关 %s 提示试切朝向", (generationKind, plainBaseShape, enabled, show) => {
+    renderPanel({ ...BASE_CONVERTER_DEFAULTS, generationKind, plainBaseShape, magnetPostHolesEnabled: enabled });
+    expect(Boolean(screen.queryByText(/底腔朝上/))).toBe(show);
+  });
+
   it("普通与简版只列出各自的底盘参数组", async () => {
     renderPanel({ ...BASE_CONVERTER_DEFAULTS, generationKind: "plain" });
     fireEvent.pointerDown(screen.getByRole("button", { name: "参数目录" }), { button: 0, ctrlKey: false });
