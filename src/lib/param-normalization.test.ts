@@ -872,6 +872,34 @@ it("JSON 指数溢出在旧格式迁移和范围调整前按原字段拒绝", ()
 });
 
 describe("历史底板孔位", () => {
+  it.each([
+    ["basePlateOnly", { basePlateOnly: "true" }],
+    ["dualMagneticBaseHoles", { dualMagneticBaseHoles: "true" }],
+    ["baseHoleStructure", { baseHoleStructure: "magnet-post-hole" }],
+    ["baseHoleStructure", { baseHoleStructure: "magnet-post-hole", magnetPostHoles: {
+      schemaVersion: 1, defaultPattern: { diameter: 4, depth: 1, holes: [] }, overridesByTargetId: {},
+    } }],
+    ["smallBaseHoleSize", { baseHoleStructure: "none", smallBaseHoleSize: "30" }],
+    ["smallBaseHoleSize", { baseHoleStructure: undefined, enableBaseHole: false, smallBaseHoleSize: "30" }],
+  ] as const)("仅底板不能用默认磁吸孔替换错误的 %s", (field, patch) => {
+    const raw = { version: "magnetPostHoles" in patch ? 2 : 1, mode: "grid",
+      params: { ...DEFAULT_TRAY_PARAMS, basePlateOnly: true, ...patch } };
+    expect(() => prepareParamFileObject(raw)).toThrow(field);
+    expect(() => readDraftParamArtifact(raw, "grid")).toThrow(/重建/);
+  });
+
+  it("旧仅底板按实际内嵌孔记录迁移，保留未启用的桩孔布局", () => {
+    const layout = { schemaVersion: 1 as const, defaultPattern: { diameter: 4, depth: 1, holes: [] }, overridesByTargetId: {} };
+    const raw = { ...DEFAULT_TRAY_PARAMS, basePlateOnly: true, baseHoleStructure: "none" as const, magnetPostHoles: layout };
+    const { recorder, adjustments } = createImportNormalizationRecorder();
+    const plate = normalizeMagnetHoleCandidate("grid", raw, recorder);
+    expect(plate).toMatchObject({ baseHoleStructure: "magnetic-base-hole", magnetPostHoles: layout });
+    expect(adjustments).toContainEqual(expect.objectContaining({
+      path: "baseHoleStructure", normalizedValue: "magnetic-base-hole",
+    }));
+    expect(raw.baseHoleStructure).toBe("none");
+  });
+
   it("按实际恢复的铁片孔记录收纳托盘的旧开关迁移", () => {
     const params = createDefaultStorageSteppedParams();
     Object.assign(params.trays[0], { baseHoleStructure: undefined, enableBaseHole: true, smallBaseHoleSize: "25" });

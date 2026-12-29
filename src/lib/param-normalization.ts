@@ -593,9 +593,6 @@ function normalizeGridSlotInstances(
   const previousHalfCircleSlots = obj.halfCircleSlots;
   const previousBaseThickness = obj.baseThickness;
   normalizeReportedBaseHoleParams(obj, recorder);
-  if (obj.basePlateOnly) {
-    obj.baseHoleStructure = "magnetic-base-hole";
-  }
   const normalized = normalizeGridParams(params);
   for (const key of ["rows", "columns"] as const) {
     if (params[key] === normalized[key]) continue;

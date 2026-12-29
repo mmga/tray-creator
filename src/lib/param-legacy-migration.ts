@@ -104,6 +104,27 @@ export function migrateGridLegacyShape(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
+  for (const key of ["basePlateOnly", "dualMagneticBaseHoles"]) {
+    if (obj[key] !== undefined && typeof obj[key] !== "boolean") {
+      throw new Error(`${key}: 网格底板开关必须为布尔值`);
+    }
+  }
+  if (obj.basePlateOnly) {
+    if (obj.baseHoleStructure === "magnet-post-hole") {
+      throw new Error("baseHoleStructure: 仅内嵌孔底板无法还原磁铁桩孔");
+    }
+    // 旧底板始终内嵌铁片。先确定实际孔型，再由共享校验核对铁片规格。
+    const legacy = obj.baseHoleStructure === undefined &&
+      (obj.enableBaseHole === undefined || typeof obj.enableBaseHole === "boolean");
+    if (legacy || obj.baseHoleStructure === "none") {
+      recordMigration(recorder, {
+        path: "baseHoleStructure", label: "底板孔位结构",
+        previousValue: obj.baseHoleStructure ?? obj.enableBaseHole,
+        normalizedValue: "magnetic-base-hole", reason: "仅内嵌孔底板始终生成磁吸孔",
+      });
+      obj.baseHoleStructure = "magnetic-base-hole";
+    }
+  }
   if (typeof obj.spacingIndependent !== "boolean") {
     obj.spacingIndependent = false;
     recordDefault(recorder, {
@@ -158,7 +179,7 @@ export function migrateGridLegacyShape(
       reason: "旧文件未记录半圆凹槽选项",
     });
   }
-  if (typeof obj.basePlateOnly !== "boolean") {
+  if (obj.basePlateOnly === undefined) {
     obj.basePlateOnly = false;
     recordDefault(recorder, {
       path: "basePlateOnly",
