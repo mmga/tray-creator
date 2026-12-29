@@ -179,7 +179,7 @@ def check_stepped_slots(file, files=None):
         for actual, expected in [(max(hits, default=None), floor), (min(hits, default=None), 0)]:
             if actual is None or not math.isclose(actual, expected, abs_tol=0.003):
                 raise ValueError(f"{file.name} 槽 {slot['id']} 应命中 Z={expected}，实测 {actual}")
-    print(f"{file.name} 共 {len(parts)} 件、{len(slots)} 个槽、{len(probes)} 个测点，开口、槽底与底面高度通过")
+    print(f"{file.name} 共 {len(parts)} 件、{len(slots)} 个托盘槽位、{len(probes)} 个测点，开口、槽底与底面高度通过")
 
 
 def post_holes(pattern, floor, x=0, y=0, rotation=0):
@@ -215,7 +215,8 @@ def check_storage_posts(file):
     for slot in tray["slots"]:
         pattern = layout["overridesByTargetId"].get(slot["id"], layout["defaultPattern"])
         holes.extend(post_holes(pattern, floor, slot["x"] - width / 2, slot["y"] - depth / 2, slot["rotation"]))
-    check_post_mesh(file, width, depth, height, floor, holes)
+    report = check_post_mesh(file, width, depth, height, floor, holes)
+    print(f"{file.name} 第 {index + 1} 阶，参数含 {len(tray['slots'])} 个托盘槽位、{report}")
 
 
 def check_conversion_posts(file):
@@ -229,7 +230,8 @@ def check_conversion_posts(file):
     layout = params.get("magnetPostHoles") if params.get("magnetPostHolesEnabled") else None
     pattern = layout["overridesByTargetId"].get("conversion", layout["defaultPattern"]) if layout else None
     holes = list(post_holes(pattern, floor)) if pattern else []
-    check_post_mesh(file, target["width"], target["depth"], floor + params["recessDepth"], floor, holes)
+    report = check_post_mesh(file, target["width"], target["depth"], floor + params["recessDepth"], floor, holes)
+    print(f"{file.name} 转换底盘共 {report}")
 
 
 def circle_samples(x, y, radius):
@@ -331,7 +333,8 @@ def check_grid_posts(file):
                 layout = p["magnetPostHoles"]
                 pattern = layout["overridesByTargetId"].get(key, layout["defaultPattern"])
                 holes.extend(post_holes(pattern, floor, x, y))
-    check_post_mesh(file, width, depth, floor + p["holeDepth"], floor, holes, slots)
+    report = check_post_mesh(file, width, depth, floor + p["holeDepth"], floor, holes, slots)
+    print(f"{file.name} {rows} 行 × {columns} 列，共 {len(slots)} 个托盘槽位、{report}")
 
 
 def check_post_mesh(file, width, depth, height, floor, holes, slots=()):
@@ -374,10 +377,9 @@ def check_post_mesh(file, width, depth, height, floor, holes, slots=()):
     for index, (x, y, radius, bottom) in enumerate(holes, 1):
         actual = max(intersections[index - 1], default=None)
         if actual is None or not math.isclose(actual, bottom, abs_tol=tol):
-            raise ValueError(f"{file.name} 孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm，实测 {actual}")
-        worst = max(worst, check_outline(f"孔 {index} 圆周", circle_samples(x, y, radius), floor, bottom))
-    slot_count = f"{len(slots)} 槽 " if slots else ""
-    print(f"{file.name} 共 {slot_count}{len(holes)} 孔，孔底总面积 {area:.5f} mm²，采样位置最大偏差 {worst:.6f} mm")
+            raise ValueError(f"{file.name} 磁铁桩孔 {index} 堵塞或孔底高度不符，应为 {bottom} mm，实测 {actual}")
+        worst = max(worst, check_outline(f"磁铁桩孔 {index} 圆周", circle_samples(x, y, radius), floor, bottom))
+    return f"{len(holes)} 个磁铁桩孔，孔底总面积 {area:.5f} mm²，采样位置最大偏差 {worst:.6f} mm"
 
 
 parser = argparse.ArgumentParser(description=__doc__)

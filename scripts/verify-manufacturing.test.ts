@@ -50,8 +50,8 @@ async function writeModel(base: string, model: Parameters<typeof exportStl>[0], 
 }
 
 function verify(folder: string, option: string, stdio: "inherit" | "pipe" = "inherit") {
-  execFileSync(process.env.FREECAD_PYTHON || "python",
-    ["-X", "utf8", "experiments/step-export/verify-freecad.py", folder, option], { stdio });
+  return execFileSync(process.env.FREECAD_PYTHON || "python",
+    ["-X", "utf8", "experiments/step-export/verify-freecad.py", folder, option], { stdio, encoding: "utf8" });
 }
 
 it("封闭磁片腔试切只认真实的外桥接和支撑挤出，拒绝残缺切片", async () => {
@@ -259,7 +259,11 @@ it("网格按独立节距核对槽口、槽底和逐孔覆盖", async () => {
     });
     await writeModel(base, createTrayModel(params));
   }
-  verify(folder, "--grid-posts");
+  const report = verify(folder, "--grid-posts", "pipe");
+  process.stdout.write(report);
+  expect(report).toContain("4 行 × 5 列，共 20 个托盘槽位、160 个磁铁桩孔");
+  expect(report).toContain("20 个托盘槽位、73 个磁铁桩孔");
+  expect(report).toContain("60 个托盘槽位、0 个磁铁桩孔");
 });
 
 it("转换底盘从现行参数回读，核对斜面接缝、偏心桩孔和未启用布局", async () => {
@@ -337,5 +341,8 @@ it("收纳单件回读核对多槽八孔环、旋转槽、零孔覆盖与逐孔�
     expect(validateStorageSteppedParams(restored).errors).toEqual([]);
     await writeModel(path, createStorageSteppedTrayModel(restored, stepIndex));
   }
-  verify(folder, "--storage-posts");
+  const report = verify(folder, "--storage-posts", "pipe");
+  process.stdout.write(report);
+  expect(report).toContain("14 个托盘槽位、112 个磁铁桩孔");
+  expect(report).toContain("3 个托盘槽位、4 个磁铁桩孔");
 });
