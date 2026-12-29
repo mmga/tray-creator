@@ -113,6 +113,36 @@ describe("usePreviewLifecycle", () => {
     expect(result.current.isPreviewStale).toBe(true);
   });
 
+  it("主动取消时终止共享建模，释放迟到结果且不触发导出，随后可重试", async () => {
+    const late = { geometry: {} as never, threeGeometry: { dispose: vi.fn() }, volume: 1 };
+    const pending = createDeferred<typeof late>();
+    const generatePreview = vi.fn().mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ...late, threeGeometry: { dispose: vi.fn() }, volume: 2 });
+    const exportModel = vi.fn();
+    const { result } = renderHook(() => usePreviewLifecycle({
+      getParams: () => 1, captureSnapshot: value => value, captureExportContext: () => null,
+      fingerprintSnapshot: String, generatePreview, exportModel,
+    }));
+    let shared!: Promise<void[]>;
+    act(() => {
+      shared = Promise.all([result.current.handleGenerate(), result.current.handleExportSTL()]);
+    });
+    act(() => result.current.cancelGeneration());
+    expect(generatePreview).toHaveBeenCalledTimes(1);
+    expect(generatePreview.mock.calls[0][1].aborted).toBe(true);
+    expect(result.current.isGenerating).toBe(false);
+    await act(async () => {
+      pending.resolve(late);
+      await shared;
+    });
+    expect(late.threeGeometry.dispose).toHaveBeenCalledOnce();
+    expect(exportModel).not.toHaveBeenCalled();
+    expect(toastMock).not.toHaveBeenCalledWith("error", expect.anything());
+    await act(() => result.current.handleExportSTL());
+    expect(exportModel).toHaveBeenCalledOnce();
+    expect(result.current.volume).toBe(2);
+  });
+
   it("预览失败时共享请求的导出只报错一次并可重试", async () => {
     const generatePreview = vi.fn()
       .mockRejectedValueOnce(new Error("模型生成出错"))

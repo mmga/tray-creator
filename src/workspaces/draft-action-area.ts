@@ -17,6 +17,7 @@ interface DraftActionAreaStateBase {
 
 export type StandardDraftActionIntent =
   | { type: "generate" }
+  | { type: "cancel-generation" }
   | { type: "export-whole" }
   | { type: "save-draft" }
   | { type: "open-drafts" }
@@ -80,7 +81,7 @@ export const available: Availability = { state: "available" };
 
 export function generatingAvailability(isGenerating: boolean): Availability {
   return isGenerating
-    ? { state: "busy", label: "锻造中" }
+    ? { state: "busy", label: "取消锻造" }
     : available;
 }
 

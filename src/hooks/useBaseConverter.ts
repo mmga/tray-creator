@@ -60,6 +60,7 @@ interface UseBaseConverterReturn {
   isPreviewStale: boolean;
   transactionRevision: number;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportSTL: () => Promise<void>;
 }
 
@@ -185,6 +186,7 @@ export function useBaseConverter(): UseBaseConverterReturn {
     isPreviewStale: model.isPreviewStale,
     transactionRevision: model.transactionRevision,
     handleGenerate: model.handleGenerate,
+    cancelGeneration: model.cancelGeneration,
     handleExportSTL: model.handleExportSTL,
   };
 }

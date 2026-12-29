@@ -32,12 +32,12 @@ export function useAutoPreview(
       lastGeneratedTriggerRef.current = NO_AUTO_PREVIEW_TRIGGER;
       return;
     }
-    if (
-      isGenerating
-      || Object.is(lastGeneratedTriggerRef.current, trigger)
-    ) {
+    if (isGenerating) {
+      // 手动提前锻造后再取消，不要让防抖定时器立刻重启同一请求。
+      lastGeneratedTriggerRef.current = trigger;
       return;
     }
+    if (Object.is(lastGeneratedTriggerRef.current, trigger)) return;
 
     const handler = window.setTimeout(() => {
       lastGeneratedTriggerRef.current = trigger;

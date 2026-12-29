@@ -114,6 +114,7 @@ export function useSteppedWorkspace({
           try {
             switch (intent.type) {
               case "generate": model.handleGenerate(); break;
+              case "cancel-generation": model.cancelGeneration(); break;
               case "export-whole": model.handleExportSTL(); break;
               case "export-split": model.handleExportSplitParts(); break;
               case "save-draft": draftActions.onSaveDraft(); break;

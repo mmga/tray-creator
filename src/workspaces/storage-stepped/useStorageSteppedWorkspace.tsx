@@ -104,6 +104,9 @@ export function useStorageSteppedWorkspace({
             case "generate":
               await model.handleGenerate();
               break;
+            case "cancel-generation":
+              model.cancelGeneration();
+              break;
             case "export-whole":
             case "export-all":
               await model.handleExportAll();

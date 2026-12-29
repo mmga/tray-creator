@@ -66,6 +66,7 @@ interface UseTrayModelReturn {
   baseHoleFitBlockingReason: string | null;
   blockingReason: string | null;
   handleGenerate: () => void;
+  cancelGeneration: () => void;
   handleExportSTL: () => void;
 }
 
@@ -98,6 +99,7 @@ export function useTrayModel(): UseTrayModelReturn {
     transactionRevision,
     sessionEpoch,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   } = useEditableParams<TrayParams, ModeParamSnapshot<"grid">, undefined>({
     initialState: () => resetGridParamsState(),
@@ -207,6 +209,7 @@ export function useTrayModel(): UseTrayModelReturn {
     baseHoleFitBlockingReason,
     blockingReason,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   };
 }

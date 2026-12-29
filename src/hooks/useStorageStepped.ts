@@ -121,6 +121,7 @@ export interface UseStorageSteppedReturn {
   volume: number;
   workerErrors: Record<string, string>;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportPart: (partId: string) => Promise<void>;
   handleExportBody: () => Promise<void>;
   handleExportCurrentTray: () => Promise<void>;
@@ -615,6 +616,12 @@ export function useStorageStepped(
     [parts],
   );
 
+  const cancelGeneration = useCallback(() => {
+    generationRef.current?.abort();
+    generationRef.current = null;
+    setIsGenerating(false);
+  }, []);
+
   const handleGenerate = useCallback(async () => {
     if (!workerPort) {
       toast("error", "后台建模 Worker 当前不可用");
@@ -801,6 +808,7 @@ export function useStorageStepped(
     volume,
     workerErrors,
     handleGenerate,
+    cancelGeneration,
     handleExportPart,
     handleExportBody,
     handleExportCurrentTray,

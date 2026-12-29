@@ -405,6 +405,27 @@ describe("useStorageStepped", () => {
 });
 
 describe("useStorageStepped 资源释放", () => {
+  it("取消新一轮收纳锻造时保留旧缓存和过期标记，再次生成只请求改过的主体", async () => {
+    const { worker, generationCalls } = createFakeWorker();
+    const { result } = renderHook(() => useStorageStepped({ workerPort: worker }));
+    await generate(result);
+    const body = result.current.parts[0].threeGeometry;
+    act(() => result.current.setHeightSpec("storage"));
+    await act(async () => {
+      const pending = result.current.handleGenerate();
+      result.current.cancelGeneration();
+      await pending;
+    });
+    expect(vi.mocked(worker.generateStorageSteppedPart).mock.calls.at(-1)?.[2]?.aborted).toBe(true);
+    expect(result.current.isGenerating).toBe(false);
+    expect(result.current.parts[0].threeGeometry).toBe(body);
+    expect(result.current.isPreviewStale).toBe(true);
+    generationCalls.length = 0;
+    await generate(result);
+    expect(generationCalls.map(call => call.partId)).toEqual(["body"]);
+    expect(result.current.isPreviewStale).toBe(false);
+  });
+
   it("网格转换期间参数变化时释放过期结果并允许重新生成", async () => {
     const { worker } = createFakeWorker();
     const { result } = renderHook(() => useStorageStepped({ workerPort: worker }));

@@ -37,6 +37,21 @@ describe("PanelActionSection", () => {
     expect(screen.getByText("有未保存修改")).toBeInTheDocument();
   });
 
+  it("正在锻造时可发送取消意图，不会重复开始", () => {
+    const perform = vi.fn(async () => success);
+    const adapter: ManualDraftActionAreaAdapter = {
+      kind: "manual", perform,
+      state: {
+        currentDraftId: null, hasUnsavedChanges: false, stale: true,
+        generate: { state: "busy", label: "取消锻造" },
+        exportWhole: { state: "available" }, preview: { kind: "manual" },
+      },
+    };
+    render(<PanelActionSection adapter={adapter} />);
+    fireEvent.click(screen.getByRole("button", { name: "取消锻造" }));
+    expect(perform).toHaveBeenCalledExactlyOnceWith({ type: "cancel-generation" });
+  });
+
   it("阶梯分件能力将导出收拢为菜单，并直接消费分件 Availability", async () => {
     const adapter: SteppedDraftActionAreaAdapter = {
       kind: "stepped",

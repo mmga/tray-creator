@@ -38,6 +38,10 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
   const sidebar = useParameterSidebar();
   const issue = sidebar?.issue ?? null;
   const { state } = adapter;
+  const generating = state.generate.state === "busy";
+  const generationTitle = state.generate.state === "blocked"
+    ? state.generate.reason
+    : generating ? "停止当前建模，同时取消等待本次建模的 STL 导出" : undefined;
   const step = useStepExport(stepSnapshot, "whole", state.generate.state === "blocked" ? state.generate.reason : null);
   const blocked = new Map<string, string[]>();
   function describeAction(label: string, action: Availability) {
@@ -114,8 +118,13 @@ export function PanelActionSection({ adapter, stepSnapshot, magnetHoles }: Panel
       <input ref={fileInputRef} type="file" accept=".json" className="hidden" onChange={handleFileChange} />
 
       <div className="grid grid-cols-[1fr_0.82fr_2.75rem] gap-2">
-        <Button title={state.generate.state === "blocked" ? state.generate.reason : undefined} onClick={() => void perform({ type: "generate" })} disabled={isDisabled(state.generate)} className="h-11 min-w-0 blood-red px-2 text-xs font-bold tracking-wider text-[#f0d8b8] border border-[#a02020] shadow-lg shadow-[#8b1a1a30] hover:brightness-125 disabled:opacity-50">
-          {state.generate.state === "busy" ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+        <Button
+          title={generationTitle}
+          onClick={() => void perform({ type: generating ? "cancel-generation" : "generate" })}
+          disabled={state.generate.state === "blocked"}
+          className="h-11 min-w-0 blood-red px-2 text-xs font-bold tracking-wider text-[#f0d8b8] border border-[#a02020] shadow-lg shadow-[#8b1a1a30] hover:brightness-125 disabled:opacity-50"
+        >
+          {generating ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
           {state.generate.state === "busy" ? state.generate.label : "开始锻造"}
         </Button>
 

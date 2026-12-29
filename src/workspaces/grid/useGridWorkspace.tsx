@@ -36,6 +36,7 @@ interface GridDraftActionAreaProps {
   isPreviewStale: boolean;
   blockingReason: string | null;
   onGenerate: () => void;
+  onCancelGeneration: () => void;
   onExportSTL: () => void;
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -50,6 +51,7 @@ function GridDraftActionArea({
   isPreviewStale,
   blockingReason,
   onGenerate,
+  onCancelGeneration,
   onExportSTL,
   onReset,
   onRequestParamImport,
@@ -78,6 +80,7 @@ function GridDraftActionArea({
       try {
         switch (intent.type) {
           case "generate": onGenerate(); break;
+          case "cancel-generation": onCancelGeneration(); break;
           case "export-whole": onExportSTL(); break;
           case "save-draft": draftActions.onSaveDraft(); break;
           case "open-drafts": draftActions.onOpenDraftDialog(); break;
@@ -91,7 +94,7 @@ function GridDraftActionArea({
         return { status: "error", message: `操作失败：${error instanceof Error ? error.message : "未知错误"}` };
       }
     },
-  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
+  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onCancelGeneration, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
   return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "grid", params }} magnetHoles={magnetHoles} />;
 }
@@ -138,6 +141,7 @@ export function useGridWorkspace({
         isPreviewStale={model.isPreviewStale}
         blockingReason={blockingReason}
         onGenerate={model.handleGenerate}
+        onCancelGeneration={model.cancelGeneration}
         onExportSTL={model.handleExportSTL}
         onReset={onRequestReset}
         onRequestParamImport={onRequestParamImport}
@@ -149,6 +153,7 @@ export function useGridWorkspace({
       model.baseHolePlan,
       model.handleExportSTL,
       model.handleGenerate,
+      model.cancelGeneration,
       blockingReason,
       model.isGenerating,
       needsPreview,

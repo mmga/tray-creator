@@ -38,6 +38,7 @@ interface BaseConverterActionAreaProps {
   isGenerating: boolean;
   needsPreview: boolean;
   onGenerate: () => void;
+  onCancelGeneration: () => void;
   onExportSTL: () => void;
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -49,6 +50,7 @@ function BaseConverterActionArea({
   isGenerating,
   needsPreview,
   onGenerate,
+  onCancelGeneration,
   onExportSTL,
   onReset,
   onRequestParamImport,
@@ -78,6 +80,7 @@ function BaseConverterActionArea({
       try {
         switch (intent.type) {
           case "generate": onGenerate(); break;
+          case "cancel-generation": onCancelGeneration(); break;
           case "export-whole": onExportSTL(); break;
           case "save-draft": draftActions.onSaveDraft(); break;
           case "open-drafts": draftActions.onOpenDraftDialog(); break;
@@ -94,7 +97,7 @@ function BaseConverterActionArea({
         };
       }
     },
-  }), [autoPreview, blockingReason, draftActions, isGenerating, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
+  }), [autoPreview, blockingReason, draftActions, isGenerating, onCancelGeneration, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
   return <PanelActionSection adapter={adapter} magnetHoles={{ mode: "base-converter", params }} />;
 }
@@ -173,12 +176,13 @@ export function useBaseConverterWorkspace({
       isGenerating={model.isGenerating}
       needsPreview={needsPreview}
       onGenerate={model.handleGenerate}
+      onCancelGeneration={model.cancelGeneration}
       onExportSTL={model.handleExportSTL}
       onReset={onRequestReset}
       onRequestParamImport={onRequestParamImport}
       draftActions={draftActions}
     />
-  ), [draftActions, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, needsPreview, onRequestParamImport, onRequestReset]);
+  ), [draftActions, model.cancelGeneration, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, needsPreview, onRequestParamImport, onRequestReset]);
 
   const panel = (
     <BaseConverterPanel

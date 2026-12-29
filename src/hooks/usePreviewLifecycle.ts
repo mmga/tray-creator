@@ -43,6 +43,7 @@ interface UsePreviewLifecycleReturn {
   isPreviewStale: boolean;
   invalidatePreview: () => void;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportSTL: () => Promise<void>;
 }
 
@@ -90,6 +91,17 @@ export function usePreviewLifecycle<P, S, E>({
     [retirePreview],
   );
 
+  const cancelGeneration = useCallback(() => {
+    const request = pendingRef.current?.request;
+    if (!request) return;
+    if (request.forExport) {
+      request.controller.abort();
+      toast("info", "已取消锻造和等待本次建模的 STL 导出");
+    }
+    retirePreview();
+    setIsGenerating(false);
+  }, [retirePreview, toast]);
+
   const invalidatePreview = useCallback(() => {
     retirePreview();
     geometryRef.current = null;
@@ -124,7 +136,7 @@ export function usePreviewLifecycle<P, S, E>({
 
       if (isStale(request.seq)) {
         result.threeGeometry.dispose();
-        return request.forExport ? result.geometry : null;
+        return request.controller.signal.aborted ? null : result.geometry;
       }
 
       geometryRef.current = result.geometry;
@@ -138,9 +150,7 @@ export function usePreviewLifecycle<P, S, E>({
       setIsPreviewStale(false);
       return result.geometry;
     } catch (err) {
-      if (isStale(request.seq) && !request.forExport) {
-        return null;
-      }
+      if (request.controller.signal.aborted) return null;
       console.error("生成失败:", err);
       toast(
         "error",
@@ -210,6 +220,7 @@ export function usePreviewLifecycle<P, S, E>({
     isPreviewStale,
     invalidatePreview,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   };
 }

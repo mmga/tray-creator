@@ -149,6 +149,7 @@ interface UseCustomLayoutReturn {
   applyMagnetPostHoles: (session: MagnetHoleEditSession, request: ApplyFlatMagnetHoleRequest) => string | undefined;
   blockingReason: string | null;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportSTL: () => Promise<void>;
 }
 
@@ -184,6 +185,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     isPreviewStale,
     transactionRevision,
     handleGenerate: generatePreview,
+    cancelGeneration,
     handleExportSTL: exportSTL,
   } = useEditableParams<
     CustomLayoutParams,
@@ -518,6 +520,7 @@ export function useCustomLayout(): UseCustomLayoutReturn {
     updateBottomHollowingParamLive: updateBottomHollowingParameterLive,
     blockingReason,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   };
 }

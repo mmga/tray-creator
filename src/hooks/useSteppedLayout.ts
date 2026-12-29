@@ -66,6 +66,7 @@ export type SteppedWorkspaceModel = Pick<
   | "setSplitGrooveType"
   | "updateGroupSplitPartTarget"
   | "handleGenerate"
+  | "cancelGeneration"
   | "handleExportSTL"
   | "handleExportSplitParts"
 >;

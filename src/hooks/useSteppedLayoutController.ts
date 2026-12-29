@@ -128,6 +128,7 @@ export interface UseSteppedLayoutControllerReturn {
   pauseOutlinePreview: () => void;
   resumeOutlinePreview: () => void;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportSTL: () => Promise<void>;
   outlinePreview: GroupOutlinePreview[] | null;
   contouredFootprintState: ContouredFootprintState<ConstructedSteppedContouredFootprints>;
@@ -216,6 +217,7 @@ export function useSteppedLayoutController({
     isGenerating,
     isPreviewStale,
     handleGenerate: generatePreview,
+    cancelGeneration,
     handleExportSTL: exportSTL,
   } = useEditableParams<
     SteppedLayoutParams,
@@ -627,6 +629,7 @@ export function useSteppedLayoutController({
     pauseOutlinePreview,
     resumeOutlinePreview,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
     outlinePreview,
     contouredFootprintState,

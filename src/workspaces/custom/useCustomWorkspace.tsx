@@ -42,6 +42,7 @@ interface CustomDraftActionAreaProps {
   isPreviewStale: boolean;
   blockingReason: string | null;
   onGenerate: () => void;
+  onCancelGeneration: () => void;
   onExportSTL: () => void;
   onReset: () => void;
   onRequestParamImport: (file: File) => Promise<DraftActionResult>;
@@ -56,6 +57,7 @@ function CustomDraftActionArea({
   isPreviewStale,
   blockingReason,
   onGenerate,
+  onCancelGeneration,
   onExportSTL,
   onReset,
   onRequestParamImport,
@@ -84,6 +86,7 @@ function CustomDraftActionArea({
       try {
         switch (intent.type) {
           case "generate": onGenerate(); break;
+          case "cancel-generation": onCancelGeneration(); break;
           case "export-whole": onExportSTL(); break;
           case "save-draft": draftActions.onSaveDraft(); break;
           case "open-drafts": draftActions.onOpenDraftDialog(); break;
@@ -97,7 +100,7 @@ function CustomDraftActionArea({
         return { status: "error", message: `操作失败：${error instanceof Error ? error.message : "未知错误"}` };
       }
     },
-  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
+  }), [autoPreview, blockingReason, draftActions, isGenerating, isPreviewStale, onCancelGeneration, onExportSTL, onGenerate, onRequestParamImport, onReset, params]);
 
   return <PanelActionSection adapter={adapter} stepSnapshot={{ mode: "custom", params }} magnetHoles={magnetHoles} />;
 }
@@ -155,6 +158,7 @@ export function useCustomWorkspace({
         isPreviewStale={model.isPreviewStale}
         blockingReason={blockingReason}
         onGenerate={model.handleGenerate}
+        onCancelGeneration={model.cancelGeneration}
         onExportSTL={model.handleExportSTL}
         onReset={onRequestReset}
         onRequestParamImport={onRequestParamImport}
@@ -167,6 +171,7 @@ export function useCustomWorkspace({
       model.committedBottomHollowing,
       model.handleExportSTL,
       model.handleGenerate,
+      model.cancelGeneration,
       blockingReason,
       model.isGenerating,
       needsPreview,

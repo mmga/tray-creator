@@ -86,6 +86,7 @@ export interface UseEditableParamsReturn<P> {
   isGenerating: boolean;
   isPreviewStale: boolean;
   handleGenerate: () => Promise<void>;
+  cancelGeneration: () => void;
   handleExportSTL: () => Promise<void>;
 }
 
@@ -163,6 +164,7 @@ export function useEditableParams<P, S, E>({
     isPreviewStale,
     invalidatePreview,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   } = usePreviewLifecycle<P, S, E>({
     getParams: () => paramsRef.current,
@@ -353,6 +355,7 @@ export function useEditableParams<P, S, E>({
     isGenerating,
     isPreviewStale,
     handleGenerate,
+    cancelGeneration,
     handleExportSTL,
   };
 }
