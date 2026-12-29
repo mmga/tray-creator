@@ -33,6 +33,22 @@ it("旧磁吸底板路径保持可用，新磁铁桩孔布局不能用于该结�
   expect(() => createTrayModel({ ...withHole(0), basePlateOnly: true })).toThrow("磁吸底板");
 });
 
+it("相同尺寸的椭圆按指数区分轮廓，复用轮廓仍按各槽旋转孔位", () => {
+  const { baseHoles } = planCustomTrayConstruction({
+    ...CUSTOM_LAYOUT_DEFAULTS, baseThickness: 3, baseHoleStructure: "magnet-post-hole",
+    magnetPostHoles: {
+      schemaVersion: 1, overridesByTargetId: {},
+      defaultPattern: { diameter: 4, depth: 1.5, holes: [{ id: "a", offsetX: 11, offsetY: 14 }] },
+    },
+    slots: [4, 2, 4].map((profileExponent, i) => ({
+      id: String(i), x: 40 + i * 60, y: 40, rotation: 45 * i, shape: "ellipse",
+      width: 30, height: 40, outerOffset: 0.4, profileExponent,
+    })),
+  }, { status: "inactive" });
+  expect(baseHoles.instructions).toHaveLength(3);
+  expect(baseHoles.violations).toMatchObject([{ code: "opening", slotIds: ["1"] }]);
+});
+
 it("带桩孔的矮盒仍可计算编辑计划，由盒体校验阻止生成", () => {
   const params = { ...CUSTOM_LAYOUT_DEFAULTS, baseHoleStructure: "magnet-post-hole" as const,
     magnetPostHoles: withHole(0).magnetPostHoles,

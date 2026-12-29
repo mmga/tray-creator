@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { createGridBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
+import { planGridTrayConstruction } from "@/lib/flat-tray-construction";
 import { createOldWorldGridSlotSnapshot, DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
 import { buildCanvasCollisionState } from "@/lib/canvas-collision-model";
 import { calculateEffectiveBaseplate } from "@/lib/canvas-slot-geometry";
@@ -20,6 +21,24 @@ function measure(label: string, run: () => unknown, iterations = 50) {
   }).sort((a, b) => a - b);
   console.info(`${label}，每次中位耗时 ${samples[3].toFixed(3)} ms`);
 }
+
+it("30×30 网格按每槽八孔规划并检查底壁、侧壁和间距", () => {
+  const holes = Array.from({ length: 8 }, (_, i) => ({
+    id: String(i), offsetX: 7.5 * Math.cos(i * Math.PI / 4), offsetY: 7.5 * Math.sin(i * Math.PI / 4),
+  }));
+  const params = {
+    ...DEFAULT_TRAY_PARAMS, rows: 30, columns: 30, holeDiameter: 25, slotDiameter: 25.4, spacing: 3,
+    cornerRadius: 4, baseThickness: 3, holeDepth: 3, baseHoleStructure: "magnet-post-hole" as const,
+    magnetPostHoles: {
+      schemaVersion: 1 as const, defaultPattern: { diameter: 4, depth: 1.5, holes }, overridesByTargetId: {},
+    },
+  };
+  const run = () => planGridTrayConstruction(params).baseHoles;
+  const plan = run();
+  expect(plan.blocked).toBe(false);
+  expect(plan.instructions).toHaveLength(7200);
+  measure("7200 个磁铁桩孔规划及校验", run, 1);
+});
 
 it("30×30 双铁片网格的底孔规划", () => {
   const params = {

@@ -10,12 +10,16 @@ export function circleFitsMaterialEdges(
   edges: readonly (readonly [SlotProfilePoint, SlotProfilePoint])[], x: number, y: number, radius: number,
 ): boolean {
   let inside = false;
+  const left = x - radius, right = x + radius, bottom = y - radius, top = y + radius;
   for (const [a, b] of edges) {
+    if (bottom > Math.max(a.y, b.y) || top < Math.min(a.y, b.y)) continue;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
+    // 远处的边仍可能与向右的射线相交，判定内外后再跳过距离计算。
+    if ((a.y > y) !== (b.y > y) && x < a.x + dx * (y - a.y) / dy) inside = !inside;
+    if (left > Math.max(a.x, b.x) || right < Math.min(a.x, b.x)) continue;
     const lengthSquared = dx * dx + dy * dy;
     if (lengthSquared === 0) continue;
-    if ((a.y > y) !== (b.y > y) && x < a.x + dx * (y - a.y) / dy) inside = !inside;
     const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / lengthSquared));
     if (Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t)) < radius - 1e-6) return false;
   }
