@@ -832,6 +832,7 @@ describe("Home page", { timeout: 15000 }, () => {
   beforeEach(() => {
     gridModelMock.handleGenerate.mockReset();
     customModelMock.handleGenerate.mockReset();
+    customModelMock.isGenerating = false;
     baseConverterModelMock.handleGenerate.mockReset();
     baseConverterModelMock.isPreviewStale = false;
     steppedModelMock.handleGenerate.mockReset();
@@ -865,7 +866,8 @@ describe("Home page", { timeout: 15000 }, () => {
     }
   });
 
-  it("switches to custom 3D view and regenerates stale previews", async () => {
+  it.each([false, true])("切到自定义 3D 时只在空闲时更新过期预览，生成中为 %s", async (busy) => {
+    customModelMock.isGenerating = busy;
     render(<TrayCreatorEditorRuntime />);
 
     fireEvent.click(screen.getByRole("button", { name: "切到自定义" }));
@@ -873,9 +875,8 @@ describe("Home page", { timeout: 15000 }, () => {
 
     fireEvent.click(screen.getByRole("button", { name: "3D 预览" }));
 
-    await waitFor(() => {
-      expect(customModelMock.handleGenerate).toHaveBeenCalledTimes(1);
-    });
+    expect(await screen.findByTestId("tray-viewer")).toHaveAttribute("data-is-generating", String(busy));
+    expect(customModelMock.handleGenerate).toHaveBeenCalledTimes(busy ? 0 : 1);
     expect(screen.getByTestId("layout-canvas").closest("[inert]")).not.toBeNull();
     expect(screen.queryByRole("button", { name: "选择阶梯槽位" })).not.toBeInTheDocument();
     expect(screen.getByTestId("tray-viewer")).toHaveAttribute(

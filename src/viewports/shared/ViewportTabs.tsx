@@ -61,7 +61,7 @@ export function ViewportTabs({
       onValueChange={(value) => {
         const nextView = value as "2d" | "3d";
         onRightViewChange(nextView);
-        if (nextView === "3d" && isPreviewStale) {
+        if (nextView === "3d" && isPreviewStale && !isGenerating) {
           onGenerate();
         }
       }}
