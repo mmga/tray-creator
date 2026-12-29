@@ -52,13 +52,43 @@ describe("param normalization", () => {
     ["stepped", "footprintStyle", "polygonal"],
     ["custom", "traySizingMode", "fixed-size"],
     ["stepped", "traySizingMode", null],
+    ["custom", "smoothingRadius", "20"],
+    ["stepped", "smoothingRadius", "20"],
+    ["custom", "disconnectDistance", "1"],
+    ["stepped", "disconnectDistance", "1"],
+    ["stepped", "cornerRadius", null],
     ["custom", "polygonCornerStyle", "unknown"],
-  ] as const)("拒绝把 %s 未知的 %s 替换为其他外形", (mode, key, value) => {
+  ] as const)("拒绝把 %s 无效的 %s 替换为其他外形", (mode, key, value) => {
     const defaults = mode === "custom" ? CUSTOM_LAYOUT_DEFAULTS : STEPPED_LAYOUT_DEFAULTS;
     const file = { mode, version: 2, params: { ...defaults, [key]: value } };
     expect(() => prepareParamFileObject(file)).toThrow(key);
     expect(() => readDraftParamArtifact(file, mode)).toThrow(/重建/);
     expect(file.params).toMatchObject({ [key]: value });
+  });
+
+  it("阶梯轮廓保留可靠的旧全局尺寸，拒绝丢失分组的连接条件", () => {
+    const file = (group: object, bridgeRadius: unknown = 20) => ({
+      mode: "stepped", version: 1, params: { ...STEPPED_LAYOUT_DEFAULTS,
+        smoothingRadius: undefined, bridgeRadius, groups: [{ id: "a", bottomHeight: 10, ...group }],
+      },
+    });
+    const legacy = readDraftParamArtifact(file({ groupSmoothingRadius: 20 }), "stepped");
+    expect(legacy.groups[0]).toMatchObject({
+      useGroupSmoothingRadius: false, groupSmoothingRadius: 20,
+      useGroupDisconnectDistance: false, groupDisconnectDistance: 0,
+    });
+    expect(() => prepareParamFileObject(file({}, "20"))).toThrow("bridgeRadius");
+    for (const [flag, key] of [
+      ["useGroupSmoothingRadius", "groupSmoothingRadius"],
+      ["useGroupDisconnectDistance", "groupDisconnectDistance"],
+    ]) {
+      for (const invalid of [
+        { [flag]: "true", [key]: 1 }, { [flag]: true }, { [flag]: true, [key]: "1" }, { [key]: 1 },
+      ]) {
+        expect(() => prepareParamFileObject(file(invalid))).toThrow("groups[0].");
+        expect(() => readDraftParamArtifact(file(invalid), "stepped")).toThrow(/重建/);
+      }
+    }
   });
 
   it("直边圆角支持 30mm 且经快照还原保留，其他样式维持原有上限", () => {

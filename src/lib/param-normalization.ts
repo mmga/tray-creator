@@ -12,15 +12,12 @@ import { BASE_MAGNET_TARGETS, normalizeBaseConverterParams } from "@/lib/base-co
 import { pruneMagnetHoleTargets } from "@/lib/magnet-hole-slot-edits";
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import {
-  CUSTOM_LAYOUT_DEFAULTS,
   CUSTOM_LIMITS,
   createDefaultBottomHollowingParams,
 } from "@/lib/custom-config";
 import { PARAM_CONFIG } from "@/lib/grid-config";
 import { normalizeGridParams } from "@/lib/grid-model-state";
 import {
-  getRawSteppedDisconnectDistance,
-  getRawSteppedSmoothingRadius,
   migrateCustomLegacyShape,
   migrateGridLegacyShape,
   migrateSteppedLegacyShape,
@@ -892,25 +889,7 @@ function clampAndFillCustomDerivedFields(
   }
   clampField(obj, "sideBevelWidth", CUSTOM_LIMITS.sideBevelWidth, recorder, "sideBevelWidth", "侧面斜角宽度");
 
-  if (typeof obj.smoothingRadius !== "number" || !Number.isFinite(obj.smoothingRadius)) {
-    obj.smoothingRadius = CUSTOM_LAYOUT_DEFAULTS.smoothingRadius;
-    recordDefault(recorder, {
-      path: "smoothingRadius",
-      label: "平滑半径",
-      normalizedValue: obj.smoothingRadius,
-      reason: "旧自定义文件未记录贴合轮廓平滑半径",
-    });
-  }
   clampField(obj, "smoothingRadius", CUSTOM_LIMITS.smoothingRadius, recorder, "smoothingRadius", "平滑半径");
-  if (typeof obj.disconnectDistance !== "number" || !Number.isFinite(obj.disconnectDistance)) {
-    obj.disconnectDistance = CUSTOM_LAYOUT_DEFAULTS.disconnectDistance;
-    recordDefault(recorder, {
-      path: "disconnectDistance",
-      label: "槽群断连距离",
-      normalizedValue: obj.disconnectDistance,
-      reason: "旧自定义文件未记录贴合轮廓断连距离",
-    });
-  }
   clampField(obj, "disconnectDistance", CUSTOM_LIMITS.disconnectDistance, recorder, "disconnectDistance", "槽群断连距离");
 
   normalizeStackableBoxParams(obj, recorder);
@@ -1155,6 +1134,7 @@ function normalizeMagnetPlacements(
 function validateSteppedRequiredFields(params: SteppedLayoutParams) {
   const obj = params as unknown as Record<string, unknown>;
   validateIndependentSpacing(obj, "boundarySpacingIndependent", "boundarySpacing");
+  if (obj.cornerRadius !== undefined) requireNumber(obj, "cornerRadius");
   for (const field of ["trayWidth", "trayDepth", "spacing", "holeDepth"]) {
     requireNumber(obj, field);
   }
@@ -1252,8 +1232,6 @@ function clampAndFillSteppedDerivedFields(
 ) {
   const obj = params as unknown as Record<string, unknown>;
   const groups = obj.groups as Record<string, unknown>[];
-  const rawSmoothingRadius = getRawSteppedSmoothingRadius(obj);
-  const rawDisconnectDistance = getRawSteppedDisconnectDistance(obj);
   const rawSplitAssemblyEnabled = getRawSteppedSplitAssemblyEnabled(obj);
   const rawSplitRecessEnabled = getRawSteppedSplitRecessEnabled(obj);
   const rawSplitGrooveType = getRawSteppedSplitGrooveType(obj);
@@ -1330,7 +1308,7 @@ function clampAndFillSteppedDerivedFields(
   }
 
   // 贴合轮廓下保留矩形底板圆角，切回矩形时继续生效。
-  if (typeof obj.cornerRadius !== "number" || !Number.isFinite(obj.cornerRadius as number)) {
+  if (obj.cornerRadius === undefined) {
     obj.cornerRadius = STEPPED_LAYOUT_DEFAULTS.cornerRadius;
     recordDefault(recorder, {
       path: "cornerRadius",
@@ -1372,28 +1350,7 @@ function clampAndFillSteppedDerivedFields(
   }
   delete obj.splitAssemblyMode;
 
-  if (
-    typeof obj.smoothingRadius !== "number" ||
-    !Number.isFinite(obj.smoothingRadius)
-  ) {
-    obj.smoothingRadius = rawSmoothingRadius;
-    recordMigration(recorder, {
-      path: "smoothingRadius",
-      label: "全局平滑半径",
-      previousValue: obj.bridgeRadius,
-      normalizedValue: rawSmoothingRadius,
-      reason: "旧 bridgeRadius 已迁移为 smoothingRadius",
-    });
-  }
-  delete obj.bridgeRadius;
   clampField(obj, "smoothingRadius", STEPPED_LIMITS.smoothingRadius, recorder, "smoothingRadius", "全局平滑半径");
-
-  if (
-    typeof obj.disconnectDistance !== "number" ||
-    !Number.isFinite(obj.disconnectDistance)
-  ) {
-    obj.disconnectDistance = rawDisconnectDistance;
-  }
   clampField(obj, "disconnectDistance", STEPPED_LIMITS.disconnectDistance, recorder, "disconnectDistance", "全局断开距离");
 
   const previousGroupHeights = new Map(

@@ -17,6 +17,7 @@ import type {
 import type { TrayParams } from "@/types/tray";
 import { isBaseHoleStructure, normalizeBaseHoleParams } from "@/lib/base-hole-config";
 import { DEFAULT_TRAY_PARAMS, findOldWorldRectangularPreset } from "@/lib/grid-config";
+import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { findCircleSlotDefinitionById, findEllipseSlotDefinitionById } from "@/lib/slot-definitions";
 import {
   GROUP_COLORS,
@@ -68,36 +69,25 @@ export function readImportedBaseHoleParams(
   return normalized;
 }
 
-function requireNumber(obj: Record<string, unknown>, key: string) {
-  if (typeof obj[key] !== "number") {
-    throw new Error(`缺少或无效的字段: ${key}`);
-  }
+function requireNumber(obj: Record<string, unknown>, key: string, path = key) {
+  if (!Number.isFinite(obj[key])) throw new Error(`${path}: 必须为有限数字`);
 }
 
-export function getRawSteppedSmoothingRadius(obj: Record<string, unknown>): number {
-  if (
-    typeof obj.smoothingRadius === "number" &&
-    Number.isFinite(obj.smoothingRadius)
-  ) {
-    return obj.smoothingRadius;
+function fillContourDimensions(
+  obj: Record<string, unknown>,
+  defaults: CustomLayoutParams | SteppedLayoutParams,
+  recorder?: ImportNormalizationRecorder,
+) {
+  for (const [key, label] of [["smoothingRadius", "平滑半径"], ["disconnectDistance", "槽群断开距离"]] as const) {
+    if (obj[key] !== undefined) {
+      requireNumber(obj, key);
+      continue;
+    }
+    obj[key] = defaults[key];
+    recordDefault(recorder, {
+      path: key, label, normalizedValue: obj[key], reason: `旧文件未记录贴合轮廓的${label}`,
+    });
   }
-  if (
-    typeof obj.bridgeRadius === "number" &&
-    Number.isFinite(obj.bridgeRadius)
-  ) {
-    return obj.bridgeRadius;
-  }
-  return STEPPED_LAYOUT_DEFAULTS.smoothingRadius;
-}
-
-export function getRawSteppedDisconnectDistance(obj: Record<string, unknown>): number {
-  if (
-    typeof obj.disconnectDistance === "number" &&
-    Number.isFinite(obj.disconnectDistance)
-  ) {
-    return obj.disconnectDistance;
-  }
-  return STEPPED_LAYOUT_DEFAULTS.disconnectDistance;
 }
 
 export function migrateGridLegacyShape(
@@ -222,6 +212,7 @@ export function migrateCustomLegacyShape(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
+  fillContourDimensions(obj, CUSTOM_LAYOUT_DEFAULTS, recorder);
   if (typeof obj.boundarySpacing !== "number") {
     obj.boundarySpacing = obj.spacing;
     recordDefault(recorder, {
@@ -296,8 +287,6 @@ export function normalizeSteppedGroups(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
-  const rawSmoothingRadius = getRawSteppedSmoothingRadius(obj);
-  const rawDisconnectDistance = getRawSteppedDisconnectDistance(obj);
   const groups = obj.groups as Record<string, unknown>[];
   const reserved = new Set([...groups.map(group => group?.id), ...params.slots.map(slot => slot?.groupId)]);
   const seen = new Set<string>();
@@ -342,53 +331,35 @@ export function normalizeSteppedGroups(
         technical: true,
       });
     }
-    requireNumber(group as Record<string, unknown>, "bottomHeight");
+    requireNumber(group, "bottomHeight", `groups[${index}].bottomHeight`);
     assertLegacyRectangularFootprint(params.groups[index], index);
-    if (typeof group.useGroupSmoothingRadius !== "boolean") {
-      group.useGroupSmoothingRadius = false;
-      recordDefault(recorder, {
-        path: `groups[${index}].useGroupSmoothingRadius`,
-        label: `第 ${index + 1} 个分组独立平滑设置`,
-        normalizedValue: false,
-        reason: "旧分组默认使用全局平滑设置",
-        technical: true,
-      });
-    }
-    if (
-      typeof group.groupSmoothingRadius !== "number" ||
-      !Number.isFinite(group.groupSmoothingRadius)
-    ) {
-      group.groupSmoothingRadius = rawSmoothingRadius;
-      recordDefault(recorder, {
-        path: `groups[${index}].groupSmoothingRadius`,
-        label: `第 ${index + 1} 个分组平滑半径`,
-        normalizedValue: rawSmoothingRadius,
-        reason: "旧分组未记录独立平滑半径",
-        technical: true,
-      });
-    }
-    if (typeof group.useGroupDisconnectDistance !== "boolean") {
-      group.useGroupDisconnectDistance = false;
-      recordDefault(recorder, {
-        path: `groups[${index}].useGroupDisconnectDistance`,
-        label: `第 ${index + 1} 个分组独立断开设置`,
-        normalizedValue: false,
-        reason: "旧分组默认使用全局断开距离",
-        technical: true,
-      });
-    }
-    if (
-      typeof group.groupDisconnectDistance !== "number" ||
-      !Number.isFinite(group.groupDisconnectDistance)
-    ) {
-      group.groupDisconnectDistance = rawDisconnectDistance;
-      recordDefault(recorder, {
-        path: `groups[${index}].groupDisconnectDistance`,
-        label: `第 ${index + 1} 个分组断开距离`,
-        normalizedValue: rawDisconnectDistance,
-        reason: "旧分组未记录独立断开距离",
-        technical: true,
-      });
+    for (const [flag, key, shared, label] of [
+      ["useGroupSmoothingRadius", "groupSmoothingRadius", params.smoothingRadius, "平滑半径"],
+      ["useGroupDisconnectDistance", "groupDisconnectDistance", params.disconnectDistance, "断开距离"],
+    ] as const) {
+      const prefix = `groups[${index}].`;
+      const enabled = group[flag];
+      if (enabled !== undefined && typeof enabled !== "boolean") {
+        throw new Error(`${prefix}${flag}: 独立${label}开关必须为布尔值`);
+      }
+      if (enabled || group[key] !== undefined) requireNumber(group, key, prefix + key);
+      if (enabled === undefined) {
+        if (group[key] !== undefined && group[key] !== shared) {
+          throw new Error(`${prefix}${flag}: 缺少开关且分组${label}与全局值不同`);
+        }
+        group[flag] = false;
+        recordDefault(recorder, {
+          path: prefix + flag, label: `第 ${index + 1} 个分组独立${label}设置`,
+          normalizedValue: false, reason: `旧分组默认使用全局${label}`, technical: true,
+        });
+      }
+      if (group[key] === undefined) {
+        group[key] = shared;
+        recordDefault(recorder, {
+          path: prefix + key, label: `第 ${index + 1} 个分组${label}`,
+          normalizedValue: shared, reason: `旧分组未记录独立${label}`, technical: true,
+        });
+      }
     }
   }
 
@@ -411,6 +382,16 @@ export function migrateSteppedLegacyShape(
   recorder?: ImportNormalizationRecorder,
 ) {
   const obj = params as unknown as Record<string, unknown>;
+  if (obj.smoothingRadius === undefined && obj.bridgeRadius !== undefined) {
+    requireNumber(obj, "bridgeRadius");
+    obj.smoothingRadius = obj.bridgeRadius;
+    recordMigration(recorder, {
+      path: "smoothingRadius", label: "全局平滑半径", previousValue: obj.bridgeRadius,
+      normalizedValue: obj.smoothingRadius, reason: "旧 bridgeRadius 已迁移为 smoothingRadius",
+    });
+  }
+  delete obj.bridgeRadius;
+  fillContourDimensions(obj, STEPPED_LAYOUT_DEFAULTS, recorder);
   if ("activeGroupId" in obj) {
     recorder?.retire({
       path: "activeGroupId",
@@ -428,10 +409,7 @@ export function migrateSteppedLegacyShape(
   // 只有未引入分组表的旧格式才按槽高重建，混合文件中的现有组保留原几何。
   if (!params.groups?.length) {
     const byHeight = new Map<number, SlotGroup>();
-    const overrides = createGroupStructureOverrides({
-      smoothingRadius: getRawSteppedSmoothingRadius(obj),
-      disconnectDistance: getRawSteppedDisconnectDistance(obj),
-    });
+    const overrides = createGroupStructureOverrides(params);
     function groupForHeight(bottomHeight: number) {
       let group = byHeight.get(bottomHeight);
       if (!group) {
