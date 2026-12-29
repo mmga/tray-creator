@@ -180,6 +180,29 @@ describe("param-io", () => {
     expect(window.localStorage.getItem(libraryKey)).toBe(libraryBefore);
   });
 
+  it.each([
+    ["source", "fitWidth", "24.1"],
+    ["source", "shape", {}],
+    ["source", "nominalDepth", null],
+    ["source", "cornerRadius", undefined],
+    ["target", "profileExponent", {}],
+    ["target", "width", "42"],
+    ["target", "name", { text: "实测" }],
+  ] as const)("在替换工作区前拦截底盘快照的无效字段 %s.%s", (side, field, value) => {
+    const params = structuredClone(BASE_CONVERTER_DEFAULTS);
+    Object.assign(params.geometrySnapshot[side], { [field]: value });
+    const file = { version: 2, mode: "base-converter", params };
+    const path = `geometrySnapshot.${side}.${field}`;
+    expect(() => prepareParamFileObject(file, { fileName: "底盘.json" })).toThrow(path);
+    expect(() => parseParamFileObject(file, "base-converter")).toThrow(path);
+  });
+
+  it("底盘的有限数值仍允许读回后修正", () => {
+    const params = structuredClone(BASE_CONVERTER_DEFAULTS);
+    params.geometrySnapshot.source.fitWidth = -1;
+    expect(parseParamFileObject({ version: 2, mode: "base-converter", params }, "base-converter")).toEqual(params);
+  });
+
   it("migrates legacy base converter ids into a reported geometry snapshot", () => {
     const preparation = prepareParamFileObject({
       version: 1,

@@ -120,9 +120,9 @@ function getRawSteppedSplitLocatorsEnabled(obj: Record<string, unknown>) {
   return obj.splitAssemblyMode === "locator-recess";
 }
 
-function requireNumber(obj: Record<string, unknown>, key: string) {
-  if (typeof obj[key] !== "number") {
-    throw new Error(`缺少或无效的字段: ${key}`);
+function requireNumber<T extends object>(obj: T, key: keyof T & string, path: string = key) {
+  if (!Number.isFinite(obj[key])) {
+    throw new Error(`缺少或无效的字段: ${path}`);
   }
 }
 
@@ -307,9 +307,25 @@ function normalizeBaseConverterParamsForMode(
   if (typeof raw.targetStandardId !== "string") {
     throw new Error("缺少或无效的字段: targetStandardId");
   }
-  requireNumber(raw as unknown as Record<string, unknown>, "floorThickness");
-  requireNumber(raw as unknown as Record<string, unknown>, "recessDepth");
+  requireNumber(raw, "floorThickness");
+  requireNumber(raw, "recessDepth");
   const normalized = normalizeBaseConverterParams(raw);
+  // 旧文件可由规格 ID 补齐快照。核对最终会交给面板和预览的字段，保留可编辑的超范围数值。
+  const { source, target } = normalized.geometrySnapshot;
+  for (const field of ["nominalWidth", "nominalDepth", "fitWidth", "fitDepth", "cornerRadius"] as const) {
+    requireNumber(source, field, `geometrySnapshot.source.${field}`);
+  }
+  for (const field of ["width", "depth", "profileExponent"] as const) {
+    requireNumber(target, field, `geometrySnapshot.target.${field}`);
+  }
+  for (const side of ["source", "target"] as const) {
+    const profile = normalized.geometrySnapshot[side];
+    for (const field of ["name", "shape"] as const) {
+      if (typeof profile[field] !== "string") {
+        throw new Error(`缺少或无效的字段: geometrySnapshot.${side}.${field}`);
+      }
+    }
+  }
   const labels: Record<keyof BaseConverterParams, string> = {
     magnetPostHoles: "磁铁桩孔布局",
     magnetPostHolesEnabled: "启用磁铁桩孔",
