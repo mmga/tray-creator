@@ -37,12 +37,12 @@ async function roundTrip<M extends "custom" | "grid" | "stepped" | "base-convert
   return restored;
 }
 
-async function writeModel(base: string, model: Parameters<typeof exportStl>[0], shape?: Shape3D) {
+async function writeModel(base: string, model: Parameters<typeof exportStl>[0], shape?: Shape3D, expectedSolids = 1) {
   try {
     const { blob } = await exportStl(model, base + ".stl", true);
     await writeFile(base + ".stl", new Uint8Array(await blob.arrayBuffer()));
     if (shape) {
-      expect(validateStepSolid(shape, base).solidCount).toBe(1);
+      expect(validateStepSolid(shape, base).solidCount).toBe(expectedSolids);
       const data = exportSTEP([{ shape, name: "tray" }], { unit: "MM", modelUnit: "MM" });
       await writeFile(base + ".step", new Uint8Array(await data.arrayBuffer()));
     }
@@ -93,6 +93,29 @@ it("自定义镂空空槽和偏心双孔混排从参数重建并逐件配对验�
   const plan = prepareStepConstruction({ mode: "custom", params });
   expect(plan.baseHoles.instructions).toHaveLength(4);
   await writeModel(base, createCustomTrayModel(params), realizeStepTray(plan));
+  verify(folder, "--paired-stl");
+});
+
+it("自定义弧形贴合按实际边距核对独立底板、槽位跨度和重叠底板的并集", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/contoured-");
+  await loadStepKernel();
+  const slots = hollowingPairedParams.slots.slice(0, 2).map(slot => ({
+    ...slot, slotWidth: 25.6, slotHeight: 25.6,
+  }));
+  for (const [name, boundarySpacing, disconnectDistance, solids] of [
+    ["separate", 3, 12, 2], ["overlap", 10, 0, 1],
+  ] as const) {
+    const base = join(folder, name);
+    const params = await roundTrip(base, { mode: "custom", params: normalizeParamsForMode("custom", {
+      ...hollowingPairedParams, slots, bottomHollowing: undefined, traySizingMode: "auto",
+      footprintStyle: "contoured", spacing: 3, boundarySpacingIndependent: true, boundarySpacing,
+      smoothingRadius: 1, disconnectDistance,
+    }) });
+    const plan = prepareStepConstruction({ mode: "custom", params });
+    expect(plan.width).toBeCloseTo(40 + 25.6 + 2 * boundarySpacing, 3);
+    await writeModel(base, createCustomTrayModel(params, plan.contoured), realizeStepTray(plan), solids);
+  }
   verify(folder, "--paired-stl");
 });
 

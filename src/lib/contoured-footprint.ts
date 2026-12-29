@@ -12,7 +12,7 @@ import {
 } from "@jscad/modeling";
 import type { Geom2 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
-import { unionGeom2Parts } from "@/lib/footprint-boolean";
+import { intersectFootprints, unionGeom2Parts } from "@/lib/footprint-boolean";
 import { createPolygonalFootprint } from "@/lib/polygonal-footprint";
 import { createTangentFootprint } from "@/lib/tangent-footprint";
 import {
@@ -456,6 +456,23 @@ function constructRequest(
         request.boundarySpacing,
         request.smoothingRadius,
       );
+      if (construction && bodies.length) {
+        // 独立边距可能让不同槽群的底板相交，先消除内部重叠，再交给各导出格式。
+        const shape = construction.geometry;
+        const box = boundsFromGeometry(shape);
+        const overlaps = bodies.filter(({ bounds, geometry }) =>
+          bounds.minX < box.maxX && box.minX < bounds.maxX &&
+          bounds.minY < box.maxY && box.minY < bounds.maxY &&
+          geom2.toSides(intersectFootprints(shape, geometry)).length > 0);
+        if (overlaps.length) {
+          construction.geometry = unionGeom2Parts([shape, ...overlaps.map(body => body.geometry)]);
+          for (const body of overlaps) {
+            slotIds.push(...body.slotIds);
+            bodies.splice(bodies.indexOf(body), 1);
+          }
+          slotIds.sort((a, b) => a.localeCompare(b));
+        }
+      }
     } catch (cause) {
       return {
         code: "cluster-construction-failed",
@@ -506,8 +523,10 @@ function constructRequest(
           Math.abs(ringArea(ring)) > Math.abs(ringArea(largest)) ? ring : largest, rings[0]),
         bounds: boundsFromGeometry(geometry),
         area: Math.abs(measureArea(geometry)),
-        slotIds: components.length === 1 ? slotIds : cluster.filter(({ cx, cy }) =>
-          rings.filter(ring => pointInRing(cx, cy, ring)).length % 2 === 1).map(({ id }) => id),
+        slotIds: components.length === 1 ? slotIds : slotIds.filter(id => {
+          const { cx, cy } = slotsById.get(id)!;
+          return rings.filter(ring => pointInRing(cx, cy, ring)).length % 2 === 1;
+        }),
       });
     }
     if (construction.usedSmoothingFallback) {

@@ -106,6 +106,30 @@ describe("Contoured Footprint Construction", () => {
     expect(footprint.containsExpandedCircle(distance / 2, 0, 1)).toBe(false);
   });
 
+  it("独立大边距让三个分组实际连成一块时，按并集测面积并消除内部假侧壁", () => {
+    // 最后一个槽同时接上前两个分组。
+    const slots = [makeCircleSlot("a", 0, 0, 25.6), makeCircleSlot("b", 80, 0, 25.6),
+      makeCircleSlot("c", 40, 0, 25.6)];
+    const [footprint] = unwrap(constructContouredFootprints(plan([{
+      ...request("overlap", slots), slotSpacing: 3, boundarySpacing: 10, smoothingRadius: 1,
+    }]))).footprints;
+    expect(footprint.bodyCount).toBe(1);
+    expect(footprint.bodies[0].slotIds).toEqual(["a", "b", "c"]);
+    expect(footprint.area).toBeLessThan(3 * Math.PI * 22.8 ** 2 - 150);
+    for (const x of [20, 60]) expect(footprint.containsExpandedCircle(x, 0, 6)).toBe(true);
+  });
+
+  it("两个底板只有外接框相交时保持原来的独立圆弧", () => {
+    const slots = [makeCircleSlot("a", 0, 0, 25.6), makeCircleSlot("b", 34, 34, 25.6)];
+    const config = { ...request("diagonal", slots), slotSpacing: 3, boundarySpacing: 10, smoothingRadius: 1 };
+    const [pair, first] = unwrap(constructContouredFootprints(plan([
+      config, { ...config, key: "single", slots: slots.slice(0, 1) },
+    ]))).footprints;
+    expect(pair.bodies.map(body => body.slotIds)).toEqual([["a"], ["b"]]);
+    expect(pair.bodies[0].outlines).toEqual(first.bodies[0].outlines);
+    expect(pair.containsExpandedCircle(17, 17, 0.5)).toBe(false);
+  });
+
   it("一次按请求顺序派生 custom 与多个 stepped 高度带", () => {
     const result = unwrap(constructContouredFootprints(plan([
       request("custom-baseplate", [makeCircleSlot("a", 0, 0, 25)]),
