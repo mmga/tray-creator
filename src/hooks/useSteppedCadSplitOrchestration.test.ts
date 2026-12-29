@@ -72,6 +72,7 @@ function createPart(dispose: ReturnType<typeof vi.fn>) {
 
 describe("useSteppedCadSplitOrchestration", () => {
   beforeEach(() => {
+    trayWorkerServiceMock.generateSteppedSplitParts.mockReset().mockResolvedValue({ parts: [] });
     toastMock.mockReset();
     generateSplitPreviewMock.mockReset();
     exportSplitPartsMock.mockReset();
@@ -162,6 +163,43 @@ describe("useSteppedCadSplitOrchestration", () => {
     });
   });
 
+  it.each(["等待中", "已就绪"])("同版拆件预览%s时导出共用建模，换版保留已点击的下载", async (state) => {
+    const params = createParams();
+    const next = { ...params, trayWidth: params.trayWidth + 1 };
+    const pending = Promise.withResolvers<{ parts: unknown[] }>();
+    trayWorkerServiceMock.generateSteppedSplitParts.mockReturnValueOnce(pending.promise);
+    const output = { parts: [{ geometry: { stl: new Blob(["模型"]) } }] };
+    const dispose = vi.fn();
+    generateSplitPreviewMock.mockImplementation(async build => {
+      await build;
+      return [createPart(dispose)];
+    });
+    const { result, rerender } = renderHook(transactionRevision =>
+      useSteppedCadSplitOrchestration({
+        ...editPorts, params: transactionRevision ? next : params, transactionRevision,
+        generateSplitPreview: generateSplitPreviewMock, exportSplitParts: exportSplitPartsMock,
+      }), { initialProps: 0 });
+    let preview!: Promise<void>;
+    act(() => { preview = result.current.handleGenerateSplitPreview(); });
+    if (state === "已就绪") {
+      pending.resolve(output);
+      await act(() => preview);
+    }
+    const exporting = result.current.handleExportSplitParts();
+    rerender(1);
+    pending.resolve(output);
+    await act(async () => { await Promise.all([preview, exporting]); });
+    expect(exportSplitPartsMock.mock.calls[0][0].params).toEqual(params);
+    expect(exportSplitPartsMock.mock.calls[0][4]).toBe(pending.promise);
+    expect(trayWorkerServiceMock.generateSteppedSplitParts.mock.calls[0][1].aborted).toBe(false);
+    expect(result.current.splitPreviewParts).toBeNull();
+    expect(dispose).toHaveBeenCalledOnce();
+
+    await act(() => result.current.handleExportSplitParts());
+    expect(exportSplitPartsMock.mock.calls[1][0].params).toEqual(next);
+    expect(exportSplitPartsMock.mock.calls[1][4]).toBeUndefined();
+  });
+
   it.each(["修改设计", "卸载"])("%s时中止未完成的拆件预览，释放迟到的零件", async (action) => {
     const pending = Promise.withResolvers<ReturnType<typeof createPart>[]>();
     const dispose = vi.fn();
@@ -175,7 +213,7 @@ describe("useSteppedCadSplitOrchestration", () => {
 
     let loading: Promise<void>;
     act(() => { loading = result.current.handleGenerateSplitPreview(); });
-    const signal = generateSplitPreviewMock.mock.calls[0][2];
+    const signal = generateSplitPreviewMock.mock.calls[0][1];
     if (action === "卸载") unmount();
     else rerender(1);
     await act(async () => { pending.resolve([createPart(dispose)]); await loading; });
@@ -205,10 +243,10 @@ describe("useSteppedCadSplitOrchestration", () => {
       await result.current.handleGenerateSplitPreview();
     });
 
+    expect(trayWorkerServiceMock.generateSteppedSplitParts).toHaveBeenCalledWith(params, expect.any(AbortSignal));
     expect(generateSplitPreviewMock).toHaveBeenCalledWith(
-      params,
-      trayWorkerServiceMock,
-      expect.any(AbortSignal),
+      trayWorkerServiceMock.generateSteppedSplitParts.mock.results[0].value,
+      trayWorkerServiceMock.generateSteppedSplitParts.mock.calls[0][1],
     );
     expect(result.current.splitPreviewParts).toHaveLength(1);
     expect(result.current.isGeneratingSplitPreview).toBe(false);

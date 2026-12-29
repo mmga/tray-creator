@@ -67,12 +67,13 @@ export async function exportSteppedModelFiles(
   );
 }
 
+export type SteppedSplitBuild = ReturnType<SteppedWorkerPort["generateSteppedSplitParts"]>;
+
 export async function generateSteppedSplitPreview(
-  params: SteppedLayoutParams,
-  workerPort: SteppedWorkerPort,
+  build: SteppedSplitBuild,
   signal?: AbortSignal,
 ): Promise<SteppedSplitPreviewPart[]> {
-  const { parts } = await workerPort.generateSteppedSplitParts(params, signal);
+  const { parts } = await build;
   const preview: SteppedSplitPreviewPart[] = [];
   try {
     for (const { geometry, ...part } of parts) {
@@ -97,9 +98,10 @@ export async function exportSteppedSplitPartFiles(
   workerPort: SteppedWorkerPort,
   downloadPort: DownloadPort,
   effectiveDimensions: SteppedLayoutExtents,
+  build?: SteppedSplitBuild,
 ): Promise<string | void> {
   const { params } = snapshot;
-  const { parts } = await workerPort.generateSteppedSplitParts(params);
+  const { parts } = await (build ?? workerPort.generateSteppedSplitParts(params));
   if (parts.length === 0) {
     throw new Error("当前模型没有可导出的分件");
   }

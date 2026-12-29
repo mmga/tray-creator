@@ -115,64 +115,46 @@ describe("stepped model service", () => {
     );
   });
 
-  it("通过统一 Worker 端口生成分件预览", async () => {
-    const geometry = { id: "split-part" } as never;
-    const threeGeometry = { id: "three-split-part" };
-    const workerPort = {
-      generateStepped: vi.fn(),
-      generateSteppedSplitParts: vi.fn().mockResolvedValue({
-        parts: [{
-          index: 0,
-          filenameLabel: "part_01_low",
-          label: "低组",
-          fromHeight: 0,
-          toHeight: 10,
-          geometry,
-        }],
-      }),
-      generateSteppedOutlinePreview: vi.fn(),
-      exportSTL: vi.fn(),
-    };
-    jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
+  const lowPart = {
+    index: 0, filenameLabel: "part_01_low", label: "低组", fromHeight: 0, toHeight: 10, geometry: {} as never,
+  };
 
-    const { signal } = new AbortController();
-    await expect(
-      generateSteppedSplitPreview(STEPPED_LAYOUT_DEFAULTS, workerPort, signal),
-    ).resolves.toEqual([expect.objectContaining({
-      filenameLabel: "part_01_low",
-      threeGeometry,
-    })]);
-    expect(workerPort.generateSteppedSplitParts).toHaveBeenCalledWith(STEPPED_LAYOUT_DEFAULTS, signal);
+  it("将同一批分件转换成三维预览", async () => {
+    const threeGeometry = { id: "three-split-part" };
+    jscadToThreeGeometryMock.mockReturnValue(threeGeometry);
+    const build = Promise.resolve({ parts: [lowPart] });
+    await expect(generateSteppedSplitPreview(build)).resolves.toEqual([
+      expect.objectContaining({ filenameLabel: "part_01_low", threeGeometry }),
+    ]);
   });
 
   it("拆件转换中途失败时释放已创建的几何并保留错误", async () => {
     const dispose = vi.fn();
-    const workerPort = {
-      generateStepped: vi.fn(), generateSteppedOutlinePreview: vi.fn(), exportSTL: vi.fn(),
-      generateSteppedSplitParts: vi.fn().mockResolvedValue({ parts: [{ geometry: {} }, { geometry: {} }] }),
-    };
+    const build = Promise.resolve({ parts: [lowPart, { ...lowPart, index: 1 }] });
     jscadToThreeGeometryMock.mockReturnValueOnce({ dispose }).mockImplementationOnce(() => {
       throw new Error("零件网格异常");
     });
-    await expect(generateSteppedSplitPreview(STEPPED_LAYOUT_DEFAULTS, workerPort)).rejects.toThrow("零件网格异常");
+    await expect(generateSteppedSplitPreview(build)).rejects.toThrow("零件网格异常");
     expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("整件和分件复用已检查的 STL，混合分件只对原几何发起导出", async () => {
     const prepared = { stl: new Blob(["closed"]), positions: new Float32Array(), normals: new Float32Array() };
-    const raw = { id: "raw" };
+    const raw = { id: "raw" } as never;
+    const build = Promise.resolve({ parts: [
+      { ...lowPart, filenameLabel: "low", geometry: prepared },
+      { ...lowPart, index: 1, filenameLabel: "high", geometry: raw },
+    ] });
     const workerPort = {
-      generateStepped: vi.fn(), generateSteppedOutlinePreview: vi.fn(),
-      generateSteppedSplitParts: vi.fn().mockResolvedValue({ parts: [
-        { filenameLabel: "low", geometry: prepared }, { filenameLabel: "high", geometry: raw },
-      ] }),
+      generateStepped: vi.fn(), generateSteppedOutlinePreview: vi.fn(), generateSteppedSplitParts: vi.fn(),
       exportSTL: vi.fn().mockResolvedValue({ blob: new Blob(["high"]), filename: "high.stl" }),
     };
     const snapshot = captureModeParamSnapshot("stepped", STEPPED_LAYOUT_DEFAULTS);
     const size = { width: 100, depth: 90, minX: 0, maxX: 100, minY: 0, maxY: 90 };
     const port = { downloadBlob: vi.fn() };
     await exportSteppedModelFiles(snapshot, prepared, workerPort, port, size);
-    await exportSteppedSplitPartFiles(snapshot, workerPort, port, size);
+    await exportSteppedSplitPartFiles(snapshot, workerPort, port, size, build);
+    expect(workerPort.generateSteppedSplitParts).not.toHaveBeenCalled();
     expect(workerPort.exportSTL).toHaveBeenCalledExactlyOnceWith(raw, "tray_stepped_split_100x90_0slots_high.stl");
     expect(port.downloadBlob).toHaveBeenNthCalledWith(1, prepared.stl, "tray_stepped_100x90_0slots.stl");
     expect(port.downloadBlob).toHaveBeenNthCalledWith(3, prepared.stl, "tray_stepped_split_100x90_0slots_low.stl");
