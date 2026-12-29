@@ -10,6 +10,7 @@ import {
   STACKABLE_BOX_LIMITS,
   STACKABLE_BOX_SPECS,
   getStackableBoxSectionSummary,
+  type BoxHeightProjection,
   type BoxValidationResult,
 } from "@/lib/stackable-box";
 import type { StackableBoxParams } from "@/types/tray";
@@ -21,10 +22,7 @@ interface StackableBoxConfigProps {
   /** 盒内可用宽深 (mm)。 */
   usableWidth: number;
   usableDepth: number;
-  /** 带盖净高 (mm)。 */
-  lidClearHeight: number;
-  /** 堆叠安全净高 (mm)。 */
-  stackClearHeight: number;
+  boxHeight: BoxHeightProjection;
   onExpandToFit?: () => void;
   /** 参数目录中的稳定组 ID。 */
   sectionId?: string;
@@ -65,8 +63,7 @@ export function StackableBoxConfig({
   validation,
   usableWidth,
   usableDepth,
-  lidClearHeight,
-  stackClearHeight,
+  boxHeight,
   onExpandToFit,
   sectionId,
 }: StackableBoxConfigProps) {
@@ -148,7 +145,8 @@ export function StackableBoxConfig({
 
               <div className="space-y-1 rounded border border-[#2e2a24] bg-[#1c1a16] p-2 text-[10px] text-muted-foreground">
                 <div>可用宽深：{usableWidth.toFixed(1)} × {usableDepth.toFixed(1)} mm</div>
-                <div>带盖净高：{lidClearHeight.toFixed(1)} mm · 堆叠净高：{stackClearHeight.toFixed(1)} mm</div>
+                <div>带盖及堆叠净高 {boxHeight.clearHeight.toFixed(2)} mm，按槽底至承重座计算。</div>
+                <div>承重座距底 {boxHeight.seatZ.toFixed(2)} mm，闭合外高 {boxHeight.closedOuterHeight.toFixed(2)} mm。</div>
                 <div>
                   固定规格：墙厚 {STACKABLE_BOX_SPECS.bodyWallThickness}mm · 圆角 {STACKABLE_BOX_SPECS.outerCornerRadius}mm ·
                   盒口支撑斜面 {(STACKABLE_BOX_SPECS.topTransitionHeight + box.xyFitClearance).toFixed(2)}mm × {STACKABLE_BOX_SPECS.topTransitionAngle}° ·

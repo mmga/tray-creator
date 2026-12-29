@@ -142,10 +142,10 @@ describe("TrayResultSummary", () => {
         outerWidth: 200,
         outerDepth: 150,
         outerHeight: 50,
-        closedOuterHeight: 52.4,
-        lidClearHeight: 47,
-        stackClearHeight: 45,
-        xyFitClearance: 0.4,
+        closedOuterHeight: 52.75,
+        seatZ: 46,
+        clearHeight: 43,
+        xyFitClearance: 0.35,
         bodyWeight: { status: "available", grams: 100 },
         lidWeight: { status: "available", grams: 20 },
       },
@@ -155,10 +155,13 @@ describe("TrayResultSummary", () => {
     fireEvent.click(screen.getByRole("button", { expanded: false }));
 
     expect(screen.getByText("闭合外高")).toBeInTheDocument();
-    expect(screen.getByText("带盖净高")).toBeInTheDocument();
-    expect(screen.getByText("堆叠净高")).toBeInTheDocument();
+    expect(screen.getByText("52.75 mm")).toBeInTheDocument();
+    expect(screen.getByText("带盖及堆叠净高")).toBeInTheDocument();
+    expect(screen.getByText("43.00 mm")).toBeInTheDocument();
+    expect(screen.getByText("承重座距底")).toBeInTheDocument();
+    expect(screen.getByText("46.00 mm")).toBeInTheDocument();
     expect(screen.getByText("盒体耗材")).toBeInTheDocument();
     expect(screen.getByText("盖子耗材")).toBeInTheDocument();
-    expect(screen.getByText("0.40 mm / 侧")).toBeInTheDocument();
+    expect(screen.getByText("0.35 mm / 侧")).toBeInTheDocument();
   });
 });

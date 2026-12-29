@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { StackableBoxConfig } from "@/components/StackableBoxConfig";
 import {
+  calculateBoxHeightProjection,
   createDefaultStackableBoxParams,
   type BoxValidationResult,
 } from "@/lib/stackable-box";
@@ -31,8 +32,7 @@ function BoxHarness({
       validation={validation}
       usableWidth={88}
       usableDepth={88}
-      lidClearHeight={47}
-      stackClearHeight={45}
+      boxHeight={calculateBoxHeightProjection(box, 3, 3)}
       onExpandToFit={onExpandToFit}
     />
   );
@@ -49,6 +49,8 @@ describe("StackableBoxConfig", () => {
     expect(screen.getByText("外部深度")).toBeInTheDocument();
     expect(screen.getByText("外部高度")).toBeInTheDocument();
     expect(screen.getByText("最小内壁间距")).toBeInTheDocument();
+    expect(screen.getByText(/带盖及堆叠净高 43\.00 mm/)).toBeInTheDocument();
+    expect(screen.getByText(/承重座距底 46\.00 mm/)).toBeInTheDocument();
     const clearance = screen.getByRole("spinbutton", { name: "XY 配合间隙" });
     expect(clearance).toHaveAttribute("step", "0.01");
     expect(clearance).toBeValid();

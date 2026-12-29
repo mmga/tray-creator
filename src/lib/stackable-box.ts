@@ -213,10 +213,10 @@ export interface BoxHeightProjection {
   trayTopZ: number;
   /** 满足盒壁最小高出量的外高下限 (mm) */
   minimumOuterHeight: number;
-  /** 带盖净高 (mm) */
-  lidClearHeight: number;
-  /** 堆叠安全净高 (mm)，扣除倒角导向段侵入量 */
-  stackClearHeight: number;
+  /** 承重座距盒底的高度 (mm) */
+  seatZ: number;
+  /** 槽底至盖内面或上层盒底的净高 (mm) */
+  clearHeight: number;
   /** 盖上盖子后的闭合外高 (mm) */
   closedOuterHeight: number;
 }
@@ -239,9 +239,8 @@ export function calculateBoxHeightProjection(
         topSeatSupportHeight +
         STACKABLE_BOX_SPECS.guideChamferHeight,
     );
-  const lidClearHeight = params.outerHeight - slotFloorZ;
-  const stackClearHeight =
-    lidClearHeight - STACKABLE_BOX_SPECS.guideChamferHeight;
+  // 盖子和上层盒底都落在承重座上，导向段不能计入净高。
+  const seatZ = params.outerHeight - STACKABLE_BOX_SPECS.guideChamferHeight;
   // 盖子复用盒底截面：完整外轮廓比盒口最高边高出一个配合间隙。
   const closedOuterHeight =
     params.outerHeight + params.xyFitClearance + params.lidThickness;
@@ -250,8 +249,8 @@ export function calculateBoxHeightProjection(
     slotFloorZ,
     trayTopZ,
     minimumOuterHeight,
-    lidClearHeight,
-    stackClearHeight,
+    seatZ,
+    clearHeight: seatZ - slotFloorZ,
     closedOuterHeight,
   };
 }

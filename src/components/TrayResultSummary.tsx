@@ -135,7 +135,7 @@ export function TrayResultSummary({ result, blocked }: TrayResultSummaryProps) {
       <div className="grid grid-cols-3 gap-1.5">
         <ResultMetric label="长度" value={`${dimensions.width.toFixed(1)} mm`} />
         <ResultMetric label="宽度" value={`${dimensions.depth.toFixed(1)} mm`} />
-        <ResultMetric label="高度" value={`${dimensions.height.toFixed(1)} mm`} />
+        <ResultMetric label="高度" value={`${dimensions.height.toFixed(result.box ? 2 : 1)} mm`} />
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <ResultMetric
@@ -150,15 +150,15 @@ export function TrayResultSummary({ result, blocked }: TrayResultSummaryProps) {
           <div className="grid grid-cols-2 gap-1.5">
             <ResultMetric
               label="闭合外高"
-              value={`${result.box.closedOuterHeight.toFixed(1)} mm`}
+              value={`${result.box.closedOuterHeight.toFixed(2)} mm`}
             />
             <ResultMetric
-              label="带盖净高"
-              value={`${result.box.lidClearHeight.toFixed(1)} mm`}
+              label="带盖及堆叠净高"
+              value={`${result.box.clearHeight.toFixed(2)} mm`}
             />
             <ResultMetric
-              label="堆叠净高"
-              value={`${result.box.stackClearHeight.toFixed(1)} mm`}
+              label="承重座距底"
+              value={`${result.box.seatZ.toFixed(2)} mm`}
             />
             <ResultMetric
               label="盒体耗材"

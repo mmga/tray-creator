@@ -15,6 +15,8 @@ import {
 } from "@/lib/stackable-box-model";
 import {
   calculateBottomSeatSlopeHeight,
+  calculateBoxHeightProjection,
+  STACKABLE_BOX_DEFAULTS,
   calculateTopSeatSupportHeight,
   STACKABLE_BOX_SPECS,
 } from "@/lib/stackable-box";
@@ -258,6 +260,17 @@ describe("stackable box lid", () => {
       .toBeGreaterThan(0);
     expect(edgeProbe([W / 2 - 0.2, 0, 0.5], [0.4, 10, 0.8]))
       .toBeGreaterThan(0);
+  });
+
+  it("带盖净高以合盖后的内表面为准", () => {
+    const box = { ...STACKABLE_BOX_DEFAULTS, enabled: true, outerWidth: 63.2, outerDepth: 51.4,
+      outerHeight: 23.5, xyFitClearance: 0.35, lidThickness: 3.2 };
+    const height = calculateBoxHeightProjection(box, 3, 3);
+    const lid = translate([0, 0, height.closedOuterHeight], rotateX(Math.PI, createLid(box)));
+    const bottomZ = measureBoundingBox(lid)[0][2];
+    expect(bottomZ).toBeCloseTo(19.5, 5);
+    expect(height.seatZ).toBeCloseTo(bottomZ, 5);
+    expect(height.clearHeight).toBeCloseTo(bottomZ - height.slotFloorZ, 5);
   });
 
   it("uses the same insertion path as a box bottom and seats without overlap", () => {

@@ -264,8 +264,8 @@ describe("Tray Result Projection", () => {
       outerDepth: 150,
       outerHeight: 50,
       closedOuterHeight: 52.8,
-      lidClearHeight: 47,
-      stackClearHeight: 43,
+      seatZ: 46,
+      clearHeight: 43,
       xyFitClearance: 0.4,
     });
     expect(result.box?.bodyWeight).toEqual({

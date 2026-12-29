@@ -47,8 +47,8 @@ export interface BoxResultProjection {
   outerDepth: number;
   outerHeight: number;
   closedOuterHeight: number;
-  lidClearHeight: number;
-  stackClearHeight: number;
+  seatZ: number;
+  clearHeight: number;
   xyFitClearance: number;
   bodyWeight: TrayResultWeight;
   lidWeight: TrayResultWeight;
@@ -255,8 +255,8 @@ function projectBox(
     outerDepth: box.outerDepth,
     outerHeight: box.outerHeight,
     closedOuterHeight: height.closedOuterHeight,
-    lidClearHeight: height.lidClearHeight,
-    stackClearHeight: height.stackClearHeight,
+    seatZ: height.seatZ,
+    clearHeight: height.clearHeight,
     xyFitClearance: box.xyFitClearance,
     bodyWeight: projectWeight(state.bodyVolume ?? 0),
     lidWeight: projectWeight(state.lidVolume ?? 0),

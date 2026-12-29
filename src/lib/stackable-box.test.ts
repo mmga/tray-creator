@@ -110,14 +110,14 @@ describe("stackable-box usable opening", () => {
 });
 
 describe("stackable-box height projection", () => {
-  it("computes heights for a regular tray", () => {
+  it("带盖与堆叠都从槽底量到同一承重座", () => {
     const projection = calculateBoxHeightProjection(enabledBox(), 3, 3);
     expect(projection).toEqual({
       slotFloorZ: 3,
       trayTopZ: 6,
       minimumOuterHeight: 14.4,
-      lidClearHeight: 47,
-      stackClearHeight: 43,
+      seatZ: 46,
+      clearHeight: 43,
       closedOuterHeight: 52.8,
     });
   });
@@ -125,6 +125,7 @@ describe("stackable-box height projection", () => {
   it("computes heights for a base-plate-only tray", () => {
     const projection = calculateBoxHeightProjection(enabledBox(), 3, 3, true);
     expect(projection.trayTopZ).toBe(3);
+    expect(projection.clearHeight).toBe(43);
     expect(projection.minimumOuterHeight).toBe(
       Math.max(
         3 + STACKABLE_BOX_SPECS.minWallRise,

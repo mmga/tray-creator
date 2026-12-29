@@ -272,8 +272,7 @@ export default function ParameterPanel({
         validation={boxValidation}
         usableWidth={boxOpening.usableWidth}
         usableDepth={boxOpening.usableDepth}
-        lidClearHeight={boxHeight.lidClearHeight}
-        stackClearHeight={boxHeight.stackClearHeight}
+        boxHeight={boxHeight}
         onExpandToFit={handleExpandBoxToFit}
         sectionId="box"
       />
