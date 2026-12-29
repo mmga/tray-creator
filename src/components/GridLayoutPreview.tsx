@@ -4,6 +4,7 @@ import type { TrayParams } from "@/types/tray";
 import {
   calculateTrayDimensions,
   getGridSlotPitchAxes,
+  gridSlotsCrossCorner,
   shouldRemoveGridIslands,
 } from "@/lib/tray-model";
 import { getCanvasDashAttributes } from "@/lib/canvas-dash-styles";
@@ -48,6 +49,7 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
   );
   const showSideBevel = safeBevelWidth > 0;
   const removeGridIslands = shouldRemoveGridIslands(params);
+  const cornerRisk = gridSlotsCrossCorner(params);
   const boxContent = box.enabled ? getGridBoxContentSize(params) : undefined;
   const usableArea = box.enabled ? calculateBoxUsableArea(box) : undefined;
   const viewBox = `${-padding} ${-padding} ${dimensions.width + padding * 2} ${
@@ -77,7 +79,9 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
       x:
         contentOffsetX + slotGeometry.slotWidth / 2 + col * pitchX,
       y: dimensions.depth - (contentOffsetY + slotGeometry.slotHeight / 2 + row * pitchY),
-      outsideBox: box.enabled && !isGridSlotWithinBox(params, row, col),
+      outside: box.enabled
+        ? !isGridSlotWithinBox(params, row, col)
+        : cornerRisk && (row === 0 || row === params.rows - 1) && (col === 0 || col === params.columns - 1),
     };
   });
 
@@ -161,7 +165,7 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
                     cx={slot.x}
                     cy={slot.y}
                     r={slotGeometry.slotWidth / 2}
-                    fill={slot.outsideBox ? "#ef4444" : "#eab308"}
+                    fill={slot.outside ? "#ef4444" : "#eab308"}
                     fillOpacity={removeGridIslands ? 1 : 0.65}
                     stroke="#fff"
                     strokeWidth={0.3}
@@ -173,7 +177,7 @@ export function GridLayoutPreview({ params, baseHolePlan }: GridLayoutPreviewPro
                     y={slot.y - slotGeometry.slotHeight / 2}
                     width={slotGeometry.slotWidth}
                     height={slotGeometry.slotHeight}
-                    fill={slot.outsideBox ? "#ef4444" : "#eab308"}
+                    fill={slot.outside ? "#ef4444" : "#eab308"}
                     fillOpacity={removeGridIslands ? 1 : 0.65}
                     stroke="#fff"
                     strokeWidth={0.3}

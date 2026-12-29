@@ -569,6 +569,27 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(updateParam).toHaveBeenCalledWith("dualMagneticBaseHoles", true);
   });
 
+  it("网格留边后槽口仍越过顶面圆角时定位圆角，保留参数和孔位错误优先级", () => {
+    const props = { updateParam: vi.fn(), volume: 0, isGenerating: false, actions: <ActiveParameterIssue /> };
+    const params = { ...DEFAULT_TRAY_PARAMS,
+      ...createOldWorldGridSlotSnapshot({ id: "old-world-25x25", name: "方槽", width: 25, height: 25 }),
+      rows: 2, columns: 2, cornerRadius: 4, spacing: 3, boundarySpacingIndependent: true, boundarySpacing: 1 };
+    const { rerender } = render(<ParameterPanel {...props} params={params} />);
+    const issue = screen.getByTestId("active-parameter-issue");
+    expect(issue).toHaveAttribute("data-section", "grid-corner");
+    expect(issue).toHaveAttribute("data-severity", "warning");
+    expect(issue).toHaveTextContent("减小「圆角半径」");
+    for (const change of [{ cornerRadius: 3 }, { sideBevelWidth: 1 }, { boundarySpacing: 2 },
+      { basePlateOnly: true }, { stackableBox: { ...params.stackableBox!, enabled: true } }]) {
+      rerender(<ParameterPanel {...props} params={{ ...params, ...change }} />);
+      expect(issue).toBeEmptyDOMElement();
+    }
+    rerender(<ParameterPanel {...props} params={params}
+      baseHoleFitViolations={[{ kind: "magnetic-base-hole-fit", slotIds: [], message: "侧壁不足" }]} />);
+    expect(issue).toHaveAttribute("data-section", "base-holes");
+    expect(props.updateParam).not.toHaveBeenCalled();
+  });
+
   it("仅对完整圆槽的实际相切轴提示间距，优先显示阻断问题", () => {
     const props = { updateParam: vi.fn(), volume: 0, isGenerating: false, actions: <ActiveParameterIssue /> };
     const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 2, spacingIndependent: true, spacingX: 0, spacingY: 3 };

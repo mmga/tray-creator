@@ -7,6 +7,21 @@ import {
 } from "@/lib/grid-config";
 
 describe("GridLayoutPreview", () => {
+  it("独立轴间距按实际圆角只标红四角槽，单行和单槽不重复", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS,
+      ...createOldWorldGridSlotSnapshot({ id: "old-world-25x50", name: "矩形", width: 25, height: 50 }),
+      rows: 3, columns: 4, spacingIndependent: true, spacingX: 1, spacingY: 1.5, cornerRadius: 5 };
+    const { container, rerender } = render(<GridLayoutPreview params={params} />);
+    const marked = () => container.querySelectorAll('rect[fill="#ef4444"]');
+    expect(marked()).toHaveLength(4);
+    for (const [rows, columns, count] of [[1, 4, 2], [3, 1, 2], [1, 1, 1]]) {
+      rerender(<GridLayoutPreview params={{ ...params, rows, columns }} />);
+      expect(marked()).toHaveLength(count);
+    }
+    rerender(<GridLayoutPreview params={{ ...params, spacingY: 3 }} />);
+    expect(marked()).toHaveLength(0);
+  });
+
   it("按模型孔位和孔径绘制只读标记", () => {
     const { container } = render(<GridLayoutPreview params={{
       ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, baseHoleStructure: "magnet-post-hole",

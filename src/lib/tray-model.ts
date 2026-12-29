@@ -4,6 +4,8 @@ import type { StackableBoxParams, TrayParams } from "@/types/tray";
 import { RENDER_CONFIG } from "@/lib/config";
 import {
   createBaseBody,
+  createBaseOutline,
+  profileEdges,
   subtractBaseHoleConstructionPlan,
   subtractCutters,
 } from "@/lib/model-utils";
@@ -13,7 +15,8 @@ import {
   getGridCutGeometry,
   getGridSlotPitchAxes,
 } from "@/lib/grid-layout-math";
-import { planHalfTraySections } from "./tray-body-profiles";
+import { planHalfTraySections, planTrayBodyProfiles } from "./tray-body-profiles";
+import { circleFitsMaterialEdges } from "./slot-profile-geometry";
 import { tryBuildGridTrayMesh } from "./grid-tray-mesh";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { createStackableBoxBody } from "@/lib/stackable-box-model";
@@ -135,4 +138,18 @@ export function calculateTrayDimensions(params: TrayParams) {
       Math.max(0, params.sideBevelWidth) * 2,
     height: params.basePlateOnly ? baseThickness : baseThickness + holeDepth,
   };
+}
+
+/** 对称阵列只需检查一个角槽。零边距允许主动敞开侧边。 */
+export function gridSlotsCrossCorner(params: TrayParams) {
+  if (params.basePlateOnly || params.stackableBox?.enabled || !params.cornerRadius) return false;
+  const { boundarySpacingX: x, boundarySpacingY: y } = getGridBoundarySpacingAxes(params);
+  const slot = getGridCutGeometry(params);
+  const r = slot.shape === "circle" ? slot.slotWidth / 2 : 0;
+  if (x <= 0 || y <= 0 || Math.min(x, y) + r >= params.cornerRadius) return false;
+  const { width, depth, height } = calculateTrayDimensions(params);
+  const [, top] = planTrayBodyProfiles(width, depth, height, params.cornerRadius, params.sideBevelWidth);
+  // 斜面收窄后，以实际离散的顶面检查槽角或圆槽，不用外壁底部的圆角。
+  return !circleFitsMaterialEdges(profileEdges(createBaseOutline(top)),
+    x + r - top.width / 2, y + r - top.depth / 2, r + 2 / RENDER_CONFIG.steppedGridScale);
 }

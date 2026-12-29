@@ -10,6 +10,7 @@ import { PARAM_CONFIG } from "@/lib/grid-config";
 import {
   getGridBoundarySpacingAxes,
   getGridSpacingAxes,
+  gridSlotsCrossCorner,
 } from "@/lib/tray-model";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -154,6 +155,7 @@ export default function ParameterPanel({
     : params.rows > 1 && spacingY === 0 ? "Y" : null;
   const tangentSpacing = !tangentAxis ? null : !params.spacingIndependent ? "spacing"
     : tangentAxis === "X" ? "spacingX" : "spacingY";
+  const cornerRisk = gridSlotsCrossCorner(params);
   const structureModeLabel =
     structureMode === "base-plate-only"
       ? "仅内嵌孔底板"
@@ -211,6 +213,12 @@ export default function ParameterPanel({
       summary: manufacturingSummary,
       collapsible: true,
     },
+    ...(cornerRisk ? [{
+      id: "grid-corner",
+      label: PARAM_CONFIG.cornerRadius.label,
+      parentSectionId: "manufacturing",
+      status: "warning" as const,
+    }] : []),
     {
       id: "base-holes",
       label: "底板孔位",
@@ -242,13 +250,20 @@ export default function ParameterPanel({
             severity: "warning",
             sectionId: "grid-spacing",
           }
-        : null;
+        : cornerRisk
+          ? {
+              message: "槽口与底板圆角相交，侧壁可能断开。请减小「圆角半径」或增大边界间距。",
+              severity: "warning",
+              sectionId: "grid-corner",
+            }
+          : null;
 
   function sliderProps(key: keyof typeof PARAM_CONFIG) {
     const config = PARAM_CONFIG[key];
     return {
       label: config.label,
-      sectionId: key === tangentSpacing ? "grid-spacing" : undefined,
+      sectionId: key === tangentSpacing ? "grid-spacing"
+        : cornerRisk && key === "cornerRadius" ? "grid-corner" : undefined,
       config,
       unit: config.unit,
       onChange: (value: number) => updateParam(key, value),
