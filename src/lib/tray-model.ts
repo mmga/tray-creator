@@ -14,6 +14,7 @@ import {
   getGridSlotPitchAxes,
 } from "@/lib/grid-layout-math";
 import { planHalfTraySections } from "./tray-body-profiles";
+import { tryBuildGridTrayMesh } from "./grid-tray-mesh";
 import { resolveStackableBoxParams } from "@/lib/stackable-box";
 import { createStackableBoxBody } from "@/lib/stackable-box-model";
 import type { FlatTrayCutSource } from "@/lib/manual-split-cad";
@@ -87,14 +88,19 @@ export function createTrayModel(params: TrayParams, captureSplitSource?: (source
   if (box.enabled) {
     return createStackableBoxGridModel(params, box);
   }
-  const source = prepareGridTrayCutSource(params);
+  const plan = planGridTrayConstruction(params);
+  if (!captureSplitSource) {
+    const mesh = tryBuildGridTrayMesh(params, plan);
+    if (mesh) return mesh;
+  }
+  const source = prepareGridTrayCutSource(params, plan);
   captureSplitSource?.(source);
   const tray = subtractCutters(source.body, source.grooves);
   return subtractBaseHoleConstructionPlan(tray, source.baseHoles);
 }
 
-export function prepareGridTrayCutSource(params: TrayParams): FlatTrayCutSource {
-  const { width, depth, height, halfAxis, grooves, baseHoles } = planGridTrayConstruction(params);
+export function prepareGridTrayCutSource(params: TrayParams, plan = planGridTrayConstruction(params)): FlatTrayCutSource {
+  const { width, depth, height, halfAxis, grooves, baseHoles } = plan;
   const body = halfAxis
     ? createHalfCircleTrayBody(width, depth, params.baseThickness, params.holeDepth,
         params.cornerRadius, params.sideBevelWidth, halfAxis)

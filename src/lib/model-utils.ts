@@ -1,7 +1,7 @@
 import { booleans, primitives, transforms, extrusions, geometries, maths } from "@jscad/modeling";
 import type { Geom2, Geom3 } from "@jscad/modeling/src/geometries/types";
 import { RENDER_CONFIG } from "@/lib/config";
-import { planTrayBodyProfiles } from "./tray-body-profiles";
+import { planTrayBodyProfiles, type TrayBodyProfile } from "./tray-body-profiles";
 import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import type { FreeSlot } from "@/types/custom-tray";
 import {
@@ -30,6 +30,12 @@ export function subtractCutters(body: Geom3, cutters: Geom3[]): Geom3 {
     return subtract(body, cutters.length === 1 ? cutters[0] : union(...cutters));
 }
 
+export function assertBaseHolePlan(plan: BaseHoleConstructionPlan) {
+    if (plan.blocked) {
+        throw new Error(getBaseHoleFitBlockingReason(plan.violations) ?? "底板孔位不适配");
+    }
+}
+
 /**
  * 执行权威 Base-hole Construction Plan 中的声明式切割指令。
  * 坐标转换只负责把 Adapter 坐标投影到当前 CAD 装配坐标系，不重新解析孔型。
@@ -39,9 +45,7 @@ export function subtractBaseHoleConstructionPlan(
     plan: BaseHoleConstructionPlan,
     projectPoint: (x: number, y: number) => [number, number] = (x, y) => [x, y],
 ): Geom3 {
-    if (plan.blocked) {
-        throw new Error(getBaseHoleFitBlockingReason(plan.violations) ?? "底板孔位不适配");
-    }
+    assertBaseHolePlan(plan);
     if (plan.instructions.length === 0) return tray;
 
     const solids = plan.instructions.map((instruction) => {
@@ -59,6 +63,14 @@ export function subtractBaseHoleConstructionPlan(
     return subtractCutters(tray, solids);
 }
 
+export function createBaseOutline({ width, depth, radius }: TrayBodyProfile) {
+    return roundedRectangle({
+        size: [width, depth],
+        roundRadius: radius,
+        segments: RENDER_CONFIG.cornerSegments,
+    });
+}
+
 /**
  * 创建底板实体：圆角矩形 → 线性拉伸
  *
@@ -73,16 +85,11 @@ export function createBaseBody(
     sideBevelWidth = 0,
 ): Geom3 {
     const [bottom, top] = planTrayBodyProfiles(width, depth, height, cornerRadius, sideBevelWidth);
-    const profile = ({ width, depth, radius }: typeof bottom) => roundedRectangle({
-        size: [width, depth],
-        roundRadius: radius,
-        segments: RENDER_CONFIG.cornerSegments,
-    });
-    const bottomProfile = profile(bottom);
+    const bottomProfile = createBaseOutline(bottom);
     if (bottom.width === top.width && bottom.depth === top.depth) {
         return extrudeLinear({ height }, bottomProfile);
     }
-    const topProfile = profile(top);
+    const topProfile = createBaseOutline(top);
     return extrudeFromSlices(
         {
             numberOfSlices: 2,

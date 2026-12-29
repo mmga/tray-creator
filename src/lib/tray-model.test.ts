@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { booleans, geometries, measurements, primitives } from "@jscad/modeling";
 import stlSerializer from "@jscad/stl-serializer";
+import { RENDER_CONFIG } from "./config";
+import { triangulateJscad } from "./jscad-triangulation";
+import { openEdges } from "./mesh-junctions";
 import { DEFAULT_TRAY_PARAMS } from "@/lib/grid-config";
 import { createOldWorldGridSlotSnapshot } from "@/lib/grid-config";
 import {
@@ -309,6 +312,51 @@ describe("tray model", () => {
     expect(maxZ - minZ).toBeCloseTo(dimensions.height, 1);
   });
 
+  it("矩形槽内混合孔径和孔深时各层闭合、孔底朝上，逐槽清空保留实底", () => {
+    const holes = Array.from({ length: 4 }, (_, i) => ({
+      id: String(i), offsetX: 7.5 * Math.cos(i * Math.PI / 2), offsetY: 7.5 * Math.sin(i * Math.PI / 2),
+      diameter: 1 + 1.3 * i, depth: 0.8 + i * 0.5,
+    }));
+    const params = {
+      ...DEFAULT_TRAY_PARAMS,
+      ...createOldWorldGridSlotSnapshot({ id: "old-world-25x50", name: "矩形", width: 25, height: 50 }),
+      rows: 2, columns: 3, spacing: 3, baseThickness: 4, baseHoleStructure: "magnet-post-hole" as const,
+      magnetPostHoles: {
+        schemaVersion: 1 as const, defaultPattern: { diameter: 4, depth: 1.5, holes },
+        overridesByTargetId: { "grid-1-2": { diameter: 4, depth: 1.5, holes: [] } },
+      },
+    };
+    const triangles = triangulateJscad(createTrayModel(params));
+    expect(openEdges(triangles.map(t => t.vertices))).toEqual([]);
+    const horizontal = triangles.filter(({ vertices: v }) => v[0][2] > 0 && v.every(p => p[2] === v[0][2]));
+    expect(horizontal.every(t => geometries.poly3.plane(t)[2] > 0)).toBe(true);
+    for (const hole of holes) {
+      const bottoms = horizontal.filter(t => Math.abs(t.vertices[0][2] - (4 - hole.depth)) < 0.001);
+      expect(bottoms).toHaveLength(5 * RENDER_CONFIG.cylinderSegments);
+      expect(bottoms.some(t => t.vertices.some(([x, y]) => x > 15 && y > 5))).toBe(false);
+    }
+    expect(() => createTrayModel({ ...params, baseThickness: 2 })).toThrow("底壁");
+  });
+
+  it("长阵列的窄隔墙按槽分边，顶面三角形不会跨过相邻槽的中线", () => {
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 2, columns: 30,
+      spacing: 0.1, cornerRadius: 3.35, baseThickness: 2.42, holeDepth: 2.78,
+      slotDiameter: 20.54, baseHoleStructure: "none" as const };
+    const triangles = triangulateJscad(createTrayModel(params));
+    expect(openEdges(triangles.map(t => t.vertices))).toEqual([]);
+    const roof = triangles.filter(t => t.vertices.every(v => Math.abs(v[2] - 5.2) < 0.001));
+    expect(roof.length).toBeGreaterThan(0);
+    const pitch = params.slotDiameter + params.spacing;
+    expect(roof.every(({ vertices }) => {
+      const xs = vertices.map(v => v[0]);
+      for (let i = 1; i < params.columns; i++) {
+        const cut = (i - params.columns / 2) * pitch;
+        if (Math.min(...xs) < cut - 0.001 && Math.max(...xs) > cut + 0.001) return false;
+      }
+      return true;
+    })).toBe(true);
+  });
+
   it("从每个网格槽底向下切出磁铁桩孔", () => {
     const params = {
       ...DEFAULT_TRAY_PARAMS,
@@ -400,7 +448,7 @@ describe("tray model", () => {
     expect(halfBounds[1][0] - halfBounds[0][0]).toBeCloseTo(dimensions.width, 1);
     expect(halfBounds[1][1] - halfBounds[0][1]).toBeCloseTo(dimensions.depth, 1);
     expect(halfBounds[1][2] - halfBounds[0][2]).toBeCloseTo(dimensions.height, 1);
-    expect(halfBounds).toEqual(fullBounds);
+    expect(halfBounds).toEqual(fullBounds.map(point => point.map(v => expect.closeTo(v, 11))));
     expect(measureVolume(halfModel)).toBeLessThan(measureVolume(fullModel));
     expect(measureVolume(halfModel)).toBeGreaterThan(
       dimensions.width * dimensions.depth * params.baseThickness * 0.9,
@@ -424,7 +472,7 @@ describe("tray model", () => {
     expect(halfBounds[1][0] - halfBounds[0][0]).toBeCloseTo(dimensions.width, 1);
     expect(halfBounds[1][1] - halfBounds[0][1]).toBeCloseTo(dimensions.depth, 1);
     expect(halfBounds[1][2] - halfBounds[0][2]).toBeCloseTo(dimensions.height, 1);
-    expect(halfBounds).toEqual(fullBounds);
+    expect(halfBounds).toEqual(fullBounds.map(point => point.map(v => expect.closeTo(v, 11))));
     expect(measureVolume(halfModel)).toBeLessThan(measureVolume(fullModel));
     expect(measureVolume(halfModel)).toBeGreaterThan(
       dimensions.width * dimensions.depth * params.baseThickness * 0.9,
