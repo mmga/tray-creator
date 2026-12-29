@@ -203,6 +203,20 @@ describe("param-io", () => {
     expect(parseParamFileObject({ version: 2, mode: "base-converter", params }, "base-converter")).toEqual(params);
   });
 
+  it.each([
+    ["sourceStandardId", "source-unlisted"],
+    ["targetStandardId", "target-unlisted"],
+  ])("转换规格 %s 无法从目录或快照复原时不套用默认尺寸", (key, id) => {
+    const params = { ...BASE_CONVERTER_DEFAULTS, [key]: id };
+    const file = { version: 2, mode: "base-converter", params };
+    expect(() => prepareParamFileObject(file, { fileName: "缺少规格.json" })).toThrow(key);
+    expect(() => parseParamFileObject(file, "base-converter")).toThrow(key);
+    const old = { version: 1, mode: "base-converter", params: { ...params, geometrySnapshot: undefined } };
+    expect(() => parseParamFileObject(old, "base-converter")).toThrow(key);
+    expect(parseParamFileObject({ ...file, params: { ...params, generationKind: "plain" } },
+      "base-converter").roundBaseSnapshot).toEqual(BASE_CONVERTER_DEFAULTS.roundBaseSnapshot);
+  });
+
   it("migrates legacy base converter ids into a reported geometry snapshot", () => {
     const preparation = prepareParamFileObject({
       version: 1,

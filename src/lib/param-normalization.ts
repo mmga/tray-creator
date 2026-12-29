@@ -310,6 +310,14 @@ function normalizeBaseConverterParamsForMode(
   requireNumber(raw, "floorThickness");
   requireNumber(raw, "recessDepth");
   const normalized = normalizeBaseConverterParams(raw);
+  if (normalized.generationKind === "conversion") {
+    if (raw.sourceStandardId !== normalized.sourceStandardId) {
+      throw new Error("原底盘规格 sourceStandardId 不在目录中，且缺少匹配的几何快照。请使用含原始尺寸的文件");
+    }
+    if (raw.targetStandardId !== normalized.targetStandardId) {
+      throw new Error("目标底盘规格 targetStandardId 不在目录中，且缺少匹配的几何快照。请使用含原始尺寸的文件");
+    }
+  }
   // 旧文件可由规格 ID 补齐快照。核对最终会交给面板和预览的字段，保留可编辑的超范围数值。
   const { source, target } = normalized.geometrySnapshot;
   for (const field of ["nominalWidth", "nominalDepth", "fitWidth", "fitDepth", "cornerRadius"] as const) {
