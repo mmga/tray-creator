@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { exportSTEP, type Shape3D } from "replicad";
 import { expect, it } from "vitest";
@@ -47,9 +47,9 @@ async function writeModel(base: string, model: Parameters<typeof exportStl>[0], 
   }
 }
 
-function verify(folder: string, option: string) {
+function verify(folder: string, option: string, stdio: "inherit" | "pipe" = "inherit") {
   execFileSync(process.env.FREECAD_PYTHON || "python",
-    ["-X", "utf8", "experiments/step-export/verify-freecad.py", folder, option], { stdio: "inherit" });
+    ["-X", "utf8", "experiments/step-export/verify-freecad.py", folder, option], { stdio });
 }
 
 it("网格盘和堆叠盒从参数回读到 STEP 与严格 STL 配对验收", async () => {
@@ -72,19 +72,33 @@ it("网格盘和堆叠盒从参数回读到 STEP 与严格 STL 配对验收", as
   }
   await mkdir("tmp", { recursive: true });
   const folder = await mkdtemp("tmp/paired-");
+  const boxes = join(folder, "boxes");
+  await mkdir(boxes);
   console.log("网格样本", folder);
   await loadStepKernel();
   for (const [name, patch] of Object.entries(cases)) {
-    const base = join(folder, name);
+    const base = patch.stackableBox?.enabled ? join(boxes, name + "_body") : join(folder, name);
     const params = await roundTrip(base, {
       mode: "grid", params: normalizeParamsForMode("grid", { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 1, ...patch }),
     });
     const plan = prepareStepConstruction({ mode: "grid", params });
     expect(plan.box.enabled, name).toBe(Boolean(patch.stackableBox?.enabled));
     await writeModel(base, createTrayModel(params), realizeStepTray(plan));
-    if (plan.box.enabled) await writeModel(base + "-lid", createStackableBoxLid(plan.box), realizeStepLid(plan));
+    if (plan.box.enabled) await writeModel(join(boxes, name + "_lid"), createStackableBoxLid(plan.box), realizeStepLid(plan));
   }
   verify(folder, "--paired-stl");
+  verify(boxes, "--paired-stl");
+  verify(boxes, "--box-fit");
+
+  // 相同长宽、相同盖子总高，盖板减薄 0.1 mm，导向斜面却多让了 0.1 mm。
+  const mismatch = join(boxes, "wrong-lid");
+  await mkdir(mismatch);
+  for (const ext of ["json", "stl"]) {
+    const filename = `limit-30_body.${ext}`;
+    await copyFile(join(boxes, filename), join(mismatch, filename));
+  }
+  await writeModel(join(mismatch, "limit-30_lid"), createStackableBoxLid({ ...box, xyFitClearance: 0.4, lidThickness: 2.3 }));
+  expect(() => verify(mismatch, "--box-fit", "pipe")).toThrow(/配合不符/);
 });
 
 it("阶梯排布建议写成现行参数后重建并独立测量每个槽底", async () => {

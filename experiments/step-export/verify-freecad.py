@@ -1,4 +1,4 @@
-"""用 FreeCAD 随包 Python 回读 STEP、配对 STL、阶梯圆槽和磁铁桩孔。"""
+"""用 FreeCAD 随包 Python 回读 STEP、配对 STL、盒体配合、阶梯圆槽和磁铁桩孔。"""
 
 import argparse
 import json
@@ -154,6 +154,59 @@ def circle_samples(x, y, radius):
         yield x + radius * math.cos(angle), y + radius * math.sin(angle)
 
 
+def box_lid(body):
+    return body.with_name(body.stem.removesuffix("_body") + "_lid.stl")
+
+
+def check_box_fit(file):
+    snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
+    box = snapshot["params"]["stackableBox"]
+    if snapshot["version"] != 2 or snapshot["mode"] not in ("grid", "custom") or box["enabled"] is not True:
+        raise ValueError(f"{file.name} 需要启用堆叠盒体的现行参数")
+    width, depth, height = box["outerWidth"], box["outerDepth"], box["outerHeight"]
+    gap, plate = box["xyFitClearance"], box["lidThickness"]
+    if not (0.25 <= gap <= 0.6 and 2 <= plate <= 4):
+        raise ValueError(f"{file.name} 配合间隙或盖板厚度超出设计范围")
+    guide, tol = 4, 0.003
+    seat = height - guide
+    closed = height + gap + plate
+
+    # 在四条直边的同一组 XY 点测上下表面。两道 45° 斜面间的竖向差等于单侧水平间隙。
+    insets = (1, 2, 3, 5)
+    probes = []
+    for inset in insets:
+        for sign in (-1, 1):
+            probes.extend([(sign * (width / 2 - inset), 0.073), (0.113, sign * (depth / 2 - inset))])
+
+    def profile(path, top):
+        mesh = read_mesh(path)
+        b = mesh.BoundBox
+        actual = (b.XMin, b.XMax, b.YMin, b.YMax, b.ZMin, b.ZMax)
+        expected = (-width / 2, width / 2, -depth / 2, depth / 2, 0, top)
+        if not all(abs(a - e) <= tol for a, e in zip(actual, expected)):
+            raise ValueError(f"{path.name} 盒体或盖子尺寸不符，期望 {expected}，实测 {actual}")
+        hits = vertical_hits((face.Points for face in mesh.Facets), probes)
+        if any(not ray for ray in hits):
+            raise ValueError(f"{path.name} 导向斜面或承重座缺失")
+        return [(min(ray), max(ray)) for ray in hits]
+
+    body = profile(file, height)
+    lid = profile(box_lid(file), guide + gap + plate)
+    gaps = []
+    for i, ((bottom, rim), (base, cap)) in enumerate(zip(body, lid)):
+        # 打印时盖板朝下，装配时翻转。最后四点位于水平承重面，盖子和上层盒底均应落座。
+        inset = insets[i // 4]
+        actual = closed - cap - rim
+        stacked = seat + bottom - rim
+        target = gap if inset < guide else 0
+        if (abs(base) > tol or abs(rim - max(seat, height - inset)) > tol
+                or abs(actual - target) > tol or abs(stacked - target) > tol):
+            raise ValueError(f"{file.name} 在 {probes[i]} 处配合不符，目标 {target} mm，合盖 {actual}，堆叠 {stacked}")
+        if target:
+            gaps.extend((actual, stacked))
+    print(f"{file.name} 承重座 {seat:.3f} mm，闭合外高 {closed:.3f} mm，合盖及堆叠间隙 {min(gaps):.5f}–{max(gaps):.5f} mm")
+
+
 def check_grid_posts(file):
     snapshot = json.loads(file.with_suffix(".json").read_text(encoding="utf8"))
     p = snapshot["params"]
@@ -247,16 +300,23 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("folder", type=Path, help="导出文件所在目录")
 options = parser.add_mutually_exclusive_group()
 options.add_argument("--paired-stl", action="store_true", help="要求 STEP 和 STL 一一同名，并对照几何")
+options.add_argument("--box-fit", action="store_true", help="回读盒体、盖子与现行参数，核对承重座和配合间隙")
 options.add_argument("--stepped-slots", action="store_true", help="回读无底孔的阶梯圆槽样本及同名现行参数")
 options.add_argument("--conversion-posts", action="store_true", help="回读转换底盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--storage-posts", action="store_true", help="回读收纳单件托盘与同名现行参数，核对磁铁桩孔")
 options.add_argument("--grid-posts", action="store_true", help="回读独立网格槽与同名现行参数，核对槽口和磁铁桩孔")
 args = parser.parse_args()
-with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts
+with_params = args.stepped_slots or args.conversion_posts or args.storage_posts or args.grid_posts or args.box_fit
 extension = "stl" if with_params else "step"
 files = sorted(args.folder.glob(f"*.{extension}"))
 if not files:
     parser.error(f"目录中没有 {extension.upper()} 文件")
+if args.box_fit:
+    bodies = [file for file in files if file.stem.endswith("_body")]
+    unmatched = set(files) ^ (set(bodies) | {box_lid(file) for file in bodies})
+    if unmatched:
+        parser.error("请按 _body.stl 和 _lid.stl 成套提供文件，检查 " + "、".join(sorted(p.name for p in unmatched)))
+    files = bodies
 if args.paired_stl or with_params:
     other = "json" if with_params else "stl"
     unmatched = {p.stem for p in files} ^ {p.stem for p in args.folder.glob(f"*.{other}")}
@@ -265,6 +325,9 @@ if args.paired_stl or with_params:
 print("FreeCAD", ".".join(FreeCAD.Version()[:3]), args.folder.resolve(), flush=True)
 
 for file in files:
+    if args.box_fit:
+        check_box_fit(file)
+        continue
     if args.grid_posts:
         check_grid_posts(file)
         continue
