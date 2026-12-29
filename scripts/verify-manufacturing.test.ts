@@ -24,10 +24,12 @@ import { createDefaultStorageSteppedParams, storageSteppedPartFileStem, storageS
 import { createStorageSteppedTrayModel } from "@/lib/storage-stepped-model";
 import { validateStorageSteppedParams } from "@/lib/storage-stepped-plan";
 import { createTrayModel } from "@/lib/tray-model";
+import { createCustomTrayModel } from "@/lib/custom-tray-model";
+import { hollowingPairedParams } from "@/test/fixtures/hollowing-paired";
 import { createSteppedCadSplitParts, createSteppedCadTrayModel } from "@/test/contoured-state";
 import type { TrayParams } from "@/types/tray";
 
-async function roundTrip<M extends "grid" | "stepped" | "base-converter" | "storage-stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
+async function roundTrip<M extends "custom" | "grid" | "stepped" | "base-converter" | "storage-stepped">(base: string, snapshot: ModeParamSnapshot<M>) {
   const json = serializeCurrentParamArtifact(snapshot);
   await writeFile(base + ".json", json);
   const restored = readDraftParamArtifact(JSON.parse(json), snapshot.mode);
@@ -80,6 +82,18 @@ it("封闭磁片腔试切只认真实的外桥接和支撑挤出，拒绝残缺�
     await writeFile(file, bad);
     expect(check).toThrow(/切片检查未通过/);
   }
+});
+
+it("自定义镂空空槽和偏心双孔混排从参数重建并逐件配对验收", async () => {
+  await mkdir("tmp", { recursive: true });
+  const folder = await mkdtemp("tmp/hollowing-");
+  const base = join(folder, "mixed");
+  await loadStepKernel();
+  const params = await roundTrip(base, { mode: "custom", params: normalizeParamsForMode("custom", hollowingPairedParams) });
+  const plan = prepareStepConstruction({ mode: "custom", params });
+  expect(plan.baseHoles.instructions).toHaveLength(4);
+  await writeModel(base, createCustomTrayModel(params), realizeStepTray(plan));
+  verify(folder, "--paired-stl");
 });
 
 it("网格盘和堆叠盒从参数回读到 STEP 与严格 STL 配对验收", async () => {

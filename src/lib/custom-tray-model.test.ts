@@ -15,6 +15,7 @@ import type { CustomLayoutParams } from "@/types/custom-tray";
 import { createCustomBaseHoleConstructionPlan } from "@/lib/base-hole-planning";
 import { layerMeshStep, triangulateJscad } from "@/lib/jscad-triangulation";
 import { openEdges } from "@/lib/mesh-junctions";
+import { hollowingPairedParams } from "@/test/fixtures/hollowing-paired";
 
 const { measureBoundingBox, measureVolume } = measurements;
 const { geom3 } = geometries;
@@ -539,23 +540,8 @@ describe("custom tray bottom hollowing", () => {
     expect(measureProbe(model, [18, 18, 1.5])).toBe(false);
   });
 
-  it("相邻镂空槽交替清空和偏心双孔时，STL 槽底与孔底没有反向薄片", () => {
-    const params = hollowParams({
-      trayDepth: 50, cornerRadius: 4, baseThickness: 3, holeDepth: 3,
-      slots: [20, 60, 100].map((x, i) => createCustomCircleSlot(String(i), x, 25, 25)),
-      bottomHollowing: {
-        ...hollowParams().bottomHollowing!,
-        magnetPostHoles: {
-          schemaVersion: 1,
-          defaultPattern: { diameter: 4, depth: 1.5, holes: [
-            { id: "one", offsetX: 4, offsetY: 4 },
-            { id: "two", offsetX: -4, offsetY: -4 },
-          ] },
-          overridesByTargetId: { "0": { diameter: 4, depth: 1.5, holes: [] } },
-        },
-      },
-    });
-    const model = createCustomTrayModel(params);
+  it("镂空空槽与偏心双孔混排时，STL 槽底与孔底没有反向薄片", () => {
+    const model = createCustomTrayModel(hollowingPairedParams);
     const triangles = triangulateJscad(model, layerMeshStep(model) ?? measurements.measureEpsilon(model));
     const floors = triangles.filter(({ vertices: v }) => v[0][2] > 0 && v.every(p => p[2] === v[0][2]));
     expect(floors.every(face => geometries.poly3.plane(face)[2] > 0)).toBe(true);
