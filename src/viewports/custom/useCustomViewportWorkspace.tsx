@@ -81,7 +81,7 @@ export function useCustomViewportWorkspace({
   const canvas = useMemo(
     () => (
       <LayoutCanvas
-        key="custom"
+        key={`custom-${model.magnetHoleSession.epoch}`}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
         canRedo={model.canRedo}

@@ -232,6 +232,7 @@ const {
       isPreviewStale: false,
     },
     customModelMock: {
+      magnetHoleSession: { epoch: 0, revision: 0 },
       params: customParams,
       effectiveDimensions: { width: 120, depth: 140 },
       setParams: vi.fn(),
@@ -277,6 +278,7 @@ const {
       isPreviewStale: false,
     },
     steppedModelMock: {
+      magnetHoleSession: { epoch: 0, revision: 0 },
       params: steppedParams,
       effectiveDimensions: { width: 150, depth: 160 },
       isPreviewStale: true,
@@ -425,7 +427,7 @@ vi.mock("@/hooks/useTrayModel", () => ({
 }));
 
 vi.mock("@/hooks/useCustomLayout", () => ({
-  useCustomLayout: () => customModelMock,
+  useCustomLayout: () => ({ ...customModelMock }),
 }));
 
 vi.mock("@/hooks/useBaseConverter", () => ({
@@ -433,7 +435,7 @@ vi.mock("@/hooks/useBaseConverter", () => ({
 }));
 
 vi.mock("@/hooks/useSteppedLayout", () => ({
-  useSteppedLayout: () => steppedModelMock,
+  useSteppedLayout: () => ({ ...steppedModelMock }),
 }));
 
 vi.mock("@/hooks/useModeDrafts", () => ({
@@ -863,6 +865,26 @@ describe("Home page", { timeout: 15000 }, () => {
       draftMock.deleteDraftItem.mockReset();
       draftMock.exportDraftItem.mockReset();
       draftMock.clearDraftBinding.mockReset();
+    }
+  });
+
+  it.each([
+    ["切到自定义", customModelMock],
+    ["切到阶梯", steppedModelMock],
+  ] as const)("%s 后普通编辑保留画布，替换设计清空同编号槽的旧交互", async (button, model) => {
+    const { rerender } = render(<TrayCreatorEditorRuntime />);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const previous = await screen.findByTestId("layout-canvas");
+    const session = model.magnetHoleSession;
+    try {
+      model.magnetHoleSession = { ...session, revision: session.revision + 1 };
+      rerender(<TrayCreatorEditorRuntime />);
+      expect(screen.getByTestId("layout-canvas")).toBe(previous);
+      model.magnetHoleSession = { ...session, epoch: session.epoch + 1 };
+      rerender(<TrayCreatorEditorRuntime />);
+      expect(await screen.findByTestId("layout-canvas")).not.toBe(previous);
+    } finally {
+      model.magnetHoleSession = session;
     }
   });
 

@@ -79,6 +79,7 @@ export type SteppedWorkspaceModel = Pick<
 export type SteppedViewportModel = Pick<
   UseSteppedLayoutReturn,
   | "params"
+  | "magnetHoleSession"
   | "persistedParams"
   | "slotIssues"
   | "setContouredWorkingPreviewEnabled"

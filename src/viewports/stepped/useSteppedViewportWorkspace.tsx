@@ -99,7 +99,7 @@ export function useSteppedViewportWorkspace({
   const canvas = useMemo(
     () => (
       <LayoutCanvas
-        key="stepped"
+        key={`stepped-${model.magnetHoleSession.epoch}`}
         locateSlotIds={locateSlotIds}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}

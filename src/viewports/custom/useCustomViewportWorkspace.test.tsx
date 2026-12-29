@@ -10,6 +10,7 @@ describe("useCustomViewportWorkspace", () => {
     const cancelContinuousEdit = vi.fn();
     const resetInteractionState = vi.fn();
     const model = {
+      magnetHoleSession: { epoch: 0, revision: 0 },
       params: CUSTOM_LAYOUT_DEFAULTS,
       cancelContinuousEdit,
     } as unknown as ReturnType<typeof useCustomLayout>;

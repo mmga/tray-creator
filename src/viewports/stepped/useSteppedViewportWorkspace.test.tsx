@@ -10,6 +10,7 @@ describe("useSteppedViewportWorkspace", () => {
     const cancelContinuousEdit = vi.fn();
     const resetInteractionState = vi.fn();
     const model: SteppedViewportModel = {
+      magnetHoleSession: { epoch: 0, revision: 0 },
       params: STEPPED_LAYOUT_DEFAULTS,
       persistedParams: STEPPED_LAYOUT_DEFAULTS,
       setContouredWorkingPreviewEnabled: vi.fn(),

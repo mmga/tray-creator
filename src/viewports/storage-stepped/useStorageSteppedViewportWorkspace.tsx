@@ -38,6 +38,7 @@ const StorageSteppedViewer = dynamic(
 export type StorageSteppedViewportModel = Pick<
   UseStorageSteppedReturn,
   | "params"
+  | "magnetHoleSession"
   | "validation"
   | "persistedParams"
   | "currentStepIndex"
@@ -101,7 +102,7 @@ export function useStorageSteppedViewportWorkspace({
   const canvas = useMemo(
     () => (
       <LayoutCanvas
-        key={`storage-stepped-${model.currentStepIndex}`}
+        key={`storage-stepped-${model.magnetHoleSession.epoch}-${model.currentStepIndex}`}
         isActive={rightView === "2d"}
         canUndo={model.canUndo}
         canRedo={model.canRedo}
