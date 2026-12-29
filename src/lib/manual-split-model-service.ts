@@ -2,6 +2,7 @@ import type { DownloadPort, STLExportWorkerPort } from "./model-ports";
 import type { FlatTraySnapshot } from "./manual-split-plan";
 import type { WorkerResponse } from "./worker/tray.worker";
 import { exportModelArtifactBundle } from "./model-artifact-bundle";
+import { gridLayoutName } from "./model-filenames";
 
 type RealizedParts = Extract<WorkerResponse, { type: "MANUAL_SPLIT_PARTS_SUCCESS" }>["parts"];
 
@@ -16,7 +17,7 @@ export async function exportManualSplitFiles(
   isCurrent: () => boolean,
 ) {
   const label = snapshot.mode === "grid"
-    ? `tray_${snapshot.params.columns}x${snapshot.params.rows}`
+    ? `tray_${gridLayoutName(snapshot.params)}`
     : `custom_tray_${snapshot.params.slots.length}slots`;
   function verifyCurrent() {
     if (!isCurrent()) throw new Error("布局或拆件设置已修改，请重新导出");

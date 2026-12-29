@@ -20,7 +20,7 @@ export async function exportStepFiles(snapshot: FlatTraySnapshot, scope: StepSco
     const filename = (id?: string) => {
       if (enabled && (id === "body" || id === "lid")) {
         const boxName = snapshot.mode === "grid"
-          ? generateGridBoxSTLFilename(outerWidth, outerDepth, outerHeight, snapshot.params.columns, snapshot.params.rows, id)
+          ? generateGridBoxSTLFilename(outerWidth, outerDepth, outerHeight, snapshot.params, id)
           : generateCustomBoxSTLFilename(outerWidth, outerDepth, outerHeight, snapshot.params.slots.length, id);
         return boxName.replace(/\.stl$/i, ".step");
       }

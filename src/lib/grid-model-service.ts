@@ -5,7 +5,7 @@ import { exportModelArtifactBundle } from "@/lib/model-artifact-bundle";
 import type { DownloadPort, GridGeometry, GridWorkerPort } from "@/lib/model-ports";
 import {
   generateGridBoxSTLFilename,
-  generateSTLFilename,
+  gridLayoutName,
 } from "@/lib/model-filenames";
 import type { TrayParams } from "@/types/tray";
 import {
@@ -40,11 +40,12 @@ export async function generateGridPreview(
 }
 
 export function getGridSTLFilename(params: TrayParams): string {
+  const prefix = `tray_${gridLayoutName(params)}`;
   if (isRectangularGridSlot(params)) {
     const slot = getGridSlotGeometry(params);
-    return `tray_${params.columns}x${params.rows}_rectangle_${slot.baseWidth}x${slot.baseHeight}mm.stl`;
+    return `${prefix}_rectangle_${slot.baseWidth}x${slot.baseHeight}mm.stl`;
   }
-  return generateSTLFilename(params.rows, params.columns, params.holeDiameter);
+  return `${prefix}_${params.holeDiameter}mm.stl`;
 }
 
 export async function exportGridModelFiles(
@@ -60,16 +61,14 @@ export async function exportGridModelFiles(
       box.outerWidth,
       box.outerDepth,
       box.outerHeight,
-      snapshot.params.columns,
-      snapshot.params.rows,
+      snapshot.params,
       "body",
     );
     const lidFilename = generateGridBoxSTLFilename(
       box.outerWidth,
       box.outerDepth,
       box.outerHeight,
-      snapshot.params.columns,
-      snapshot.params.rows,
+      snapshot.params,
       "lid",
     );
     return exportModelArtifactBundle(

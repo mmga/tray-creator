@@ -14,19 +14,23 @@ const parts = ["1.1", "1.2"].map((id) => ({
   id, geometry, size: [10, 10, 2] as [number, number, number], rotation: 0 as const,
 }));
 
-it("依次下载编号 STL 和同一快照的拆件参数", async () => {
+it.each([
+  [false, "tray_2x1"],
+  [true, "tray_2x1_plate"],
+] as const)("仅底板开关为 %s 时，编号 STL 和拆件参数共用文件名前缀", async (basePlateOnly, prefix) => {
+  const current = captureModeParamSnapshot("grid", { ...snapshot.params, basePlateOnly });
   const worker = {
     generateManualSplitParts: vi.fn().mockResolvedValue(parts),
     exportSTL: vi.fn(async (_geometry, filename: string) => ({ filename, blob: new Blob(["stl"]) })),
   };
   const downloadBlob = vi.fn<(blob: Blob, filename: string) => void>();
-  await exportManualSplitFiles(snapshot, worker, { downloadBlob }, () => true);
-  expect(worker.generateManualSplitParts).toHaveBeenCalledWith(snapshot, true);
-  expect(worker.exportSTL).toHaveBeenCalledWith(geometry, "tray_2x1_part_1-1.stl", true);
+  await exportManualSplitFiles(current, worker, { downloadBlob }, () => true);
+  expect(worker.generateManualSplitParts).toHaveBeenCalledWith(current, true);
+  expect(worker.exportSTL).toHaveBeenCalledWith(geometry, `${prefix}_part_1-1.stl`, true);
   expect(downloadBlob.mock.calls.map(([, name]) => name)).toEqual([
-    "tray_2x1_part_1-1.stl", "tray_2x1_part_1-2.stl", "tray_2x1_parts.json",
+    `${prefix}_part_1-1.stl`, `${prefix}_part_1-2.stl`, `${prefix}_parts.json`,
   ]);
-  expect(JSON.parse(await downloadBlob.mock.calls[2][0].text()).params.manualSplit).toEqual(snapshot.params.manualSplit);
+  expect(JSON.parse(await downloadBlob.mock.calls[2][0].text()).params.manualSplit).toEqual(current.params.manualSplit);
 });
 
 it("准备期间布局改变或任一 STL 失败时，不触发部分下载", async () => {

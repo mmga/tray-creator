@@ -67,6 +67,7 @@ describe("grid model service", () => {
     };
 
     expect(getGridSTLFilename(DEFAULT_TRAY_PARAMS)).toBe("tray_2x5_32mm.stl");
+    expect(getGridSTLFilename({ ...DEFAULT_TRAY_PARAMS, basePlateOnly: true })).toBe("tray_2x5_plate_32mm.stl");
 
     await exportGridModelFiles(
       captureModeParamSnapshot("grid", DEFAULT_TRAY_PARAMS),
@@ -118,6 +119,9 @@ describe("grid model service", () => {
 
     expect(getGridSTLFilename(rectangularParams)).toBe(
       "tray_2x5_rectangle_30x60mm.stl",
+    );
+    expect(getGridSTLFilename({ ...rectangularParams, basePlateOnly: true })).toBe(
+      "tray_2x5_plate_rectangle_30x60mm.stl",
     );
   });
 
