@@ -12,7 +12,7 @@ import { validateGridBox } from "@/lib/grid-layout-math";
 import { STACKABLE_BOX_DEFAULTS } from "@/lib/stackable-box";
 import { CUSTOM_LAYOUT_DEFAULTS } from "@/lib/custom-config";
 import { STEPPED_LAYOUT_DEFAULTS } from "@/lib/stepped-config";
-import { customContouredStateForTest } from "@/test/contoured-state";
+import { customContouredStateForTest, steppedContouredStateForTest } from "@/test/contoured-state";
 import type { CustomLayoutParams, SteppedLayoutParams } from "@/types/custom-tray";
 
 describe("Base-hole Construction Plan Interface", () => {
@@ -212,6 +212,25 @@ describe("Base-hole Construction Plan Interface", () => {
       baseHoleStructure: "magnetic-base-hole",
     }).violations;
     expect(adjacent.some((item) => item.slotIds.length === 2)).toBe(true);
+  });
+
+  it.each([[0.4, true], [0.5, false]] as const)("旋转椭圆按最薄处检查弧形磁吸腔侧壁，边距 %s mm", (spacing, blocked) => {
+    const slot = { id: "tilted", shape: "ellipse" as const, width: 60, height: 25, x: 60, y: 50,
+      rotation: 5.625, outerOffset: 0.25, profileExponent: 2.05 };
+    const common = { footprintStyle: "contoured" as const, spacing, boundarySpacingIndependent: false,
+      baseHoleStructure: "magnetic-base-hole" as const, smallBaseHoleSize: "25" as const };
+    const custom = { ...CUSTOM_LAYOUT_DEFAULTS, ...common, slots: [slot] };
+    const stepped = { ...STEPPED_LAYOUT_DEFAULTS, ...common,
+      slots: [{ ...slot, groupId: STEPPED_LAYOUT_DEFAULTS.groups[0].id }] };
+    const plans = [
+      createCustomBaseHoleConstructionPlan(custom, { contouredState: customContouredStateForTest(custom) }),
+      createSteppedBaseHoleConstructionPlan(stepped, { contouredState: steppedContouredStateForTest(stepped) }),
+    ];
+    for (const plan of plans) {
+      expect(plan.instructions).toMatchObject([{ diameter: 25.2 }]);
+      expect(plan.blocked).toBe(blocked);
+      expect(plan.violations.map(v => v.slotIds)).toEqual(blocked ? [["tilted"]] : []);
+    }
   });
 
   it.each(["contoured", "polygonal"] as const)("%s 按实际外缘评估磁吸孔边缘", (footprintStyle) => {

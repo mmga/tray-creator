@@ -2,16 +2,12 @@ import { geometries, primitives } from "@jscad/modeling";
 import type { MagnetHoleLayout } from "@/types/magnet-post-hole";
 import { createProjectedMagnetPostHolePlan, type MagnetPostHoleTarget } from "./base-hole-construction-plan";
 import { RENDER_CONFIG } from "./config";
-import { circleFitsMaterialEdges, sampleSlotProfilePoints, type SlotProfilePoint } from "./slot-profile-geometry";
+import { circleFitsMaterialEdges, ringEdges, sampleSlotProfilePoints, type SlotProfilePoint } from "./slot-profile-geometry";
 import type { TrayBodyProfile } from "./tray-body-profiles";
 import type { ConstructedContouredFootprint } from "./contoured-footprint";
 import type { FlatTrayGroove } from "./flat-tray-construction";
 
 type Ring = readonly SlotProfilePoint[];
-
-function ringEdges(ring: Ring) {
-  return ring.map((a, i) => [a, ring[(i + 1) % ring.length]] as const);
-}
 
 type Edges = ReturnType<typeof ringEdges>;
 

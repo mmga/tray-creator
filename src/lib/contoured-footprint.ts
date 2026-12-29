@@ -20,7 +20,7 @@ import {
   type OutlineCircle,
 } from "@/lib/outline-geometry";
 import { closeProfileContour } from "@/lib/profile-contour-closing";
-import { sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
+import { circleFitsMaterialEdges, ringEdges, sampleSlotProfilePoints } from "@/lib/slot-profile-geometry";
 import {
   clusterConnectivityCircles,
   getConnectivityRadius,
@@ -34,7 +34,6 @@ const { measureArea, measureBoundingBox } = measurements;
 const { circle } = primitives;
 const { rotateZ, translate } = transforms;
 const DEG_TO_RAD = Math.PI / 180;
-const CIRCLE_CONTAINMENT_SAMPLES = 32;
 const CONTOURED_PROFILE_SEGMENTS = RENDER_CONFIG.contouredProfileSegments;
 
 export interface ContouredFootprintSlot {
@@ -318,37 +317,13 @@ function ringArea(ring: readonly ContouredFootprintPoint[]) {
   return area / 2;
 }
 
-function pointInBody(
-  x: number,
-  y: number,
-  body: ContouredFootprintBody,
-): boolean {
-  let inside = false;
-  for (const ring of body.outlines) {
-    if (pointInRing(x, y, ring)) inside = !inside;
-  }
-  return inside;
-}
-
-function circleFitsFootprint(
-  bodies: readonly ContouredFootprintBody[],
-  x: number,
-  y: number,
-  radius: number,
-): boolean {
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius < 0) {
-    return false;
-  }
-  return bodies.some((body) => {
-    if (!pointInBody(x, y, body)) return false;
-    for (let index = 0; index < CIRCLE_CONTAINMENT_SAMPLES; index += 1) {
-      const angle = (Math.PI * 2 * index) / CIRCLE_CONTAINMENT_SAMPLES;
-      const sampleX = x + Math.cos(angle) * radius;
-      const sampleY = y + Math.sin(angle) * radius;
-      if (!pointInBody(sampleX, sampleY, body)) return false;
-    }
-    return true;
-  });
+function createCircleContainmentCheck(bodies: readonly ContouredFootprintBody[]) {
+  // 只在校验孔位时展开边。逐段检查外缘和内环，避免漏掉采样角之间的薄壁。
+  let edges: ReturnType<typeof ringEdges>[] | undefined;
+  return (x: number, y: number, radius: number) => {
+    edges ??= bodies.map(body => body.outlines.flatMap(ringEdges));
+    return edges.some(body => circleFitsMaterialEdges(body, x, y, radius));
+  };
 }
 
 function invalidNumber(value: number) {
@@ -556,8 +531,7 @@ function constructRequest(
     bounds,
     area: bodies.reduce((sum, body) => sum + body.area, 0),
     diagnostics,
-    containsExpandedCircle: polygonal?.containsExpandedCircle ?? ((x, y, radius) =>
-      circleFitsFootprint(bodies, x, y, radius)),
+    containsExpandedCircle: polygonal?.containsExpandedCircle ?? createCircleContainmentCheck(bodies),
   };
 }
 

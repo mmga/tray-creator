@@ -6,9 +6,14 @@ export interface SlotProfilePoint {
   y: number;
 }
 
+export function ringEdges(ring: readonly SlotProfilePoint[]) {
+  return ring.map((a, i) => [a, ring[(i + 1) % ring.length]] as const);
+}
+
 export function circleFitsMaterialEdges(
   edges: readonly (readonly [SlotProfilePoint, SlotProfilePoint])[], x: number, y: number, radius: number,
 ): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius) || radius < 0) return false;
   let inside = false;
   const left = x - radius, right = x + radius, bottom = y - radius, top = y + radius;
   for (const [a, b] of edges) {

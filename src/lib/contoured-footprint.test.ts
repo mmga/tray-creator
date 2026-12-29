@@ -170,6 +170,9 @@ describe("Contoured Footprint Construction", () => {
 
     expect(footprint.containsExpandedCircle(50, 50, 8)).toBe(true);
     expect(footprint.containsExpandedCircle(0, 0, 8)).toBe(false);
+    expect(footprint.containsExpandedCircle(50, 50, -1)).toBe(false);
+    expect(footprint.containsExpandedCircle(NaN, 50, 8)).toBe(false);
+    expect(footprint.containsExpandedCircle(50, 50, Infinity)).toBe(false);
   });
 
   it("重复请求 key 原子失败且返回稳定错误码", () => {
