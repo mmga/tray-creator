@@ -626,6 +626,20 @@ describe("CAD Stepped Construction geometry", () => {
   });
 
   it.each([
+    [0, false, 3], [1.2, true, 3.6], [2, false, 4.2], [2, true, 4.2],
+  ] as const)("上层深槽延续至下件的实际槽底（装配深度 %s，内缩 %s，槽深 %s）", (splitGrooveDepth, enableSplitRecess, holeDepth) => {
+    const params = createParams();
+    params.groups[1].bottomHeight = 12;
+    params.slots.push({ ...params.slots[0], id: "low-right", x: 200 });
+    Object.assign(params, { footprintStyle: "rectangular", splitGrooveType: "inset", splitGrooveDepth, enableSplitRecess, holeDepth });
+    const [lower] = createSteppedCadSplitParts(params);
+    const floor = 12 - holeDepth;
+    const expected = sumHorizontalFaceAreaNear(createSteppedCadTrayModel(params), floor);
+    expect(expected).toBeGreaterThan(480);
+    expect(sumHorizontalFaceAreaNear(lower.geometry, floor)).toBeCloseTo(expected, 4);
+  });
+
+  it.each([
     [false, 2, true], [false, 4.8, true], [false, 4.9, false],
     [true, 2, true], [true, 2.8, true], [true, 3, false],
   ] as const)("分件定位柱和孔不得打穿上层槽底（装配槽 %s，高差 %s mm）", (recess, rise, blocked) => {

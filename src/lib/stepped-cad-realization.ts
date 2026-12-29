@@ -405,6 +405,11 @@ function buildSplitPartRealizationPlans({
 ): CadSplitPartRealizationPlan[] {
   const grooveDepth = params.splitGrooveDepth;
   const splitUnits = partitionPlan.units;
+  // 分件只拥有本组的槽位，但凹槽可能穿过装配面，槽底落在更低的分件内。
+  const throughCuts = splitUnits.flatMap(unit => unit.slotHoles.flatMap(slot => {
+    const floor = slot.topHeight - slot.depth;
+    return floor < unit.externalBaseHeight - 1e-6 ? [slotLayer(slot, floor, unit.externalBaseHeight)] : [];
+  }));
   const assemblyMode = resolveSplitAssemblyMode(params);
   const baseHoleStructure = resolveSteppedBaseHoleStructure(params);
   const profileUnitByKey = new Map(
@@ -510,13 +515,22 @@ function buildSplitPartRealizationPlans({
       }));
     }
 
+    const cuts = trayCuts(splitUnit, params);
+    for (const cut of throughCuts) {
+      if (cut.toHeight < splitUnit.maxHeight || cut.fromHeight >= splitUnit.maxHeight) continue;
+      if (profileUnit.layerProfiles.some(layer => layer.toHeight > cut.fromHeight + 1e-6 &&
+          !isEmptyGeom2(intersectFootprints(layer.footprint, cut.footprint)))) {
+        cuts.push({ ...cut, toHeight: splitUnit.maxHeight });
+      }
+    }
+
     const filenameLabel = `part_${String(index + 1).padStart(2, "0")}_${buildSplitPartIdLabel(splitUnit.groups)}`;
     return [{
       body: profileUnit.layerProfiles,
       assemblyAdditions,
       assemblyCuts,
       manufacturingAdditions,
-      cuts: trayCuts(splitUnit, params),
+      cuts,
       metadata: {
         index,
         filenameLabel,
