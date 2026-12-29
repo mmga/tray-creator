@@ -83,6 +83,7 @@ export interface CustomTrayResultProjection extends TrayResultProjectionBase {
   contourBodyCount: number;
   polygonSideCount?: number;
   footprintArea: number;
+  upperDimensions?: { width: number; depth: number };
 }
 
 export interface BaseConverterResultProjection extends TrayResultProjectionBase {
@@ -321,30 +322,8 @@ export function projectCustomTrayResult(
       };
   const footprintStyle = footprint.footprintStyle;
   const sizingMode = footprint.sizingMode;
-
-  // contoured 时尺寸完全由派生轮廓外接框决定，忽略 effectiveDimensions 上游计算（避免双轨）
-  const width = box.enabled
-    ? box.outerWidth
-    : footprintStyle !== "rectangular"
-      ? (footprint.width > 0 ? footprint.width : params.trayWidth)
-      : sizingMode === "fixed"
-        ? modelDimensions.width
-        : effectiveDimensions.width > 0
-          ? effectiveDimensions.width
-          : params.trayWidth;
-  const depth = box.enabled
-    ? box.outerDepth
-    : footprintStyle !== "rectangular"
-      ? (footprint.depth > 0 ? footprint.depth : params.trayDepth)
-      : sizingMode === "fixed"
-        ? modelDimensions.depth
-        : effectiveDimensions.depth > 0
-          ? effectiveDimensions.depth
-          : params.trayDepth;
-  const common = projectCommon(
-    { width, depth, height: modelDimensions.height },
-    state,
-  );
+  // 自动矩形的上沿不含两侧斜面，打印限制和占地统一按成品外形。
+  const common = projectCommon(modelDimensions, state);
 
   const footprintKind =
     footprintStyle === "polygonal" ? ("polygonal-footprint" as const)
@@ -363,6 +342,8 @@ export function projectCustomTrayResult(
     sizingMode,
     footprintKind,
     contourBodyCount: footprint.contourBodyCount,
+    ...(footprintKind === "effective-baseplate" && footprint.hasSlots && !box.enabled && params.sideBevelWidth > 0
+      ? { upperDimensions: effectiveDimensions } : {}),
     ...(footprintStyle === "polygonal" && contouredState.status === "ready"
       ? { polygonSideCount: contouredState.value.polygonSideCount } : {}),
     footprintArea: finiteOrZero(common.dimensions.width * common.dimensions.depth),

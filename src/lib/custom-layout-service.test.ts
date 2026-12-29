@@ -162,7 +162,7 @@ describe("custom layout service", () => {
     ).resolves.toContain('"mode": "custom"');
   });
 
-  it("uses derived outer dimensions for automatic filenames when side bevel is enabled", () => {
+  it("自动矩形命名缺少导出尺寸时取含斜面的外形，显式尺寸不再外扩", () => {
     const params = {
       ...CUSTOM_LAYOUT_DEFAULTS,
       boundarySpacing: 3,
@@ -216,6 +216,7 @@ describe("custom layout service", () => {
       ],
     };
 
+    expect(getCustomSTLFilename(params)).toBe("tray_custom_50x32_4slots.stl");
     expect(
       getCustomSTLFilename(params, calculateCustomEffectiveDimensions(params)),
     ).toBe("tray_custom_46x28_4slots.stl");

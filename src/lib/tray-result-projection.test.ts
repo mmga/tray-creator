@@ -62,9 +62,27 @@ describe("Tray Result Projection", () => {
     expect(result.weight).toEqual({ status: "unavailable" });
   });
 
+  it("自动矩形按底部外尺寸判断打印超限，并保留上沿尺寸", () => {
+    const slot = { shape: "circle" as const, width: 10, height: 10, slotWidth: 10, slotHeight: 10, rotation: 0 };
+    const params = { ...CUSTOM_LAYOUT_DEFAULTS, sideBevelWidth: 3, spacing: 3,
+      slots: [{ ...slot, id: "a", x: 30, y: 20 }, { ...slot, id: "b", x: 272, y: 20 }] };
+    const upper = { width: 258, depth: 16 };
+    const result = projectCustomTrayResult(params, upper, idleState);
+    expect(result).toMatchObject({
+      dimensions: { width: 264, depth: 22 }, upperDimensions: upper, footprintArea: 5808,
+      buildLimit: { oversized: true, widthExceeded: true, depthExceeded: false },
+    });
+    const exact = projectCustomTrayResult({ ...params, sideBevelWidth: 1 }, upper, idleState);
+    expect(exact.dimensions.width).toBe(260);
+    expect(exact.buildLimit.oversized).toBe(false);
+    expect(projectCustomTrayResult({ ...params, traySizingMode: "fixed" }, upper, idleState)
+      .upperDimensions).toBeUndefined();
+  });
+
   it("区分 custom 的 Effective Baseplate 与 Fixed Tray Outer Footprint", () => {
+    const slot = { shape: "circle" as const, width: 10, height: 10, slotWidth: 10, slotHeight: 10, rotation: 0 };
     const automatic = projectCustomTrayResult(
-      CUSTOM_LAYOUT_DEFAULTS,
+      { ...CUSTOM_LAYOUT_DEFAULTS, slots: [{ ...slot, id: "a", x: 0, y: 0 }, { ...slot, id: "b", x: 68, y: 76 }] },
       { width: 88, depth: 96 },
       idleState,
     );
@@ -76,7 +94,8 @@ describe("Tray Result Projection", () => {
 
     expect(automatic.footprintKind).toBe("effective-baseplate");
     expect(automatic.footprintStyle).toBe("rectangular");
-    expect(automatic.contourBodyCount).toBe(0); // 默认无槽
+    expect(automatic.contourBodyCount).toBe(1);
+    expect(projectCustomTrayResult(CUSTOM_LAYOUT_DEFAULTS, { width: 0, depth: 0 }, idleState).contourBodyCount).toBe(0);
     expect(automatic.dimensions).toEqual(
       expect.objectContaining({ width: 88, depth: 96 }),
     );

@@ -1,6 +1,5 @@
 import type * as THREE from "three";
 import {
-  calculateCustomEffectiveDimensions,
   calculateCustomTrayFootprint,
   resolveCustomFootprintStyle,
   resolveCustomTraySizingMode,
@@ -47,12 +46,12 @@ export function getCustomSTLFilename(
   params: CustomLayoutParams,
   effectiveDimensions?: LayoutExtents,
 ): string {
-  if (!effectiveDimensions && params.footprintStyle === "polygonal") {
+  if (!effectiveDimensions && resolveCustomFootprintStyle(params) !== "rectangular") {
     const outcome = constructCustomContouredFootprintOutcome(projectCustomContouredFootprintInput(params));
     if (!outcome.ok) throw new Error(outcome.error.message);
     effectiveDimensions = calculateCustomTrayFootprint(params, { status: "ready", value: outcome.value });
   }
-  effectiveDimensions ??= calculateCustomEffectiveDimensions(params);
+  effectiveDimensions ??= calculateCustomTrayFootprint(params);
   const isFixed = resolveCustomFootprintStyle(params) === "rectangular"
     && resolveCustomTraySizingMode(params) === "fixed";
   const exportWidth = isFixed

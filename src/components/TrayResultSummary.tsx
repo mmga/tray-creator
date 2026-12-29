@@ -57,6 +57,12 @@ function modeSpecificMetrics(result: TrayResultProjection) {
                 : result.polygonSideCount < 3 ? `${result.polygonSideCount} 条直边` : `${result.polygonSideCount} 边形`} />
           )}
           <ResultMetric label="占地面积" value={`${result.footprintArea.toFixed(0)} mm²`} />
+          {result.upperDimensions && (
+            <>
+              <ResultMetric label="上沿长度" value={`${result.upperDimensions.width.toFixed(1)} mm`} />
+              <ResultMetric label="上沿宽度" value={`${result.upperDimensions.depth.toFixed(1)} mm`} />
+            </>
+          )}
         </>
       );
     case "base-converter":

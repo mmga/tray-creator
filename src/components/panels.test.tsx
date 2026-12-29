@@ -1050,7 +1050,7 @@ describe("CustomPanel", { timeout: 15000 }, () => {
     expect(screen.queryByRole("button", { name: "随机排列" })).not.toBeInTheDocument();
   });
 
-  it("shows custom statistics from the calculated upper edge dimensions", () => {
+  it("自定义斜面摘要同时展示成品尺寸、占地面积和原有上沿尺寸", () => {
     const params = {
       ...CUSTOM_LAYOUT_DEFAULTS,
       boundarySpacing: 3,
@@ -1122,7 +1122,11 @@ describe("CustomPanel", { timeout: 15000 }, () => {
     expect(screen.getByText("有效底板")).toBeInTheDocument();
     expect(screen.getByText("长度")).toBeInTheDocument();
     expect(screen.getByText("宽度")).toBeInTheDocument();
-    expect(screen.queryByText("50.0 mm")).not.toBeInTheDocument();
+    expect(screen.getByText("上沿长度")).toBeInTheDocument();
+    expect(screen.getByText("上沿宽度")).toBeInTheDocument();
+    expect(screen.getByText("50.0 mm")).toBeInTheDocument();
+    expect(screen.getByText("32.0 mm")).toBeInTheDocument();
+    expect(screen.getByText("1600 mm²")).toBeInTheDocument();
   });
 
   it("自动外缘零边距提示当前间距控件，排除固定外形、圆角外扩和空盘", () => {
