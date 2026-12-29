@@ -38,6 +38,7 @@ interface CustomDraftActionAreaProps {
   magnetHoles: MagnetHoleSource;
   params: CustomLayoutParams;
   isGenerating: boolean;
+  needsPreview: boolean;
   isPreviewStale: boolean;
   blockingReason: string | null;
   onGenerate: () => void;
@@ -51,6 +52,7 @@ function CustomDraftActionArea({
   magnetHoles,
   params,
   isGenerating,
+  needsPreview,
   isPreviewStale,
   blockingReason,
   onGenerate,
@@ -62,7 +64,7 @@ function CustomDraftActionArea({
   const [autoPreview, setAutoPreview] = useState(false);
 
   useAutoPreview(params, {
-    enabled: autoPreview,
+    enabled: autoPreview && needsPreview,
     isGenerating,
     isBlocked: Boolean(blockingReason),
     onGenerate,
@@ -142,12 +144,14 @@ export function useCustomWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, closePatterns, model]);
 
+  const needsPreview = !model.threeGeometry || model.isPreviewStale;
   const actions = useMemo(
     () => (
       <CustomDraftActionArea
         magnetHoles={{ mode: "custom", plan: model.baseHolePlan, hollowing: model.committedBottomHollowing }}
         params={persistedParams}
         isGenerating={model.isGenerating}
+        needsPreview={needsPreview}
         isPreviewStale={model.isPreviewStale}
         blockingReason={blockingReason}
         onGenerate={model.handleGenerate}
@@ -165,6 +169,7 @@ export function useCustomWorkspace({
       model.handleGenerate,
       blockingReason,
       model.isGenerating,
+      needsPreview,
       model.isPreviewStale,
       persistedParams,
       onRequestParamImport,

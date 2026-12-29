@@ -32,6 +32,7 @@ interface GridDraftActionAreaProps {
   magnetHoles: MagnetHoleSource;
   params: TrayParams;
   isGenerating: boolean;
+  needsPreview: boolean;
   isPreviewStale: boolean;
   blockingReason: string | null;
   onGenerate: () => void;
@@ -45,6 +46,7 @@ function GridDraftActionArea({
   magnetHoles,
   params,
   isGenerating,
+  needsPreview,
   isPreviewStale,
   blockingReason,
   onGenerate,
@@ -56,7 +58,7 @@ function GridDraftActionArea({
   const [autoPreview, setAutoPreview] = useState(false);
 
   useAutoPreview(params, {
-    enabled: autoPreview,
+    enabled: autoPreview && needsPreview,
     isGenerating,
     isBlocked: Boolean(blockingReason),
     onGenerate,
@@ -125,12 +127,14 @@ export function useGridWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, model]);
 
+  const needsPreview = !model.threeGeometry || model.isPreviewStale;
   const actions = useMemo(
     () => (
       <GridDraftActionArea
         magnetHoles={{ mode: "grid", plan: model.baseHolePlan }}
         params={model.params}
         isGenerating={model.isGenerating}
+        needsPreview={needsPreview}
         isPreviewStale={model.isPreviewStale}
         blockingReason={blockingReason}
         onGenerate={model.handleGenerate}
@@ -147,6 +151,7 @@ export function useGridWorkspace({
       model.handleGenerate,
       blockingReason,
       model.isGenerating,
+      needsPreview,
       model.isPreviewStale,
       model.params,
       onRequestParamImport,

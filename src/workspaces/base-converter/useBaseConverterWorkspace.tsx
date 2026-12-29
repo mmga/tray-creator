@@ -36,6 +36,7 @@ const BaseConverterPanel = dynamic(
 interface BaseConverterActionAreaProps {
   params: BaseConverterParams;
   isGenerating: boolean;
+  needsPreview: boolean;
   onGenerate: () => void;
   onExportSTL: () => void;
   onReset: () => void;
@@ -46,6 +47,7 @@ interface BaseConverterActionAreaProps {
 function BaseConverterActionArea({
   params,
   isGenerating,
+  needsPreview,
   onGenerate,
   onExportSTL,
   onReset,
@@ -55,7 +57,7 @@ function BaseConverterActionArea({
   const [autoPreview, setAutoPreview] = useState(true);
   const blockingReason = useMemo(() => getBaseConverterBlockingReason(params), [params]);
   useAutoPreview(params, {
-    enabled: autoPreview,
+    enabled: autoPreview && needsPreview,
     isGenerating,
     isBlocked: blockingReason !== null,
     onGenerate,
@@ -164,17 +166,19 @@ export function useBaseConverterWorkspace({
     clearDraftBinding();
   }, [clearDraftBinding, model]);
 
+  const needsPreview = !model.threeGeometry || model.isPreviewStale;
   const actions = useMemo(() => (
     <BaseConverterActionArea
       params={model.params}
       isGenerating={model.isGenerating}
+      needsPreview={needsPreview}
       onGenerate={model.handleGenerate}
       onExportSTL={model.handleExportSTL}
       onReset={onRequestReset}
       onRequestParamImport={onRequestParamImport}
       draftActions={draftActions}
     />
-  ), [draftActions, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, onRequestParamImport, onRequestReset]);
+  ), [draftActions, model.handleExportSTL, model.handleGenerate, model.isGenerating, model.params, needsPreview, onRequestParamImport, onRequestReset]);
 
   const panel = (
     <BaseConverterPanel

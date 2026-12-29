@@ -202,6 +202,34 @@ describe("Mode Workspace Draft Action Area", () => {
     );
   });
 
+  it.each([
+    { label: "首次进入", geometry: null, stale: false, enabled: true },
+    { label: "已有当前模型", geometry: {}, stale: false, enabled: false },
+    { label: "已有旧模型", geometry: {}, stale: true, enabled: true },
+  ])("底盘自动预览按模型状态调度，$label", ({ geometry, stale, enabled }) => {
+    const model = {
+      params: BASE_CONVERTER_DEFAULTS,
+      viewParams: BASE_CONVERTER_DEFAULTS,
+      isGenerating: false,
+      isPreviewStale: stale,
+      threeGeometry: geometry,
+      handleGenerate: vi.fn(),
+    };
+    const { result } = renderHook(() => useBaseConverterWorkspace({
+      model: model as never,
+      onRequestParamImport: vi.fn(),
+      onRequestReset: requestResetMock,
+      onRequestDraftLoad: requestDraftLoadMock,
+    }));
+    renderWorkspacePanel(result.current.panel);
+    expect(useAutoPreviewMock).toHaveBeenLastCalledWith(
+      model.params,
+      expect.objectContaining({ enabled, isBlocked: false }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "锻造" }));
+    expect(model.handleGenerate).toHaveBeenCalledTimes(1);
+  });
+
   it("转换底盘默认启用 300ms 自动预览，并在几何不兼容时阻断生成与导出", () => {
     const source = SOURCE_BASE_STANDARDS.find(
       (entry) => entry.id === "source-50x100",
