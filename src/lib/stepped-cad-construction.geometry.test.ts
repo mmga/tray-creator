@@ -834,6 +834,36 @@ describe("CAD Stepped Construction geometry", () => {
     expect(measureVolume(geometry)).toBeGreaterThan(0);
   });
 
+  it.each(["auto", "fixed"] as const)("矩形分件保留 %s 整板、圆角及中层对高层的支撑", (traySizingMode) => {
+    const params: SteppedLayoutParams = {
+      ...createParams(), footprintStyle: "rectangular", traySizingMode, cornerRadius: 4, splitGrooveDepth: 0,
+    };
+    params.groups.push({ ...params.groups[1], id: "top", bottomHeight: 30 });
+    params.slots.push({ ...params.slots[1], id: "slot-top", x: 200, groupId: "top" });
+    const whole = createSteppedCadTrayModel(params);
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(3);
+    expect(measureBoundingBox(parts[0].geometry)[0]).toEqual(measureBoundingBox(whole)[0]);
+    expect(sumHorizontalFaceAreaNear(parts[0].geometry, 0)).toBeCloseTo(sumHorizontalFaceAreaNear(whole, 0), 5);
+    expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0)).toBeCloseTo(measureVolume(whole), 4);
+  });
+
+  it.each(["同高分开", "合并外伸"] as const)("矩形阶梯%s时按真实高度带分件", (mode) => {
+    const params: SteppedLayoutParams = {
+      ...createParams(), footprintStyle: "rectangular", traySizingMode: "fixed",
+      trayWidth: 180, trayDepth: 180, splitGrooveDepth: 0,
+    };
+    if (mode === "同高分开") params.groups[1].bottomHeight = 10;
+    else {
+      params.groups[1].splitPartGroupId = params.groups[0].id;
+      params.slots[1].x = 180;
+    }
+    const parts = createSteppedCadSplitParts(params);
+    expect(parts).toHaveLength(mode === "同高分开" ? 2 : 1);
+    expect(parts.reduce((sum, part) => sum + measureVolume(part.geometry), 0))
+      .toBeCloseTo(measureVolume(createSteppedCadTrayModel(params)), 4);
+  });
+
   it("Rectangular Stepped Footprint 生成有效的拆件", () => {
     const params = {
       ...createParams(),

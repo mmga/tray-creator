@@ -5,6 +5,7 @@ import type {
   SteppedCadBaseHoleFeature,
   SteppedCadFeatureGraph,
   SteppedCadGroupFeature,
+  SteppedCadLayerFeature,
   SteppedCadMagnetPostHoleFeature,
   SteppedCadSlotHoleFeature,
 } from "@/lib/stepped-cad-feature-graph";
@@ -27,11 +28,13 @@ export interface SteppedCadSplitPartitionRequest {
     | "magnetPostHoles"
   >;
   layoutGroups: readonly Pick<SlotGroup, "id" | "splitPartGroupId">[];
+  rectangularLayers?: readonly SteppedCadLayerFeature[];
 }
 
 export interface SteppedCadPartitionedGroup {
   group: SteppedCadGroupFeature;
   footprint: Geom2;
+  fromHeight: number;
 }
 
 export interface SteppedCadSupportFootprintAtHeight {
@@ -225,13 +228,16 @@ function buildPartitionFootprints(
 function buildPartitionedGroups(
   unit: MutableSplitUnit,
   partitionFootprint: Geom2 | null,
+  baseHeight: number,
+  rectangularLayers: ReadonlyMap<number, SteppedCadLayerFeature>,
 ) {
   return unit.groups
     .map<SteppedCadPartitionedGroup | null>((group) => {
-      const footprint = partitionFootprint
-        ? intersectFootprints(group.footprint, partitionFootprint)
-        : group.footprint;
-      return isEmptyGeom2(footprint) ? null : { group, footprint };
+      // 矩形整件的底板和上层包络由高度带定义，单组外框不包含同层的其他材料。
+      const layer = rectangularLayers.get(group.columnHeight);
+      const source = layer?.footprint ?? group.footprint;
+      const footprint = partitionFootprint ? intersectFootprints(source, partitionFootprint) : source;
+      return isEmptyGeom2(footprint) ? null : { group, footprint, fromHeight: layer?.fromHeight ?? baseHeight };
     })
     .filter((entry): entry is SteppedCadPartitionedGroup => entry !== null);
 }
@@ -292,6 +298,7 @@ export function buildSteppedCadSplitPartitionPlan(
   request: SteppedCadSplitPartitionRequest,
 ): SteppedCadSplitPartitionPlan {
   const mutableUnits = buildSplitUnits(request);
+  const rectangularLayers = new Map(request.rectangularLayers?.map(layer => [layer.toHeight, layer]));
   const partitions = buildPartitionFootprints(
     mutableUnits,
     request.graph.trayWidth,
@@ -301,7 +308,8 @@ export function buildSteppedCadSplitPartitionPlan(
   return {
     units: mutableUnits.map((unit) => {
       const partitionFootprint = partitions.get(unit.unitKey) ?? null;
-      const partitionedGroups = buildPartitionedGroups(unit, partitionFootprint);
+      const externalBaseHeight = rectangularLayers.get(unit.minHeight)?.fromHeight ?? getExternalBaseHeight(unit, mutableUnits);
+      const partitionedGroups = buildPartitionedGroups(unit, partitionFootprint, externalBaseHeight, rectangularLayers);
       const supportFootprint = partitionedGroups.length > 0
         ? unionGeom2Parts(partitionedGroups.map((entry) => entry.footprint))
         : null;
@@ -315,7 +323,7 @@ export function buildSteppedCadSplitPartitionPlan(
         magnetPostHoles: unit.magnetPostHoles,
         minHeight: unit.minHeight,
         maxHeight: unit.maxHeight,
-        externalBaseHeight: getExternalBaseHeight(unit, mutableUnits),
+        externalBaseHeight,
         partitionFootprint,
         partitionedGroups,
         supportFootprint,

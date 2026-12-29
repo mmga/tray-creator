@@ -239,8 +239,8 @@ function buildInterfaceProfiles(
 
   const interfaces: SteppedCadSplitInterfaceProfile[] = [];
   for (const lowerUnit of splitUnits) {
-    const lowerBaseHeight = lowerUnit.externalBaseHeight;
-    const lowerHeights = new Set(lowerUnit.groups.map((group) => group.columnHeight));
+    const lowerHeights = new Map(lowerUnit.partitionedGroups.map(entry =>
+      [entry.group.columnHeight, entry.fromHeight]));
 
     for (const upperUnit of splitUnits) {
       if (upperUnit.unitKey === lowerUnit.unitKey) {
@@ -248,9 +248,8 @@ function buildInterfaceProfiles(
       }
 
       const interfaceHeight = upperUnit.externalBaseHeight;
-      if (!lowerHeights.has(interfaceHeight)) {
-        continue;
-      }
+      const lowerBaseHeight = lowerHeights.get(interfaceHeight);
+      if (lowerBaseHeight === undefined) continue;
 
       const lowerDepthCap = interfaceHeight - lowerBaseHeight;
       if (lowerDepthCap <= 0) {
@@ -432,7 +431,7 @@ function buildUnitLayerProfiles(
     const interfaceEntry = femaleByHeight.get(entry.group.columnHeight);
     const topHeight = entry.group.columnHeight;
     const lowerSliceTop = interfaceEntry
-      ? Math.max(baseHeight, topHeight - interfaceEntry.depth)
+      ? Math.max(entry.fromHeight, topHeight - interfaceEntry.depth)
       : topHeight;
 
     let bodyFootprint = entry.footprint;
@@ -457,10 +456,10 @@ function buildUnitLayerProfiles(
         });
       }
     }
-    if (lowerSliceTop > baseHeight) {
+    if (lowerSliceTop > entry.fromHeight) {
       layers.push({
         kind: "body-band",
-        fromHeight: baseHeight,
+        fromHeight: entry.fromHeight,
         toHeight: lowerSliceTop,
         footprint: bodyFootprint,
         interfaceHeight: interfaceEntry ? topHeight : undefined,
