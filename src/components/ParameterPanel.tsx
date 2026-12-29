@@ -38,6 +38,7 @@ import { projectGridTrayResult } from "@/lib/tray-result-projection";
 import {
   calculateGridBoxRequiredOuterSize,
   formatGridLayout,
+  shouldRemoveGridIslands,
   validateGridBox,
 } from "@/lib/grid-layout-math";
 import {
@@ -144,9 +145,15 @@ export default function ParameterPanel({
     !box.enabled && !isRectangularSlot && (params.rows === 1 || params.columns === 1);
   const structureMode = params.basePlateOnly
     ? "base-plate-only"
-    : params.halfCircleSlots && !box.enabled
+    : params.halfCircleSlots && canUseHalfCircleSlots
       ? "half-circle"
       : "full";
+  const tangentAxis = structureMode !== "full" || isRectangularSlot || shouldRemoveGridIslands(params)
+    ? null
+    : params.columns > 1 && spacingX === 0 ? "X"
+    : params.rows > 1 && spacingY === 0 ? "Y" : null;
+  const tangentSpacing = !tangentAxis ? null : !params.spacingIndependent ? "spacing"
+    : tangentAxis === "X" ? "spacingX" : "spacingY";
   const structureModeLabel =
     structureMode === "base-plate-only"
       ? "仅内嵌孔底板"
@@ -186,6 +193,12 @@ export default function ParameterPanel({
         : `⌀${params.holeDiameter}mm`} / ${spacingSummary}`,
       collapsible: true,
     },
+    ...(tangentSpacing ? [{
+      id: "grid-spacing",
+      label: PARAM_CONFIG[tangentSpacing].label,
+      parentSectionId: "layout",
+      status: "warning" as const,
+    }] : []),
     {
       id: "structure-mode",
       label: "结构模式",
@@ -223,12 +236,19 @@ export default function ParameterPanel({
           severity: "error",
           sectionId: "base-holes",
         }
-      : null;
+      : tangentSpacing
+        ? {
+            message: `${tangentAxis} 轴圆槽相切，STL 可能无法闭合。请增大「${PARAM_CONFIG[tangentSpacing].label}」。`,
+            severity: "warning",
+            sectionId: "grid-spacing",
+          }
+        : null;
 
   function sliderProps(key: keyof typeof PARAM_CONFIG) {
     const config = PARAM_CONFIG[key];
     return {
       label: config.label,
+      sectionId: key === tangentSpacing ? "grid-spacing" : undefined,
       config,
       unit: config.unit,
       onChange: (value: number) => updateParam(key, value),

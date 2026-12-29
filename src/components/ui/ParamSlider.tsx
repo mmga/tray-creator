@@ -4,11 +4,13 @@ import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { Slider } from "@/components/ui/slider";
 import { DraftNumberInput } from "@/components/ui/DraftNumberInput";
 import { Label } from "@/components/ui/label";
+import { useParameterAnchor } from "@/components/ParameterSidebar";
 
 const ARROW_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
 interface ParamSliderProps {
     label: string;
+    sectionId?: string;
     value: number;
     config: { min: number; max: number; step: number };
     onChange: (v: number) => void;
@@ -24,6 +26,7 @@ interface ParamSliderProps {
 /** 参数滑块：带数字输入框和单位显示 */
 export function ParamSlider({
     label,
+    sectionId,
     value,
     config,
     onChange,
@@ -35,6 +38,7 @@ export function ParamSlider({
     unit = "mm",
 }: ParamSliderProps) {
     const inputId = useId();
+    const anchorRef = useParameterAnchor(sectionId);
     const unitId = useId();
     // 防御 undefined：确保 input/slider 始终为受控状态
     const safeValue = Number.isFinite(value) ? value : config.min;
@@ -91,6 +95,7 @@ export function ParamSlider({
                 <div className="flex items-center gap-1.5">
                     <DraftNumberInput
                         id={inputId}
+                        ref={sectionId ? anchorRef : undefined}
                         aria-describedby={unitId}
                         value={safeValue}
                         min={allowOutOfRangeInput ? undefined : effectiveMin}

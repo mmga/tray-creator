@@ -21,7 +21,7 @@ import { useParameterSidebar } from "@/components/ParameterSidebar";
 
 function ActiveParameterIssue() {
   const issue = useParameterSidebar()?.issue;
-  return <output data-testid="active-parameter-issue" data-section={issue?.sectionId}>{issue?.message}</output>;
+  return <output data-testid="active-parameter-issue" data-section={issue?.sectionId} data-severity={issue?.severity}>{issue?.message}</output>;
 }
 
 async function openParameterDirectory() {
@@ -565,6 +565,30 @@ describe("ParameterPanel", { timeout: 15000 }, () => {
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     expect(updateParam).toHaveBeenCalledWith("dualMagneticBaseHoles", true);
+  });
+
+  it("仅对完整圆槽的实际相切轴提示间距，优先显示阻断问题", () => {
+    const props = { updateParam: vi.fn(), volume: 0, isGenerating: false, actions: <ActiveParameterIssue /> };
+    const params = { ...DEFAULT_TRAY_PARAMS, rows: 1, columns: 2, spacingIndependent: true, spacingX: 0, spacingY: 3 };
+    const { rerender } = render(<ParameterPanel {...props} params={params} />);
+    const issue = screen.getByTestId("active-parameter-issue");
+    expect(issue).toHaveAttribute("data-section", "grid-spacing");
+    expect(issue).toHaveAttribute("data-severity", "warning");
+    expect(issue).toHaveTextContent("X 轴凹槽间距");
+    rerender(<ParameterPanel {...props} params={{ ...params, rows: 2, columns: 1, spacingY: 0 }} />);
+    expect(issue).toHaveTextContent("Y 轴凹槽间距");
+    rerender(<ParameterPanel {...props} params={{ ...params, spacingIndependent: false, spacing: 0 }} />);
+    expect(issue).toHaveTextContent("增大「凹槽间距」");
+    for (const patch of [{ columns: 1 }, { spacingX: 1 }, { basePlateOnly: true },
+      { halfCircleSlots: true }, { rows: 2, spacingY: 0 },
+      createOldWorldGridSlotSnapshot({ id: "old-world-25x25", name: "矩形", width: 25, height: 25 })]) {
+      rerender(<ParameterPanel {...props} params={{ ...params, ...patch }} />);
+      expect(issue).toBeEmptyDOMElement();
+    }
+    rerender(<ParameterPanel {...props} params={params}
+      baseHoleFitViolations={[{ kind: "magnetic-base-hole-fit", slotIds: [], message: "侧壁不足" }]} />);
+    expect(issue).toHaveAttribute("data-section", "base-holes");
+    expect(props.updateParam).not.toHaveBeenCalled();
   });
 
   it("shows the overall tolerance control only for zero-spacing rectangular slots", () => {

@@ -5,6 +5,7 @@ import { PanelShell } from "@/components/PanelShell";
 import { ParameterAnchor } from "@/components/ParameterSidebar";
 import { PanelActionSection } from "@/components/PanelActionSection";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { ParamSlider } from "@/components/ui/ParamSlider";
 import { parameterSidebarStorageKey } from "@/lib/parameter-sidebar-prefs";
 import type { ManualDraftActionAreaAdapter } from "@/workspaces/draft-action-area";
 import type { ParameterSectionEntry } from "@/types/parameter-sidebar";
@@ -143,6 +144,23 @@ describe("PanelShell 参数目录", () => {
     );
 
     expect(screen.getByRole("button", { name: "制造结构" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("从目录定位间距时展开布局并聚焦对应数值框", async () => {
+    render(
+      <PanelShell summary="结果" actions={null} sidebar={{ mode: "grid", sections: [
+        { id: "layout", label: "布局", collapsible: true },
+        { id: "spacing", label: "X 轴凹槽间距", parentSectionId: "layout" },
+      ] }}>
+        <SectionHeader icon={Ruler} title="布局" collapsible defaultOpen={false} sectionId="layout">
+          <ParamSlider sectionId="spacing" label="X 轴凹槽间距" value={0}
+            config={{ min: 0, max: 10, step: 0.1 }} onChange={vi.fn()} />
+        </SectionHeader>
+      </PanelShell>,
+    );
+    await openDirectory();
+    fireEvent.click(screen.getByRole("menuitem", { name: "X 轴凹槽间距" }));
+    await waitFor(() => expect(screen.getByRole("spinbutton", { name: "X 轴凹槽间距" })).toHaveFocus());
   });
 
   it("目标锚点缺失时退到仍可见的父组标题", async () => {
